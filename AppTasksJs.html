@@ -2434,7 +2434,11 @@ login() {
                 },
 
                 getScopedTasks() {
-                    const source = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
+                    let source = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
+                    if (this.statsScope === 'general' && Array.isArray(this.statsAllowedDepartments)) {
+                        const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
+                        source = source.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
+                    }
                     const selYear = parseInt(this.statsSelectedYear) || 2026;
                     const selMonth = parseInt(this.statsSelectedMonth) || 10;
                     const selQuarter = parseInt(this.statsSelectedQuarter) || 4;
@@ -2531,9 +2535,12 @@ login() {
                 getScopedStaffStatistics() {
                     const tasks = this.getScopedTasks();
                     const staffMap = {};
+                    const allowedDeptsLower = (this.statsAllowedDepartments || []).map(d => String(d || '').trim().toLowerCase());
                     const filteredStaff = this.operationalStaff.filter(st => {
+                        const stDept = (st.dept || '').trim().toLowerCase();
+                        if (allowedDeptsLower.length > 0 && !allowedDeptsLower.includes(stDept)) return false;
                         if (this.statsStaffDeptFilter === 'all') return true;
-                        return (st.dept || '').trim().toLowerCase() === this.statsStaffDeptFilter.trim().toLowerCase();
+                        return stDept === this.statsStaffDeptFilter.trim().toLowerCase();
                     });
                     filteredStaff.forEach(st => {
                         staffMap[st.name] = { name: st.name, role: st.role, dept: st.dept, leadCount: 0, collabCount: 0, total: 0, leadCompleted: 0, overdue: 0, leadRate: 0 };
@@ -2544,7 +2551,7 @@ login() {
                             staffMap[leadName].leadCount++;
                             staffMap[leadName].total++;
                             if (t.status === 'Đã hoàn thành') staffMap[leadName].leadCompleted++;
-                            if (t.status === 'Chậm tiến độ') staffMap[leadName].overdue++;
+                            if (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ') staffMap[leadName].overdue++;
                         }
                         if (t.collab) {
                             filteredStaff.forEach(st => {

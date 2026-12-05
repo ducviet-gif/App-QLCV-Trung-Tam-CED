@@ -243,10 +243,36 @@ window.AppDashboardModule = {
         return Math.max(1, Math.round((actTs - dlTs) / 86400000));
     },
 
+    // Danh sách phòng ban được phép xem trên Tab 3 (Báo cáo thống kê):
+    // - Admin, Giám đốc, TP Hành chính / Chánh VP, người được bật viewAllCenter: toàn bộ phòng ban
+    // - Phó Giám đốc: chỉ các phòng được phân công phụ trách (nếu chưa gán thì xem toàn bộ)
+    // - Các phòng khác: CHỈ xem chính phòng mình (không xem thống kê của phòng khác)
+    get statsAllowedDepartments() {
+        const allBiz = this.dashboardBusinessDepartments || [];
+        if (this.isAdmin() || this.isDirector() || this.isChiefOfOffice()) {
+            return allBiz;
+        }
+        if (this.isDeputyDirector()) {
+            if (this.dashboardManagedDepts.length > 0) {
+                const mLower = this.dashboardManagedDepts.map(d => d.toLowerCase());
+                return allBiz.filter(d => mLower.includes(d.toLowerCase()));
+            }
+            return allBiz;
+        }
+        if (this.currentUser && this.currentUser.viewAllCenter === true) {
+            return allBiz;
+        }
+        const myDept = String(this.currentUser?.dept || '').trim();
+        if (!myDept) return [];
+        const matched = allBiz.filter(d => d.toLowerCase() === myDept.toLowerCase());
+        return matched.length > 0 ? matched : [myDept];
+    },
+
     openReportCellDetail(source, deptName, bucket) {
         const isStats = source === 'stats';
+        // Tab 3 (Báo cáo thống kê) tính ĐẦY ĐỦ cả Cấp 1 + Cấp 2; Trang Điều hành tính chuẩn Cấp 1
         const baseTasks = isStats
-            ? (this.getScopedTasks ? this.getScopedTasks() : []).filter(t => !t.parentId)
+            ? (this.getScopedTasks ? this.getScopedTasks() : [])
             : (this.dashboardScopedTasks || []);
         const targetDept = String(deptName || 'ALL').trim();
         const deptFilterSet = (isStats ? this.statsDeptReport : this.dashboardDeptReport).rows.map(r => r.name.toLowerCase());
@@ -275,11 +301,57 @@ window.AppDashboardModule = {
             filtered = filtered.filter(t => t.status !== 'Đã hoàn thành' && (this.isTaskOverdue && this.isTaskOverdue(t)));
         }
 
-        const periodText = isStats ? 'Kỳ báo cáo đang chọn' : this.getDashboardPeriodLabel();
+        const periodText = isStats ? 'Kỳ báo cáo đang chọn (Gồm Cấp 1 & Cấp 2)' : (this.getDashboardPeriodLabel() + ' (Nhiệm vụ Cấp 1)');
         this.reportDrilldownTitle = bucketLabels[bucket] || 'Chi tiết nhiệm vụ';
         this.reportDrilldownDept = targetDept;
         this.reportDrilldownBucket = bucket || 'all';
-        this.reportDrilldownSubtitle = (targetDept === 'ALL' ? 'Toàn phạm vi các phòng ban' : targetDept) + ' • ' + periodText + ' • ' + filtered.length + ' nhiệm vụ';
+        this.reportDrilldownSubtitle = (targetDept === 'ALL' ? 'Toàn phạm vi được phép xem' : targetDept) + ' • ' + periodText + ' • ' + filtered.length + ' nhiệm vụ';
+        this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
+        this.showReportDrilldownModal = true;
+    },
+
+    openStaffStatDetail(staffName, metric) {
+        const cleanName = String(staffName || '').trim();
+        if (!cleanName) return;
+        const cleanLower = cleanName.toLowerCase();
+        const tasks = this.getScopedTasks ? this.getScopedTasks() : [];
+
+        let filtered = [];
+        let titleLabel = 'Danh sách nhiệm vụ của ' + cleanName;
+        let bucketStyle = 'all';
+
+        if (metric === 'lead') {
+            filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower);
+            titleLabel = 'Nhiệm vụ Chủ trì — ' + cleanName;
+            bucketStyle = 'all';
+        } else if (metric === 'collab') {
+            filtered = tasks.filter(t => {
+                const leadLower = String(t.lead || '').trim().toLowerCase();
+                return leadLower !== cleanLower && String(t.collab || '').toLowerCase().includes(cleanLower);
+            });
+            titleLabel = 'Nhiệm vụ Phối hợp — ' + cleanName;
+            bucketStyle = 'pending_ontime';
+        } else if (metric === 'total') {
+            filtered = tasks.filter(t =>
+                String(t.lead || '').trim().toLowerCase() === cleanLower ||
+                String(t.collab || '').toLowerCase().includes(cleanLower)
+            );
+            titleLabel = 'Tổng nhiệm vụ (Chủ trì & Phối hợp) — ' + cleanName;
+            bucketStyle = 'all';
+        } else if (metric === 'leadCompleted') {
+            filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower && t.status === 'Đã hoàn thành');
+            titleLabel = 'Nhiệm vụ Đã hoàn thành (Chủ trì) — ' + cleanName;
+            bucketStyle = 'done_ontime';
+        } else if (metric === 'overdue') {
+            filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower && (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ'));
+            titleLabel = 'Nhiệm vụ Quá hạn (Chủ trì) — ' + cleanName;
+            bucketStyle = 'pending_overdue';
+        }
+
+        this.reportDrilldownTitle = titleLabel;
+        this.reportDrilldownDept = 'ALL';
+        this.reportDrilldownBucket = bucketStyle;
+        this.reportDrilldownSubtitle = 'Năng suất nhân sự (Gồm Cấp 1 & Cấp 2) • ' + filtered.length + ' nhiệm vụ';
         this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
         this.showReportDrilldownModal = true;
     },
@@ -407,13 +479,9 @@ window.AppDashboardModule = {
     },
 
     get statsDeptReport() {
-        const scopedL1 = (this.getScopedTasks ? this.getScopedTasks() : []).filter(t => !t.parentId);
-        let depts = this.dashboardBusinessDepartments;
-        if (!this.canViewAllCenterTasks() && this.currentUser && this.currentUser.dept) {
-            const myDept = String(this.currentUser.dept).trim().toLowerCase();
-            depts = depts.filter(d => d.toLowerCase() === myDept || scopedL1.some(t => String(t.department || '').trim().toLowerCase() === d.toLowerCase()));
-        }
-        return this.buildDeptProgressReportRows(scopedL1, depts);
+        // Tab 3 Báo cáo thống kê: tính đầy đủ cả Cấp 1 + Cấp 2 trong phạm vi phòng được phép xem
+        const scopedAll = this.getScopedTasks ? this.getScopedTasks() : [];
+        return this.buildDeptProgressReportRows(scopedAll, this.statsAllowedDepartments);
     },
 
     exportDeptProgressReportExcel(source) {
@@ -653,37 +721,48 @@ window.AppDashboardModule = {
                     try { window._cedCharts.dirStatus.destroy(); } catch(e) {}
                     window._cedCharts.dirStatus = null;
                 }
-                const kpi = this.dashboardKpiSummary || {};
-                const cPending = Number(kpi.dirPending) || 0;
-                const cInProg = Number(kpi.dirInProgress) || 0;
-                const cDone = Number(kpi.dirDone) || 0;
-                const hasData = (cPending + cInProg + cDone) > 0;
+                const tot = (this.dashboardDeptReport && this.dashboardDeptReport.totals) ? this.dashboardDeptReport.totals : {};
+                const dOnTime = Number(tot.doneOnTime) || 0;
+                const dLate = Number(tot.doneLate) || 0;
+                const pOnTime = Number(tot.pendingOnTime) || 0;
+                const pOverdue = Number(tot.pendingOverdue) || 0;
+                const totalTasks = dOnTime + dLate + pOnTime + pOverdue;
+                const hasData = totalTasks > 0;
 
                 window._cedCharts.dirStatus = new Chart(ctxDir, {
                     type: 'doughnut',
                     data: {
-                        labels: ['Chưa phản hồi', 'Đang thực hiện', 'Đã hoàn thành'],
+                        labels: ['HT đúng hạn', 'HT quá hạn', 'Chưa HT (Trong hạn)', 'Chưa HT (Quá hạn)'],
                         datasets: [{
-                            data: hasData ? [cPending, cInProg, cDone] : [0, 0, 1],
-                            backgroundColor: hasData ? ['#f43f5e', '#f59e0b', '#10b981'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0'],
+                            data: hasData ? [dOnTime, dLate, pOnTime, pOverdue] : [0, 0, 0, 1],
+                            backgroundColor: hasData ? ['#10b981', '#f59e0b', '#3b82f6', '#f43f5e'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0', '#e2e8f0'],
                             borderWidth: 2,
                             borderColor: '#ffffff',
-                            hoverOffset: 6
+                            hoverOffset: 8
                         }]
                     },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
                         animation: { duration: 400 },
-                        cutout: '66%',
+                        cutout: '62%',
                         plugins: {
-                            legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle' } },
-                            tooltip: { enabled: hasData }
+                            legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle', padding: 12 } },
+                            tooltip: {
+                                enabled: hasData,
+                                callbacks: {
+                                    label: function(ctx) {
+                                        const val = Number(ctx.raw) || 0;
+                                        const pct = totalTasks > 0 ? Math.round((val / totalTasks) * 1000) / 10 : 0;
+                                        return ' ' + ctx.label + ': ' + val + ' nhiệm vụ (' + pct + '%)';
+                                    }
+                                }
+                            }
                         }
                     }
                 });
             } catch (e) {
-                console.error('renderDashboardCharts dir error:', e);
+                console.error('renderDashboardCharts task status error:', e);
             }
         }
     }

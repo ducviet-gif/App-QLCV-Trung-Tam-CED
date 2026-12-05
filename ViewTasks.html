@@ -1405,7 +1405,7 @@
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h3 class="text-sm font-bold text-slate-800 uppercase flex items-center gap-2">
                                 <i class="fa-solid fa-table-list text-indigo-600"></i>
-                                <span>Báo Cáo Tiến Độ Thực Hiện Nhiệm Vụ Các Phòng Ban (Nhiệm vụ Cấp 1)</span>
+                                <span>Báo Cáo Tiến Độ Thực Hiện Nhiệm Vụ Các Phòng Ban (Gồm Cấp 1 &amp; Cấp 2)</span>
                             </h3>
                             <button type="button" @click="exportDeptProgressReportExcel('stats')"
                                     class="btn-3d bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer">
@@ -1486,12 +1486,12 @@
                                 <i class="fa-solid fa-users text-indigo-600"></i>
                                 <span>Bảng Năng Suất Nhân Sự (Tách Việc Chủ Trì / Phối Hợp)</span>
                             </h3>
-                            <div class="flex items-center gap-2">
+                            <div class="flex items-center gap-2" x-show="statsAllowedDepartments.length > 1">
                                 <label class="text-xs font-bold text-teal-800">Lọc theo Phòng Ban:</label>
                                 <select x-model="statsStaffDeptFilter" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500">
-                                    <option value="all">Tất cả các phòng ban</option>
-                                    <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
-                                        <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                                    <option value="all">Tất cả phòng trong phạm vi</option>
+                                    <template x-for="dName in statsAllowedDepartments" :key="'st_f_' + dName">
+                                        <option :value="dName" x-text="dName"></option>
                                     </template>
                                 </select>
                             </div>
@@ -1518,11 +1518,21 @@
                                             <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
                                             <td class="p-2.5 font-bold text-slate-800" x-text="staff.name"></td>
                                             <td class="p-2.5 text-slate-600" x-text="staff.role + ' - ' + staff.dept"></td>
-                                            <td class="p-2.5 text-center font-black text-indigo-700" x-text="staff.leadCount"></td>
-                                            <td class="p-2.5 text-center font-bold text-slate-600" x-text="staff.collabCount"></td>
-                                            <td class="p-2.5 text-center font-bold text-slate-800" x-text="staff.total"></td>
-                                            <td class="p-2.5 text-center font-bold text-emerald-600" x-text="staff.leadCompleted"></td>
-                                            <td class="p-2.5 text-center font-bold text-rose-600" x-text="staff.overdue"></td>
+                                            <td class="p-2.5 text-center">
+                                                <button type="button" @click="openStaffStatDetail(staff.name, 'lead')" class="font-black text-indigo-700 hover:underline px-1.5 py-0.5 rounded hover:bg-indigo-100 cursor-pointer" title="Xem danh sách việc Chủ trì" x-text="staff.leadCount"></button>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <button type="button" @click="openStaffStatDetail(staff.name, 'collab')" class="font-bold text-sky-700 hover:underline px-1.5 py-0.5 rounded hover:bg-sky-100 cursor-pointer" title="Xem danh sách việc Phối hợp" x-text="staff.collabCount"></button>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <button type="button" @click="openStaffStatDetail(staff.name, 'total')" class="font-black text-slate-800 hover:underline px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Xem tổng số việc" x-text="staff.total"></button>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <button type="button" @click="openStaffStatDetail(staff.name, 'leadCompleted')" class="font-bold text-emerald-600 hover:underline px-1.5 py-0.5 rounded hover:bg-emerald-100 cursor-pointer" title="Xem việc đã hoàn thành (Chủ trì)" x-text="staff.leadCompleted"></button>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <button type="button" @click="openStaffStatDetail(staff.name, 'overdue')" class="font-bold hover:underline px-1.5 py-0.5 rounded hover:bg-rose-100 cursor-pointer" :class="staff.overdue > 0 ? 'text-rose-600 font-black' : 'text-slate-400'" title="Xem việc quá hạn (Chủ trì)" x-text="staff.overdue"></button>
+                                            </td>
                                             <td class="p-2.5 text-center font-bold text-emerald-700" x-text="staff.leadRate + '%'"></td>
                                         </tr>
                                     </template>

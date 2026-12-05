@@ -305,10 +305,10 @@
         <div class="card-3d rounded-2xl p-4 sm:p-5">
             <div class="flex items-center justify-between mb-2">
                 <h4 class="text-xs font-black text-slate-800 uppercase flex items-center gap-2">
-                    <i class="fa-solid fa-chart-pie text-amber-600"></i>
-                    <span x-text="isDirectorate() ? 'Tình Hình Thực Hiện Chỉ Đạo Của Tôi' : 'Tình Hình Thực Hiện Ý Kiến Chỉ Đạo'"></span>
+                    <i class="fa-solid fa-chart-pie text-indigo-600"></i>
+                    <span>Tình Hình Thực Hiện Các Nhiệm Vụ Của Trung Tâm</span>
                 </h4>
-                <span class="text-[11px] font-bold text-slate-500" x-text="'Tổng: ' + dashboardKpiSummary.dirTotal + ' chỉ đạo'"></span>
+                <span class="text-[11px] font-bold text-slate-500" x-text="'Tổng: ' + dashboardDeptReport.totals.total + ' nhiệm vụ'"></span>
             </div>
             <div class="h-60 relative">
                 <canvas id="chartDashboardDirStatus"></canvas>

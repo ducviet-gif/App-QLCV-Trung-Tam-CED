@@ -1810,24 +1810,31 @@
                 </template>
 
                 <div class="overflow-x-auto custom-scroll border border-slate-200 rounded-xl">
-                    <table class="w-full text-left text-xs border-collapse min-w-[920px]">
+                    <table class="w-full text-left text-xs border-collapse min-w-[1100px]">
                         <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
                             <tr>
                                 <th class="p-2.5 w-10 text-center border-r">TT</th>
+                                <th class="p-2.5 w-16 text-center border-r">Cấp</th>
                                 <th x-show="reportDrilldownDept === 'ALL'" class="p-2.5 w-44 border-r">Phòng chủ trì</th>
-                                <th class="p-2.5 min-w-[260px] border-r">Nội dung nhiệm vụ (Cấp 1)</th>
-                                <th class="p-2.5 w-36 border-r">Chủ trì</th>
-                                <th class="p-2.5 w-28 text-center border-r">Hạn HT</th>
-                                <th class="p-2.5 w-28 text-center border-r">Ngày HT thực tế</th>
-                                <th class="p-2.5 w-32 text-center border-r">Đánh giá tiến độ</th>
+                                <th class="p-2.5 min-w-[240px] border-r">Nội dung nhiệm vụ</th>
+                                <th class="p-2.5 w-32 border-r">Chủ trì</th>
+                                <th class="p-2.5 w-40 border-r">Người phối hợp</th>
+                                <th class="p-2.5 w-24 text-center border-r">Hạn HT</th>
+                                <th class="p-2.5 w-24 text-center border-r">Ngày HT thực tế</th>
+                                <th class="p-2.5 w-28 text-center border-r">Đánh giá tiến độ</th>
                                 <th class="p-2.5 w-28 text-center border-r">Trạng thái</th>
-                                <th class="p-2.5 w-24 text-center">Thao tác</th>
+                                <th class="p-2.5 w-20 text-center">Thao tác</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 bg-white">
                             <template x-for="(t, idx) in reportDrilldownTasks" :key="'rd_' + t.id">
                                 <tr class="hover:bg-indigo-50/40 transition">
                                     <td class="p-2.5 text-center font-bold text-slate-400 border-r" x-text="idx + 1"></td>
+                                    <td class="p-2.5 text-center border-r">
+                                        <span class="badge-fixed px-1.5 py-0.5 rounded text-[10px] font-bold"
+                                              :class="t.parentId ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-indigo-100 text-indigo-800 border border-indigo-200'"
+                                              x-text="t.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
+                                    </td>
                                     <td x-show="reportDrilldownDept === 'ALL'" class="p-2.5 font-semibold text-slate-700 border-r" x-text="t.department"></td>
                                     <td class="p-2.5 border-r">
                                         <div class="font-bold text-slate-900 leading-snug cell-text-wrap" x-text="t.title"></div>
@@ -1837,6 +1844,16 @@
                                         </div>
                                     </td>
                                     <td class="p-2.5 font-bold text-indigo-800 border-r" x-text="t.lead || '-'"></td>
+                                    <td class="p-2.5 text-slate-700 border-r cell-text-wrap">
+                                        <div x-text="t.collab || '-'"></div>
+                                        <template x-if="Array.isArray(t.collabDepartments) && t.collabDepartments.length > 0">
+                                            <div class="mt-1 flex flex-wrap gap-1">
+                                                <template x-for="cd in t.collabDepartments" :key="'rd_cd_' + cd">
+                                                    <span class="text-[9px] font-semibold bg-sky-50 text-sky-700 border border-sky-200 px-1 py-0.2 rounded" x-text="cd.replace(/^Phòng\s+/i, 'P. ')"></span>
+                                                </template>
+                                            </div>
+                                        </template>
+                                    </td>
                                     <td class="p-2.5 text-center font-semibold border-r" :class="t.deadline ? 'text-slate-700' : 'text-slate-400 italic'" x-text="formatDateDisplay(t.deadline) || 'Không có hạn'"></td>
                                     <td class="p-2.5 text-center font-semibold border-r" :class="isTaskCompletedLate(t) ? 'text-rose-700 font-black' : 'text-emerald-700'" x-text="formatDateDisplay(t.actualDate) || '-'"></td>
                                     <td class="p-2.5 text-center border-r">
@@ -1872,7 +1889,7 @@
                             </template>
                             <template x-if="reportDrilldownTasks.length === 0">
                                 <tr>
-                                    <td colspan="9" class="p-8 text-center text-slate-400 italic">Không có nhiệm vụ nào trong nhóm chỉ tiêu này.</td>
+                                    <td colspan="11" class="p-8 text-center text-slate-400 italic">Không có nhiệm vụ nào trong nhóm chỉ tiêu này.</td>
                                 </tr>
                             </template>
                         </tbody>
@@ -1881,7 +1898,7 @@
             </div>
 
             <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center rounded-b-2xl text-xs">
-                <span class="text-slate-500 font-semibold" x-text="'Tổng hiển thị: ' + reportDrilldownTasks.length + ' nhiệm vụ Cấp 1'"></span>
+                <span class="text-slate-500 font-semibold" x-text="'Tổng hiển thị: ' + reportDrilldownTasks.length + ' nhiệm vụ'"></span>
                 <button type="button" @click="showReportDrilldownModal = false" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer">Đóng</button>
             </div>
         </div>
