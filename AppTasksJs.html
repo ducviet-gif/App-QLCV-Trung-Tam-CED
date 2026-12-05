@@ -32,7 +32,7 @@ login() {
                         this.expandAllTasks();
                         if ((this.isDirectorate() || this.isChiefOfOffice()) && this.hasMenuAccess('dashboard')) {
                             this.mainTab = 'dashboard';
-                            this.$nextTick(() => setTimeout(() => { if (typeof this.renderDashboardCharts === 'function') this.renderDashboardCharts(); }, 180));
+                            if (typeof this.scheduleDashboardChartsRender === 'function') this.scheduleDashboardChartsRender();
                         } else {
                             this.validateAndFixMainTabAccess();
                         }
@@ -1238,10 +1238,49 @@ login() {
                     }
                 },
 
+                getDefaultLeadForDepartment(deptName) {
+                    const cleanDept = String(deptName || '').trim().toLowerCase();
+                    if (!cleanDept) return this.currentUser?.name || '';
+                    const activeStaff = (this.config?.staff || []).filter(s => s.status !== 'Inactive' && s.role !== 'Admin');
+                    const deptStaff = activeStaff.filter(s => String(s.dept || '').trim().toLowerCase() === cleanDept);
+                    if (deptStaff.length === 0) return this.currentUser?.name || '';
+
+                    // Ưu tiên 1: Trưởng phòng hoặc Chánh Văn phòng (Phòng Hành chính)
+                    const head = deptStaff.find(s => ['Trưởng phòng', 'Chánh Văn phòng'].includes(String(s.role || '').trim()));
+                    if (head) return head.name;
+                    // Ưu tiên 2: Phó phòng
+                    const deputy = deptStaff.find(s => String(s.role || '').trim() === 'Phó phòng');
+                    if (deputy) return deputy.name;
+                    // Ưu tiên 3: Trưởng nhóm -> nhân sự đầu tiên trong phòng
+                    const teamLead = deptStaff.find(s => String(s.role || '').trim() === 'Trưởng nhóm');
+                    if (teamLead) return teamLead.name;
+                    return deptStaff[0].name;
+                },
+
+                getSortedLeadOptionsForDept(deptName) {
+                    const cleanDept = String(deptName || '').trim().toLowerCase();
+                    const roleRank = { 'Trưởng phòng': 1, 'Chánh Văn phòng': 1, 'Phó phòng': 2, 'Trưởng nhóm': 3, 'Chuyên viên': 4, 'Giám đốc': 5, 'Phó Giám đốc': 6 };
+                    return [...(this.operationalStaff || [])].sort((a, b) => {
+                        const aSame = cleanDept && String(a.dept || '').trim().toLowerCase() === cleanDept ? 0 : 1;
+                        const bSame = cleanDept && String(b.dept || '').trim().toLowerCase() === cleanDept ? 0 : 1;
+                        if (aSame !== bSame) return aSame - bSame;
+                        const rA = roleRank[String(a.role || '').trim()] || 9;
+                        const rB = roleRank[String(b.role || '').trim()] || 9;
+                        if (rA !== rB) return rA - rB;
+                        return String(a.name || '').localeCompare(String(b.name || ''));
+                    });
+                },
+
                 onHostDepartmentChange() {
-                    if (!this.editForm || !Array.isArray(this.editForm.collabDepartments)) return;
+                    if (!this.editForm) return;
                     const hostLower = String(this.editForm.department || '').trim().toLowerCase();
-                    this.editForm.collabDepartments = this.editForm.collabDepartments.filter(d => String(d || '').trim().toLowerCase() !== hostLower);
+                    if (Array.isArray(this.editForm.collabDepartments)) {
+                        this.editForm.collabDepartments = this.editForm.collabDepartments.filter(d => String(d || '').trim().toLowerCase() !== hostLower);
+                    }
+                    // Khi Ban Giám đốc hoặc Admin giao việc mới và chọn phòng chủ trì -> mặc định Trưởng phòng / Chánh VP là người chủ trì
+                    if ((this.isDirectorate() || this.isAdmin()) && !this.editForm.id) {
+                        this.editForm.lead = this.getDefaultLeadForDepartment(this.editForm.department);
+                    }
                 },
 
                 getFilteredParentTasks() {
@@ -1831,20 +1870,21 @@ login() {
                     return 0;
                 },
 
-                // Danh sách việc Có Ý Kiến Chỉ Đạo cho Box 4 (luôn sắp xếp chỉ đạo mới nhất lên trên cùng)
+                // Danh sách việc Có Ý Kiến Chỉ Đạo cho Box 4 (chỉ hiển thị chỉ đạo trong phạm vi được phép xem)
                 get directedBoxTasks() {
                     const list = [];
                     const all = this.visibleWorkTasks || [];
                     all.forEach(t => {
-                        if (t.directionsList && Array.isArray(t.directionsList) && t.directionsList.length > 0) {
+                        const visibleDirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(t) : (t.directionsList || []);
+                        if (visibleDirs.length > 0) {
                             let parentTitle = '';
                             if (t.parentId) {
                                 const p = all.find(x => String(x.id) === String(t.parentId));
                                 if (p) parentTitle = p.title;
                             }
-                            // Đảm bảo lấy đúng ý kiến mới nhất trong danh sách chỉ đạo của nhiệm vụ
-                            const sortedDirs = [...t.directionsList].sort((a, b) => this.getDirectionTimestamp(b) - this.getDirectionTimestamp(a));
-                            const d = sortedDirs[0] || t.directionsList[0];
+                            // Đảm bảo lấy đúng ý kiến mới nhất trong danh sách chỉ đạo được phép xem
+                            const sortedDirs = [...visibleDirs].sort((a, b) => this.getDirectionTimestamp(b) - this.getDirectionTimestamp(a));
+                            const d = sortedDirs[0] || visibleDirs[0];
                             const dirTime = this.getDirectionTimestamp(d) || this.getTaskLatestUpdateTime(t);
 
                             list.push({
@@ -1948,7 +1988,8 @@ login() {
 
                 hasTaskDirection(task) {
                     if (!task) return false;
-                    return !!(task.directionsList && Array.isArray(task.directionsList) && task.directionsList.length > 0);
+                    const visibleDirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(task) : (task.directionsList || []);
+                    return visibleDirs.length > 0;
                 },
 
                 isTaskRecentStrict(task) {
@@ -2106,6 +2147,10 @@ login() {
                         ? firstBizDept
                         : (userDept || firstBizDept);
 
+                    const defaultLead = (this.isAdmin() || this.isDirectorate())
+                        ? this.getDefaultLeadForDepartment(defaultDept)
+                        : this.currentUser.name;
+
                     this.editForm = {
                         id: null,
                         isSubtask: false,
@@ -2114,7 +2159,7 @@ login() {
                         workType: this.config.workTypes[0] || 'Theo kế hoạch',
                         weight: 3,
                         title: '',
-                        lead: this.currentUser.name,
+                        lead: defaultLead,
                         collab: '',
                         assignedBy: this.currentUser.name,
                         collabDepartments: [],
@@ -2561,13 +2606,16 @@ login() {
                     const cInProg = sumStatus > 0 ? monthlyInProgress : [3, 4, 5, 4, 6, 7, 6, 6, 6, 12, 20, 28];
                     const cOverdue = sumStatus > 0 ? monthlyOverdue : [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0];
 
+                    window._cedCharts = window._cedCharts || {};
                     if (ctx1) {
                         try {
-                            if (this.chartMonthYearInstance) {
-                                this.chartMonthYearInstance.destroy();
-                                this.chartMonthYearInstance = null;
+                            const ex1 = Chart.getChart ? Chart.getChart(ctx1) : null;
+                            if (ex1) ex1.destroy();
+                            if (window._cedCharts.monthYear) {
+                                try { window._cedCharts.monthYear.destroy(); } catch(e) {}
+                                window._cedCharts.monthYear = null;
                             }
-                            this.chartMonthYearInstance = new Chart(ctx1, {
+                            window._cedCharts.monthYear = new Chart(ctx1, {
                                 type: 'bar',
                                 data: {
                                     labels: months,
@@ -2604,11 +2652,13 @@ login() {
 
                     if (ctx2) {
                         try {
-                            if (this.chartStatusInstance) {
-                                this.chartStatusInstance.destroy();
-                                this.chartStatusInstance = null;
+                            const ex2 = Chart.getChart ? Chart.getChart(ctx2) : null;
+                            if (ex2) ex2.destroy();
+                            if (window._cedCharts.statusByMonth) {
+                                try { window._cedCharts.statusByMonth.destroy(); } catch(e) {}
+                                window._cedCharts.statusByMonth = null;
                             }
-                            this.chartStatusInstance = new Chart(ctx2, {
+                            window._cedCharts.statusByMonth = new Chart(ctx2, {
                                 type: 'bar',
                                 data: {
                                     labels: months,
@@ -2637,80 +2687,250 @@ login() {
                 },
 
                 generateSampleDataLocal() {
-                    if (!confirm('Bạn có chắc muốn tạo 420 dữ liệu mẫu (mỗi tháng 30 việc từ 09/2025 đến 10/2026)?')) return;
-                    const depts = this.config.departments.map(d => typeof d === 'object' ? d.name : d);
-                    const types = this.config.workTypes;
-                    const staffList = this.operationalStaff;
-                    const statuses = ['Đang thực hiện', 'Đã hoàn thành', 'Chậm tiến độ', 'Đang thực hiện'];
-                    const priorities = ['Cao', 'Trung bình', 'Thấp'];
-                    const newTasks = [];
-                    let idCounter = Date.now();
+                    const excluded = ['ban giám đốc', 'ban quản trị'];
+                    const bizDepts = (this.config.departments || [])
+                        .map(d => (typeof d === 'object' ? d.name : d))
+                        .filter(name => name && !excluded.includes(String(name).trim().toLowerCase()));
+                    if (bizDepts.length === 0) return alert('Chưa có phòng ban chuyên môn trong Cấu hình!');
 
-                    const sampleTopics = [
-                        'Triển khai nâng cấp hệ thống CSDL ngành GD',
-                        'Tổ chức tập huấn CNTT và chuyển đổi số cho giáo viên',
-                        'Xây dựng quy chuẩn kỹ thuật dữ liệu mở',
-                        'Kiểm tra an toàn an ninh thông tin máy chủ',
-                        'Báo cáo sơ kết ứng dụng CNTT quý',
-                        'Tích hợp định danh điện tử VNeID vào cổng dịch vụ công',
-                        'Nghiên cứu ứng dụng AI trong quản lý giáo dục',
-                        'Xây dựng dashboard chỉ số KPIs ngành'
+                    const perDeptL1 = 10;
+                    const perDeptL2 = 3;
+                    const totalGen = bizDepts.length * (perDeptL1 + perDeptL2);
+                    if (!confirm(`Hệ thống sẽ sinh ${totalGen} nhiệm vụ mẫu (gồm ${perDeptL1} việc Cấp 1 + ${perDeptL2} việc Cấp 2 nội bộ cho MỖI phòng trong ${bizDepts.length} phòng: ${bizDepts.join(', ')}) kèm việc liên phòng & chỉ đạo của Ban Giám đốc, rồi LƯU LÊN GOOGLE SHEETS.\n\nBạn có chắc chắn muốn thực hiện?`)) return;
+
+                    const types = (this.config.workTypes && this.config.workTypes.length) ? this.config.workTypes : ['Nhiệm vụ Cục', 'Nhiệm vụ Trung tâm', 'Theo kế hoạch', 'Thường xuyên'];
+                    const staffAll = this.config.staff || [];
+                    const director = staffAll.find(s => String(s.role || '').trim() === 'Giám đốc');
+                    const deputyDir = staffAll.find(s => String(s.role || '').trim() === 'Phó Giám đốc');
+                    const now = new Date();
+                    const fmtYmd = (offsetDays) => {
+                        const dt = new Date(now.getTime() + offsetDays * 86400000);
+                        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+                    };
+                    const nowVN = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()} 09:00:00`;
+
+                    const deptTopicsMap = [
+                        'Xây dựng kế hoạch chuyển đổi số và kết nối CSDL ngành năm 2026',
+                        'Rà soát, hoàn thiện quy trình nghiệp vụ và quy chế phối hợp nội bộ',
+                        'Tổng hợp báo cáo tiến độ thực hiện nhiệm vụ trọng tâm quý IV',
+                        'Triển khai rà soát an toàn thông tin và kiểm thử hệ thống kỹ thuật',
+                        'Tổ chức tập huấn hướng dẫn vận hành phần mềm cho các đơn vị trực thuộc',
+                        'Hoàn thiện hồ sơ dự toán, nghiệm thu thanh quyết toán các hạng mục dịch vụ',
+                        'Phối hợp khảo sát nhu cầu ứng dụng AI và dữ liệu mở trong giáo dục',
+                        'Kiểm tra, chuẩn hóa danh mục dữ liệu gốc và đối soát số liệu định kỳ',
+                        'Chuẩn bị tài liệu phục vụ cuộc họp giao ban Ban Giám đốc Trung tâm',
+                        'Theo dõi, đôn đốc tiến độ triển khai các nhiệm vụ được Cục giao'
                     ];
 
-                    const periods = [];
-                    for (let m = 9; m <= 12; m++) periods.push({ year: 2025, month: m });
-                    for (let m = 1; m <= 10; m++) periods.push({ year: 2026, month: m });
+                    const newTasks = [];
+                    let seq = 1;
+                    const baseTs = Date.now();
 
-                    periods.forEach(p => {
-                        for (let i = 1; i <= 30; i++) {
-                            const day = Math.min(28, (i % 28) + 1);
-                            const mStr = p.month < 10 ? '0' + p.month : '' + p.month;
-                            const dStr = day < 10 ? '0' + day : '' + day;
-                            const dateStr = `${p.year}-${mStr}-${dStr}`;
-                            const leadStaff = staffList[i % staffList.length];
-                            const collabStaff = staffList[(i + 1) % staffList.length];
-                            const topic = sampleTopics[i % sampleTopics.length] + ` (Đợt ${i})`;
-                            const status = statuses[i % statuses.length];
+                    bizDepts.forEach((deptName, dIdx) => {
+                        const otherDepts = bizDepts.filter(x => x !== deptName);
+                        const deptStaff = staffAll.filter(s => String(s.dept || '').trim().toLowerCase() === deptName.toLowerCase() && s.role !== 'Admin');
+                        const deptLeadName = this.getDefaultLeadForDepartment(deptName);
+                        const deptLeaderObj = deptStaff.find(s => ['Trưởng phòng', 'Chánh Văn phòng', 'Phó phòng'].includes(String(s.role || '').trim()));
 
+                        for (let i = 0; i < perDeptL1; i++) {
+                            const taskId = `SAMPLE_${baseTs}_${seq++}`;
+                            const status = i < 4 ? 'Đã hoàn thành' : (i < 8 ? 'Đang thực hiện' : 'Chậm tiến độ');
+                            const priority = (i === 0 || i === 8 || i === 9) ? 'Cao' : (i < 6 ? 'Trung bình' : 'Thấp');
+                            const weight = (i === 0 || i === 8) ? 5 : ((i === 1 || i === 4 || i === 9) ? 4 : 3);
+                            const deadlineOffset = status === 'Chậm tiến độ' ? -(3 + i) : (status === 'Đã hoàn thành' ? -(10 + i) : (4 + i * 3));
+                            const deadline = fmtYmd(deadlineOffset);
+                            const actualDate = status === 'Đã hoàn thành' ? fmtYmd(deadlineOffset - 1) : '';
+                            const dInfo = this.parseTaskDate({ deadline });
+
+                            const isBgdTask = (i === 0 || i === 4 || i === 8);
+                            const bgdAssigner = (i % 2 === 0 ? (director || deputyDir) : (deputyDir || director)) || this.currentUser;
+                            const leadPerson = isBgdTask
+                                ? deptLeadName
+                                : ((deptStaff[i % Math.max(deptStaff.length, 1)]?.name) || deptLeadName);
+                            const collabPerson = deptStaff.length > 1 ? deptStaff[(i + 1) % deptStaff.length].name : '';
+                            const collabDepts = (i === 0 || i === 4 || i === 8) && otherDepts.length > 0
+                                ? [otherDepts[i % otherDepts.length]]
+                                : [];
+
+                            const dirs = [];
+                            if (i === 0 && director) {
+                                dirs.push({
+                                    id: 'DIR_' + (baseTs + seq),
+                                    author: director.name,
+                                    role: director.role,
+                                    text: `Đề nghị ${deptName} khẩn trương hoàn thiện đúng tiến độ và báo cáo kết quả trước hạn.`,
+                                    timestamp: nowVN,
+                                    deadline: fmtYmd(5),
+                                    execStatus: 'Đang thực hiện',
+                                    responseText: `${deptName} đã hoàn thiện 80% dự thảo, đang rà soát số liệu cuối cùng để trình.`,
+                                    responseBy: deptLeadName,
+                                    responseAt: nowVN,
+                                    verifiedBy: '',
+                                    verifiedAt: ''
+                                });
+                            } else if (i === 8 && (director || deputyDir)) {
+                                const ldr = director || deputyDir;
+                                dirs.push({
+                                    id: 'DIR_' + (baseTs + seq + 100),
+                                    author: ldr.name,
+                                    role: ldr.role,
+                                    text: `Nhiệm vụ trọng điểm đang chậm tiến độ, yêu cầu ${deptName} báo cáo rõ nguyên nhân và giải pháp khắc phục trong tuần này.`,
+                                    timestamp: nowVN,
+                                    deadline: fmtYmd(2),
+                                    execStatus: 'Chưa phản hồi',
+                                    responseText: '',
+                                    responseBy: '',
+                                    responseAt: '',
+                                    verifiedBy: '',
+                                    verifiedAt: ''
+                                });
+                            } else if (i === 1 && deptLeaderObj) {
+                                dirs.push({
+                                    id: 'DIR_' + (baseTs + seq + 200),
+                                    author: deptLeaderObj.name,
+                                    role: deptLeaderObj.role,
+                                    text: `Chỉ đạo nội bộ phòng: tập trung rà soát kỹ số liệu trước khi tổng hợp trình Ban Giám đốc.`,
+                                    timestamp: nowVN,
+                                    deadline: '',
+                                    execStatus: status === 'Đã hoàn thành' ? 'Đã hoàn thành' : 'Đang thực hiện',
+                                    responseText: '',
+                                    responseBy: '',
+                                    responseAt: '',
+                                    verifiedBy: '',
+                                    verifiedAt: ''
+                                });
+                            }
+
+                            const title = `[Mẫu ${deptName.replace(/^Phòng\s+/i, 'P.')}] ${deptTopicsMap[i % deptTopicsMap.length]}`;
                             newTasks.push({
-                                id: String(idCounter++),
+                                id: taskId,
                                 parentId: '',
-                                department: leadStaff.dept || depts[i % depts.length],
-                                workType: types[i % types.length],
-                                weight: (i % 5) + 1,
-                                title: topic,
-                                lead: leadStaff.name,
-                                collab: collabStaff ? collabStaff.name : '',
-                                deadline: dateStr,
-                                priority: priorities[i % priorities.length],
+                                department: deptName,
+                                collabDepartments: collabDepts,
+                                assignedBy: isBgdTask ? bgdAssigner.name : deptLeadName,
+                                workType: types[(dIdx + i) % types.length],
+                                year: dInfo.year,
+                                month: dInfo.month,
+                                week: dInfo.week,
+                                weight: weight,
+                                title: title,
+                                lead: leadPerson,
+                                collab: collabPerson !== leadPerson ? collabPerson : '',
+                                deadline: deadline,
+                                actualDate: actualDate,
+                                priority: priority,
                                 status: status,
-                                result: status === 'Đã hoàn thành' ? 'Đã hoàn thành 100% mục tiêu đề ra' : 'Đang triển khai các hạng mục theo tiến độ',
-                                product: status === 'Đã hoàn thành' ? 'Báo cáo nghiệm thu & Biên bản bàn giao' : 'Dự thảo tài liệu kỹ thuật',
-                                issues: status === 'Chậm tiến độ' ? 'Thiếu nhân lực chuyên trách và dữ liệu từ các đơn vị gửi chậm' : '',
-                                directionsList: (i % 3 === 0) ? [{ id: Date.now() + i, text: 'Đề nghị khẩn trương hoàn thiện đúng hạn!', author: 'Ban Lãnh Đạo', timestamp: dateStr }] : [],
+                                result: status === 'Đã hoàn thành' ? 'Đã hoàn thành 100% nội dung và bàn giao đúng yêu cầu.' : (status === 'Chậm tiến độ' ? 'Đang xử lý tồn đọng, dự kiến hoàn tất trong tuần tới.' : 'Đang triển khai đúng kế hoạch.'),
+                                product: status === 'Đã hoàn thành' ? 'Báo cáo tổng hợp & Tờ trình đã ký duyệt' : 'Dự thảo tài liệu nghiệp vụ',
+                                issues: status === 'Chậm tiến độ' ? 'Chờ số liệu đối soát bổ sung từ đơn vị liên quan.' : '',
+                                solution: '',
+                                directionsList: dirs,
                                 watchers: [],
                                 checklist: [
-                                    { id: 1, text: 'Chuẩn bị tài liệu đề cương', done: true },
-                                    { id: 2, text: 'Triển khai thực hiện chi tiết', done: status === 'Đã hoàn thành' }
+                                    { id: 1, text: 'Lập đề cương và phân công nhóm thực hiện', done: true },
+                                    { id: 2, text: 'Tổng hợp số liệu & hoàn thiện sản phẩm', done: status === 'Đã hoàn thành' }
                                 ],
-                                year: p.year,
-                                month: p.month
+                                createdAt: baseTs + seq * 10
                             });
+
+                            // Sinh 3 việc Cấp 2 nội bộ cho 3 nhiệm vụ Cấp 1 đầu tiên của mỗi phòng
+                            if (i < perDeptL2) {
+                                const subId = `SAMPLE_${baseTs}_SUB_${seq++}`;
+                                newTasks.push({
+                                    id: subId,
+                                    parentId: taskId,
+                                    department: deptName,
+                                    collabDepartments: [],
+                                    assignedBy: deptLeadName,
+                                    workType: 'Theo kế hoạch',
+                                    year: dInfo.year,
+                                    month: dInfo.month,
+                                    week: dInfo.week,
+                                    weight: 3,
+                                    title: `[Cấp 2 nội bộ ${deptName.replace(/^Phòng\s+/i, 'P.')}] Đầu việc chi tiết triển khai mục ${i + 1}`,
+                                    lead: (deptStaff[(i + 1) % Math.max(deptStaff.length, 1)]?.name) || deptLeadName,
+                                    collab: '',
+                                    deadline: deadline,
+                                    actualDate: actualDate,
+                                    priority: 'Trung bình',
+                                    status: status,
+                                    result: status === 'Đã hoàn thành' ? 'Đã hoàn thành đầu việc con' : 'Đang triển khai chi tiết trong phòng',
+                                    product: 'Tài liệu chi tiết nội bộ phòng',
+                                    issues: '',
+                                    solution: '',
+                                    directionsList: [],
+                                    watchers: [],
+                                    checklist: [{ id: 1, text: 'Kiểm tra chéo nội bộ phòng', done: status === 'Đã hoàn thành' }],
+                                    createdAt: baseTs + seq * 10
+                                });
+                            }
                         }
                     });
 
-                    this.workTasks = [...newTasks, ...this.workTasks];
-                    this.expandAllTasks();
-                    alert('Đã tạo thành công 420 nhiệm vụ mẫu!');
-                    if (this.mainTab === 'stats') this.renderCharts();
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    self.loadDataFromSheets(() => {
+                                        self.triggerToast(`Đã tạo và lưu ${res.count || newTasks.length} nhiệm vụ mẫu đầy đủ cho ${bizDepts.length} phòng ban lên Google Sheets!`);
+                                        if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') self.scheduleDashboardChartsRender();
+                                        if (self.mainTab === 'stats') self.renderCharts();
+                                    });
+                                } else {
+                                    alert(res?.message || 'Không thể lưu dữ liệu mẫu!');
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi tạo dữ liệu mẫu trên Sheets: ' + (err?.message || err));
+                            })
+                            .generateSampleTasksInSheet(newTasks, self.currentUser);
+                    } else {
+                        self.workTasks = [...newTasks, ...self.workTasks];
+                        self.expandAllTasks();
+                        self.triggerToast(`Đã tạo ${newTasks.length} nhiệm vụ mẫu cho ${bizDepts.length} phòng ban!`);
+                        if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') self.scheduleDashboardChartsRender();
+                        if (self.mainTab === 'stats') self.renderCharts();
+                    }
                 },
 
                 clearAllForDeployment() {
-                    if (!confirm('CẢNH BÁO: Bạn có chắc chắn muốn xóa TOÀN BỘ dữ liệu nhiệm vụ mẫu để chuẩn bị triển khai thật?')) return;
-                    this.workTasks = [];
-                    this.expandedTaskIds = [];
-                    alert('Đã xóa toàn bộ nhiệm vụ. Hệ thống đã sẵn sàng đưa vào vận hành thật!');
-                    if (this.mainTab === 'stats') this.renderCharts();
+                    const sampleCount = (this.workTasks || []).filter(t => String(t.id || '').startsWith('SAMPLE_')).length;
+                    let mode = 'sample';
+                    if (sampleCount > 0) {
+                        if (!confirm(`Tìm thấy ${sampleCount} nhiệm vụ DỮ LIỆU MẪU (SAMPLE_).\nBấm OK để XÓA SẠCH ${sampleCount} dữ liệu mẫu này trên Google Sheets (giữ nguyên các nhiệm vụ thật của đơn vị).
+Bấm Hủy để không xóa.`)) return;
+                        mode = 'sample';
+                    } else {
+                        if (!confirm('Hiện không có nhiệm vụ nào gắn nhãn mẫu (SAMPLE_).\nCẢNH BÁO: Bạn có chắc chắn muốn XÓA TOÀN BỘ danh sách nhiệm vụ trên Google Sheets để khởi tạo sạch từ đầu không?')) return;
+                        mode = 'all';
+                    }
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                self.loadDataFromSheets(() => {
+                                    self.triggerToast(`Đã xóa ${res?.deletedCount || 0} nhiệm vụ mẫu khỏi Google Sheets!`);
+                                    if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') self.scheduleDashboardChartsRender();
+                                    if (self.mainTab === 'stats') self.renderCharts();
+                                });
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi xóa dữ liệu mẫu: ' + (err?.message || err));
+                            })
+                            .clearSampleTasksInSheet(self.currentUser, mode);
+                    } else {
+                        self.workTasks = mode === 'all' ? [] : self.workTasks.filter(t => !String(t.id || '').startsWith('SAMPLE_'));
+                        self.expandedTaskIds = [];
+                        self.triggerToast('Đã xóa dữ liệu mẫu!');
+                    }
                 },
 
                 // ==================== CẤU HÌNH QUẢN TRỊ (ADMIN) ====================
@@ -3042,33 +3262,49 @@ login() {
 
                 downloadTemplateExcel() {
                     try {
-                        const defaultDept = (this.config.departments[0]?.name || this.config.departments[0] || 'Phòng Tư vấn & Chuyển giao công nghệ');
+                        const excluded = ['ban giám đốc', 'ban quản trị'];
+                        const bizDepts = (this.config.departments || [])
+                            .map(d => (typeof d === 'object' ? d.name : d))
+                            .filter(n => n && !excluded.includes(String(n).trim().toLowerCase()));
+                        const userDept = String(this.currentUser?.dept || '').trim();
+                        const primaryDept = (!this.isAdmin() && !this.isDirectorate() && userDept && !excluded.includes(userDept.toLowerCase()))
+                            ? userDept
+                            : (bizDepts[0] || 'Phòng Tư vấn & Chuyển giao công nghệ');
+                        const secondDept = bizDepts.find(d => d !== primaryDept) || '';
                         const defaultWorkType = (this.config.workTypes[0]?.name || this.config.workTypes[0] || 'Theo kế hoạch');
-                        const defaultLead = this.currentUser?.name || 'Nguyễn Đức Việt';
                         const sampleDeadline = this.formatDateDisplay(this.getDefaultDeadlinePlusDays(15));
+                        const assignerName = this.currentUser?.name || '';
 
                         const sampleRows = [
                             {
-                                "Phòng ban": defaultDept,
+                                "Phòng chủ trì": primaryDept,
+                                "Phòng phối hợp": secondDept,
                                 "Loại nhiệm vụ": defaultWorkType,
-                                "Nội dung nhiệm vụ": "Ví dụ 1: Xây dựng kế hoạch triển khai nhiệm vụ quý tới",
-                                "Chủ trì": defaultLead,
-                                "Phối hợp": "",
-                                "Trọng số KPI (1-5)": 4,
+                                "Nội dung nhiệm vụ": "Ví dụ 1: Xây dựng kế hoạch triển khai nhiệm vụ trọng tâm quý tới (có phòng phối hợp)",
+                                "Người giao việc": assignerName,
+                                "Người chủ trì": this.getDefaultLeadForDepartment(primaryDept),
+                                "Người phối hợp": "",
+                                "Độ ưu tiên": "Cao",
+                                "Trọng số KPI (1-5)": 5,
                                 "Hạn hoàn thành (dd/mm/yyyy)": sampleDeadline,
+                                "Ngày hoàn thành thực tế (dd/mm/yyyy)": "",
                                 "Trạng thái": "Đang thực hiện",
                                 "Kết quả / Tiến độ": "Đang tổng hợp số liệu từ các bộ phận",
-                                "Sản phẩm": "Bản dự thảo kế hoạch",
+                                "Sản phẩm": "Bản dự thảo kế hoạch trình Ban Giám đốc",
                                 "Khó khăn vướng mắc": ""
                             },
                             {
-                                "Phòng ban": defaultDept,
+                                "Phòng chủ trì": secondDept || primaryDept,
+                                "Phòng phối hợp": "",
                                 "Loại nhiệm vụ": "Thường xuyên",
                                 "Nội dung nhiệm vụ": "Ví dụ 2: Nhiệm vụ thường xuyên không có hạn cố định (để trống cột Hạn hoàn thành)",
-                                "Chủ trì": defaultLead,
-                                "Phối hợp": "",
+                                "Người giao việc": assignerName,
+                                "Người chủ trì": this.getDefaultLeadForDepartment(secondDept || primaryDept),
+                                "Người phối hợp": "",
+                                "Độ ưu tiên": "Trung bình",
                                 "Trọng số KPI (1-5)": 3,
                                 "Hạn hoàn thành (dd/mm/yyyy)": "",
+                                "Ngày hoàn thành thực tế (dd/mm/yyyy)": "",
                                 "Trạng thái": "Đang thực hiện",
                                 "Kết quả / Tiến độ": "",
                                 "Sản phẩm": "",
@@ -3078,36 +3314,46 @@ login() {
 
                         const ws = XLSX.utils.json_to_sheet(sampleRows);
                         ws['!cols'] = [
-                            { wch: 34 }, // Phòng ban
+                            { wch: 32 }, // Phòng chủ trì
+                            { wch: 32 }, // Phòng phối hợp
                             { wch: 20 }, // Loại nhiệm vụ
-                            { wch: 45 }, // Nội dung nhiệm vụ
-                            { wch: 22 }, // Chủ trì
-                            { wch: 25 }, // Phối hợp
+                            { wch: 48 }, // Nội dung nhiệm vụ
+                            { wch: 22 }, // Người giao việc
+                            { wch: 22 }, // Người chủ trì
+                            { wch: 24 }, // Người phối hợp
+                            { wch: 14 }, // Độ ưu tiên
                             { wch: 18 }, // Trọng số KPI (1-5)
-                            { wch: 26 }, // Hạn hoàn thành (dd/mm/yyyy)
+                            { wch: 26 }, // Hạn hoàn thành
+                            { wch: 30 }, // Ngày HT thực tế
                             { wch: 18 }, // Trạng thái
                             { wch: 32 }, // Kết quả / Tiến độ
                             { wch: 28 }, // Sản phẩm
                             { wch: 28 }  // Khó khăn vướng mắc
                         ];
 
+                        const staffGuide = (this.operationalStaff || []).map(s => `${s.name} (${s.role} - ${s.dept})`).join('; ');
                         const guideRows = [
-                            { "Cột thông tin": "Phòng ban", "Hướng dẫn nhập liệu": (this.config.departments || []).map(d => typeof d === 'object' ? d.name : d).join('; ') },
+                            { "Cột thông tin": "Phòng chủ trì (*)", "Hướng dẫn nhập liệu": "Bắt buộc chọn đúng tên 01 phòng ban chuyên môn: " + bizDepts.join('; ') },
+                            { "Cột thông tin": "Phòng phối hợp", "Hướng dẫn nhập liệu": "Tùy chọn. Nhập tên các phòng phối hợp theo dõi, ngăn cách bằng dấu chấm phẩy (;) hoặc dấu phẩy (,). Không nhập trùng Phòng chủ trì." },
                             { "Cột thông tin": "Loại nhiệm vụ", "Hướng dẫn nhập liệu": (this.config.workTypes || []).map(w => typeof w === 'object' ? w.name : w).join('; ') },
-                            { "Cột thông tin": "Nội dung nhiệm vụ", "Hướng dẫn nhập liệu": "Bắt buộc nhập. Các dòng không có Nội dung nhiệm vụ sẽ được bỏ qua." },
-                            { "Cột thông tin": "Chủ trì", "Hướng dẫn nhập liệu": "Tên cán bộ chủ trì (VD: " + (this.operationalStaff || []).map(s => s.name).join(', ') + ")" },
-                            { "Cột thông tin": "Phối hợp", "Hướng dẫn nhập liệu": "Tên các cán bộ phối hợp, cách nhau bởi dấu phẩy (,)" },
-                            { "Cột thông tin": "Trọng số KPI (1-5)", "Hướng dẫn nhập liệu": "Nhập số từ 1 đến 5 (5 = Rất quan trọng, mặc định = 3)" },
-                            { "Cột thông tin": "Hạn hoàn thành (dd/mm/yyyy)", "Hướng dẫn nhập liệu": "Nhập theo định dạng Ngày/Tháng/Năm (VD: 25/10/2026). Để trống nếu nhiệm vụ không có hạn." },
-                            { "Cột thông tin": "Trạng thái", "Hướng dẫn nhập liệu": "Chưa bắt đầu; Đang thực hiện; Đã hoàn thành; Chậm tiến độ" }
+                            { "Cột thông tin": "Nội dung nhiệm vụ (*)", "Hướng dẫn nhập liệu": "Bắt buộc nhập. Các dòng bỏ trống cột này sẽ không được nhập." },
+                            { "Cột thông tin": "Người giao việc", "Hướng dẫn nhập liệu": "Tùy chọn. Để trống sẽ tự động lấy tên người đang thực hiện nhập Excel." },
+                            { "Cột thông tin": "Người chủ trì", "Hướng dẫn nhập liệu": "Tên cán bộ chủ trì. Nếu để trống sẽ tự động chọn Trưởng phòng / Chánh Văn phòng của Phòng chủ trì. Danh sách: " + staffGuide },
+                            { "Cột thông tin": "Người phối hợp", "Hướng dẫn nhập liệu": "Tên các cán bộ phối hợp, cách nhau bởi dấu phẩy (,)." },
+                            { "Cột thông tin": "Độ ưu tiên", "Hướng dẫn nhập liệu": "Cao; Trung bình; Thấp (Mặc định: Trung bình)." },
+                            { "Cột thông tin": "Trọng số KPI (1-5)", "Hướng dẫn nhập liệu": "Số nguyên từ 1 đến 5 (5 = Rất quan trọng, 4 = Quan trọng, 3 = Bình thường, 2 = Thấp, 1 = Rất thấp)." },
+                            { "Cột thông tin": "Hạn hoàn thành (dd/mm/yyyy)", "Hướng dẫn nhập liệu": "Định dạng Ngày/Tháng/Năm (VD: 25/12/2026). Để trống nếu nhiệm vụ không có hạn." },
+                            { "Cột thông tin": "Ngày hoàn thành thực tế (dd/mm/yyyy)", "Hướng dẫn nhập liệu": "Tùy chọn, định dạng Ngày/Tháng/Năm (chỉ điền khi nhiệm vụ Đã hoàn thành)." },
+                            { "Cột thông tin": "Trạng thái", "Hướng dẫn nhập liệu": "Chưa bắt đầu; Đang thực hiện; Đã hoàn thành; Chậm tiến độ." }
                         ];
                         const wsGuide = XLSX.utils.json_to_sheet(guideRows);
-                        wsGuide['!cols'] = [{ wch: 28 }, { wch: 85 }];
+                        wsGuide['!cols'] = [{ wch: 34 }, { wch: 95 }];
 
                         const wb = XLSX.utils.book_new();
                         XLSX.utils.book_append_sheet(wb, ws, "Mau_Nhap_Lieu");
                         XLSX.utils.book_append_sheet(wb, wsGuide, "Huong_Dan_Danh_Muc");
-                        XLSX.writeFile(wb, "File_Mau_Nhap_Nhiem_Vu_CED.xlsx");
+                        const dateTag = this.formatTodayFileDate();
+                        XLSX.writeFile(wb, `File_Mau_Nhap_Nhiem_Vu_CED_${dateTag}.xlsx`);
                     } catch (err) {
                         alert('Lỗi khi tạo file mẫu Excel: ' + (err?.message || err));
                     }
@@ -3166,21 +3412,38 @@ login() {
                                 return str;
                             };
 
-                            const defaultDept = (self.config.departments[0]?.name || self.config.departments[0] || '');
+                            const excluded = ['ban giám đốc', 'ban quản trị'];
+                            const firstBizDept = (self.config.departments || [])
+                                .map(d => (typeof d === 'object' ? d.name : d))
+                                .find(n => n && !excluded.includes(String(n).trim().toLowerCase())) || '';
+                            const userDept = String(self.currentUser?.dept || '').trim();
+                            const defaultDept = (!self.isAdmin() && !self.isDirectorate() && userDept && !excluded.includes(userDept.toLowerCase()))
+                                ? userDept
+                                : firstBizDept;
                             const tasksList = [];
 
                             rawRows.forEach(row => {
                                 const title = String(row["Nội dung nhiệm vụ"] || row["Nhiệm vụ"] || row["Tên nhiệm vụ"] || row["Nội dung"] || '').trim();
                                 if (!title) return;
 
-                                const department = String(row["Phòng ban"] || row["Đơn vị"] || defaultDept).trim();
+                                const department = String(row["Phòng chủ trì"] || row["Phòng ban"] || row["Đơn vị"] || defaultDept).trim();
+                                const rawCollabDepts = String(row["Phòng phối hợp"] || row["Các phòng phối hợp"] || '').trim();
+                                const collabDepartments = rawCollabDepts
+                                    ? rawCollabDepts.split(/[;,]/).map(s => s.trim()).filter(s => s && s.toLowerCase() !== department.toLowerCase())
+                                    : [];
                                 const workType = String(row["Loại nhiệm vụ"] || row["Loại việc"] || 'Theo kế hoạch').trim();
-                                const lead = String(row["Chủ trì"] || row["Người chủ trì"] || self.currentUser.name).trim();
-                                const collab = String(row["Phối hợp"] || row["Người phối hợp"] || '').trim();
+                                const assignedBy = String(row["Người giao việc"] || self.currentUser.name || '').trim();
+                                const rawLead = String(row["Người chủ trì"] || row["Chủ trì"] || '').trim();
+                                const lead = rawLead || self.getDefaultLeadForDepartment(department) || self.currentUser.name;
+                                const collab = String(row["Người phối hợp"] || row["Phối hợp"] || '').trim();
+                                const rawPriority = String(row["Độ ưu tiên"] || row["Mức độ ưu tiên"] || 'Trung bình').trim();
+                                const priority = ['Cao', 'Trung bình', 'Thấp'].includes(rawPriority) ? rawPriority : 'Trung bình';
                                 const rawWeight = parseInt(row["Trọng số KPI (1-5)"] || row["Trọng số KPI"] || row["Trọng số"] || 3);
                                 const weight = (!isNaN(rawWeight) && rawWeight >= 1 && rawWeight <= 5) ? rawWeight : 3;
                                 const rawDeadline = row["Hạn hoàn thành (dd/mm/yyyy)"] || row["Hạn hoàn thành"] || row["Hạn"] || '';
                                 const deadline = parseExcelDeadline(rawDeadline);
+                                const rawActual = row["Ngày hoàn thành thực tế (dd/mm/yyyy)"] || row["Ngày hoàn thành thực tế"] || '';
+                                const actualDate = parseExcelDeadline(rawActual);
                                 const status = String(row["Trạng thái"] || 'Đang thực hiện').trim() || 'Đang thực hiện';
                                 const result = String(row["Kết quả / Tiến độ"] || row["Kết quả, tiến độ"] || row["Kết quả"] || '').trim();
                                 const product = String(row["Sản phẩm"] || '').trim();
@@ -3190,6 +3453,8 @@ login() {
 
                                 tasksList.push({
                                     department,
+                                    collabDepartments,
+                                    assignedBy,
                                     workType,
                                     year: dateInfo.year,
                                     month: dateInfo.month,
@@ -3198,7 +3463,8 @@ login() {
                                     lead,
                                     collab,
                                     deadline,
-                                    priority: 'Trung bình',
+                                    actualDate,
+                                    priority,
                                     status,
                                     result,
                                     product,
@@ -3435,7 +3701,7 @@ login() {
                                 "Kết quả, tiến độ": t.result || '',
                                 "Sản phẩm": t.product || '',
                                 "Khó khăn vướng mắc": t.issues || '',
-                                "Ý kiến chỉ đạo": (t.directionsList && t.directionsList.length > 0) ? t.directionsList.map(d => d.author + ': ' + d.text).join('; ') : (t.solution || '')
+                                "Ý kiến chỉ đạo": (this.getVisibleDirectionsForTask(t).length > 0) ? this.getVisibleDirectionsForTask(t).map(d => d.author + ': ' + d.text).join('; ') : ''
                             };
                         });
 
@@ -3498,7 +3764,7 @@ login() {
                                 "Kết quả, tiến độ": t.result || '',
                                 "Sản phẩm": t.product || '',
                                 "Khó khăn vướng mắc": t.issues || '',
-                                "Ý kiến chỉ đạo": (t.directionsList && t.directionsList.length > 0) ? t.directionsList.map(d => d.author + ': ' + d.text).join('; ') : (t.solution || '')
+                                "Ý kiến chỉ đạo": (this.getVisibleDirectionsForTask(t).length > 0) ? this.getVisibleDirectionsForTask(t).map(d => d.author + ': ' + d.text).join('; ') : ''
                             };
                         });
 

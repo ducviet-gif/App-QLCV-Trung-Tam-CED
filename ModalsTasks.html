@@ -43,13 +43,13 @@
                     </h4>
 
                     <div class="space-y-3">
-                        <template x-if="!currentDirectionTask?.directionsList || currentDirectionTask.directionsList.length === 0">
+                        <template x-if="getVisibleDirectionsForTask(currentDirectionTask).length === 0">
                             <div class="p-6 text-center text-slate-400 italic text-xs bg-slate-50 rounded-xl border border-slate-200">
-                                Chưa có ý kiến chỉ đạo nào cho nhiệm vụ này.
+                                Chưa có ý kiến chỉ đạo nào trong phạm vi hiển thị của bạn cho nhiệm vụ này.
                             </div>
                         </template>
 
-                        <template x-for="(d, idx) in (currentDirectionTask?.directionsList || [])" :key="d.id || idx">
+                        <template x-for="(d, idx) in getVisibleDirectionsForTask(currentDirectionTask)" :key="d.id || idx">
                             <div class="p-3.5 rounded-xl border text-xs space-y-2 shadow-2xs"
                                  :class="isDirectionRoleBgd(d.role) ? 'bg-gradient-to-br from-amber-50 to-orange-50/40 border-amber-300 ring-1 ring-amber-200' : 'bg-amber-50/50 border-amber-200'">
                                 <div class="flex flex-wrap justify-between items-center gap-2 border-b border-amber-200/70 pb-1.5">
@@ -676,7 +676,7 @@
                     <div>
                         <label class="block text-xs font-bold text-indigo-700 mb-1">Người chủ trì</label>
                         <select x-model="editForm.lead" class="w-full border border-indigo-200 rounded-lg p-2 text-xs font-bold text-indigo-900 bg-indigo-50/40">
-                            <template x-for="p in operationalStaff" :key="p.id">
+                            <template x-for="p in getSortedLeadOptionsForDept(editForm.department)" :key="p.id">
                                 <option :value="p.name" x-text="p.name + ' - ' + p.role + (p.dept ? ' (' + p.dept.replace(/^Phòng\s+/i, 'P. ') + ')' : '')"></option>
                             </template>
                         </select>
@@ -1097,7 +1097,7 @@
                                         </div>
                                         <div>
                                             <div class="font-bold text-xs text-slate-800 flex items-center gap-2">
-                                                <span x-text="m.num + '. ' + m.name"></span>
+                                                <span x-text="m.num ? (m.num + '. ' + m.name) : m.name"></span>
                                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
                                                       :class="isAllStaffAllowedModule(m.id) ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-700'"
                                                       x-text="getStaffCountWithModule(m.id) + '/' + config.staff.length + ' nhân sự được xem'">
@@ -1170,7 +1170,7 @@
                                     <template x-for="m in systemModules" :key="'col_' + m.id">
                                         <th class="p-2.5 text-center min-w-[110px] border-r border-slate-200">
                                             <div class="flex flex-col items-center gap-1">
-                                                <span class="text-[11px]" x-text="m.num + '. ' + m.name"></span>
+                                                <span class="text-[11px]" x-text="m.num ? (m.num + '. ' + m.name) : m.name"></span>
                                                 <button @click="setModuleAccessForAll(m.id, !isAllStaffAllowedModule(m.id))" 
                                                         class="text-[10px] px-2 py-0.5 rounded font-bold transition cursor-pointer"
                                                         :class="isAllStaffAllowedModule(m.id) ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'"
@@ -1656,7 +1656,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                         <label class="flex items-center gap-2 bg-purple-50 hover:bg-purple-100/70 p-2 rounded-lg border border-purple-300 cursor-pointer sm:col-span-2">
                             <input type="checkbox" value="dashboard" x-model="staffEditForm.allowedMenus" class="rounded text-purple-600">
-                            <span class="font-bold text-purple-900">0. Điều hành Trung tâm (Dashboard Ban Giám đốc &amp; Tổng hợp)</span>
+                            <span class="font-bold text-purple-900">Điều hành Trung tâm (Dashboard Ban Giám đốc &amp; Tổng hợp)</span>
                         </label>
                         <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 p-2 rounded-lg border border-slate-200 cursor-pointer">
                             <input type="checkbox" value="work" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">

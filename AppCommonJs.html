@@ -413,6 +413,32 @@ isLoggedIn: false,
                     return (this.workTasks || []).filter(t => this.canViewTask(t));
                 },
 
+                // QUY TẮC XEM Ý KIẾN CHỈ ĐẠO:
+                // - Admin: xem tất cả
+                // - Ban Giám đốc (Giám đốc / Phó Giám đốc): CHỈ xem các ý kiến chỉ đạo do CHÍNH MÌNH viết
+                // - Các phòng ban (kể cả Phòng phối hợp & Chánh VP): CHỈ xem chỉ đạo trên nhiệm vụ PHÒNG MÌNH CHỦ TRÌ (không xem chỉ đạo phòng khác)
+                canViewDirectionItem(dir, task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !dir) return false;
+                    if (this.isAdmin(u)) return true;
+
+                    const myName = String(u.name || '').trim().toLowerCase();
+                    const dirAuthor = String(dir.author || '').trim().toLowerCase();
+
+                    if (this.isDirectorate(u)) {
+                        return myName !== '' && dirAuthor === myName;
+                    }
+
+                    if (task && this.isHostDeptForTask(task, u)) return true;
+                    if (myName !== '' && dirAuthor === myName) return true;
+                    return false;
+                },
+
+                getVisibleDirectionsForTask(task, user) {
+                    if (!task || !Array.isArray(task.directionsList) || task.directionsList.length === 0) return [];
+                    return task.directionsList.filter(d => this.canViewDirectionItem(d, task, user));
+                },
+
                 canDirectTask(task, user) {
                     const u = user || this.currentUser;
                     if (!u || !task) return false;
@@ -457,7 +483,7 @@ isLoggedIn: false,
 
                 // ==================== CẤU HÌNH & QUẢN TRỊ 7 MODULE HỆ THỐNG ====================
                 systemModules: [
-                    { id: 'dashboard', num: '0', name: 'Điều Hành Trung Tâm', icon: 'fa-solid fa-gauge-high', color: 'purple', desc: 'Dashboard Ban Giám đốc: so sánh phòng ban (Cấp 1), theo dõi chỉ đạo & cảnh báo trọng điểm' },
+                    { id: 'dashboard', num: '', name: 'Điều Hành Trung Tâm', icon: 'fa-solid fa-gauge-high', color: 'purple', desc: 'Dashboard Ban Giám đốc: so sánh phòng ban (Cấp 1), theo dõi chỉ đạo & cảnh báo trọng điểm' },
                     { id: 'work', num: '1', name: 'Danh Sách Công Việc', icon: 'fa-solid fa-list-check', color: 'emerald', desc: 'Toàn bộ công việc theo phạm vi quyền hạn, phân công, báo cáo & tiến độ thực hiện' },
                     { id: 'personal', num: '2', name: 'Việc Của Tôi', icon: 'fa-solid fa-user-tie', color: 'sky', desc: 'Nhiệm vụ cá nhân được giao, việc theo dõi và việc chủ trì thực hiện' },
                     { id: 'stats', num: '3', name: 'Báo Cáo Thống Kê', icon: 'fa-solid fa-chart-pie', color: 'amber', desc: 'Biểu đồ KPI, phân tích tiến độ theo tuần/tháng/quý/năm và phòng ban' },
@@ -759,7 +785,7 @@ isLoggedIn: false,
                         if (tab === 'stats') {
                             this.$nextTick(() => { setTimeout(() => { this.renderCharts(); }, 150); });
                         } else if (tab === 'dashboard') {
-                            this.$nextTick(() => { setTimeout(() => { if (typeof this.renderDashboardCharts === 'function') this.renderDashboardCharts(); }, 150); });
+                            if (typeof this.scheduleDashboardChartsRender === 'function') this.scheduleDashboardChartsRender();
                         }
                     });
                     this.$watch('statsSelectedYear', () => {
@@ -800,8 +826,9 @@ isLoggedIn: false,
                                           String(t.collab || '').toLowerCase().includes(myName) ||
                                           (this.isDeptLeader() && this.isHostDeptForTask(t));
 
-                        if (t.directionsList && t.directionsList.length > 0) {
-                            t.directionsList.forEach((d, idx) => {
+                        const visibleDirs = this.getVisibleDirectionsForTask(t);
+                        if (visibleDirs.length > 0) {
+                            visibleDirs.forEach((d, idx) => {
                                 const isDirAuthor = String(d.author || '').trim().toLowerCase() === myName;
                                 if (isRelated || isCenterWatch) {
                                     const notifId = 'DIR_' + t.id + '_' + (d.id || idx);
@@ -935,8 +962,8 @@ isLoggedIn: false,
 
                                     self.expandAllTasks();
                                     if (self.mainTab === 'stats') self.renderCharts();
-                                    if (self.mainTab === 'dashboard' && typeof self.renderDashboardCharts === 'function') {
-                                        self.$nextTick(() => setTimeout(() => self.renderDashboardCharts(), 120));
+                                    if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') {
+                                        self.scheduleDashboardChartsRender();
                                     }
                                 }
                                 if (typeof callback === 'function') {

@@ -1,5 +1,5 @@
 <!-- ======================= TAB 0: DASHBOARD ĐIỀU HÀNH CẤP TRUNG TÂM ======================= -->
-<div x-show="mainTab === 'dashboard'" x-cloak class="space-y-4">
+<div x-show="mainTab === 'dashboard'" x-cloak class="space-y-4" x-init="if (mainTab === 'dashboard') scheduleDashboardChartsRender(); $watch('workTasks', () => { if (mainTab === 'dashboard') scheduleDashboardChartsRender(); });">
 
     <!-- 1. BANNER ĐIỀU HÀNH & BỘ LỌC NHANH -->
     <div class="card-3d rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-indigo-950 via-indigo-900 to-sky-900 text-white border border-indigo-700/60 relative overflow-hidden">
@@ -53,7 +53,7 @@
                 </select>
 
                 <!-- Lọc kỳ thời gian -->
-                <select x-model="dashboardFilter.periodType" @change="renderDashboardCharts()"
+                <select x-model="dashboardFilter.periodType" @change="scheduleDashboardChartsRender()"
                         class="bg-white/15 hover:bg-white/20 text-white border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none">
                     <option value="all" class="text-slate-800">Kỳ: Tất cả</option>
                     <option value="month" class="text-slate-800" x-text="'Tháng ' + dashboardFilter.month + '/' + dashboardFilter.year"></option>
@@ -152,7 +152,7 @@
         <div @click="dashboardDirFilter.status = 'Chưa phản hồi'; $el.closest('.space-y-4').querySelector('#bgd-directions-panel')?.scrollIntoView({behavior:'smooth'})"
              class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
             <div>
-                <div class="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider">Chỉ Đạo BGĐ</div>
+                <div class="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider" x-text="isDirectorate() ? 'Chỉ Đạo Của Tôi' : 'Chỉ Đạo Theo Dõi'"></div>
                 <div class="text-2xl font-black text-amber-700 mt-1" x-text="dashboardKpiSummary.dirTotal"></div>
                 <div class="text-[11px] font-bold mt-0.5" :class="dashboardKpiSummary.dirPending > 0 ? 'text-rose-600' : 'text-emerald-600'">
                     <span x-text="dashboardKpiSummary.dirPending"></span> chờ phản hồi
@@ -261,7 +261,7 @@
                 <div class="flex items-center justify-between mb-2">
                     <h4 class="text-xs font-black text-slate-800 uppercase flex items-center gap-2">
                         <i class="fa-solid fa-chart-pie text-amber-600"></i>
-                        <span>Tình Hình Thực Hiện Chỉ Đạo Ban Giám Đốc</span>
+                        <span x-text="isDirectorate() ? 'Tình Hình Thực Hiện Chỉ Đạo Của Tôi' : 'Tình Hình Thực Hiện Ý Kiến Chỉ Đạo'"></span>
                     </h4>
                     <span class="text-[11px] font-bold text-slate-500" x-text="'Tổng: ' + dashboardKpiSummary.dirTotal + ' chỉ đạo'"></span>
                 </div>
@@ -289,18 +289,25 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <!-- Lọc nguồn chỉ đạo -->
-                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs">
-                    <button type="button" @click="dashboardDirFilter.authorScope = 'bgd'"
-                            :class="dashboardDirFilter.authorScope === 'bgd' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                            class="px-2.5 py-1 rounded-lg transition cursor-pointer">Chỉ đạo BGĐ</button>
-                    <button type="button" @click="dashboardDirFilter.authorScope = 'mine'"
-                            :class="dashboardDirFilter.authorScope === 'mine' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                            class="px-2.5 py-1 rounded-lg transition cursor-pointer">Của tôi</button>
-                    <button type="button" @click="dashboardDirFilter.authorScope = 'all'"
-                            :class="dashboardDirFilter.authorScope === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                            class="px-2.5 py-1 rounded-lg transition cursor-pointer">Tất cả</button>
-                </div>
+                <!-- Lọc nguồn chỉ đạo (BGĐ mặc định chỉ xem chỉ đạo của chính mình; Admin lọc được tất cả) -->
+                <template x-if="isAdmin()">
+                    <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs">
+                        <button type="button" @click="dashboardDirFilter.authorScope = 'bgd'"
+                                :class="dashboardDirFilter.authorScope === 'bgd' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                class="px-2.5 py-1 rounded-lg transition cursor-pointer">Chỉ đạo BGĐ</button>
+                        <button type="button" @click="dashboardDirFilter.authorScope = 'mine'"
+                                :class="dashboardDirFilter.authorScope === 'mine' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                class="px-2.5 py-1 rounded-lg transition cursor-pointer">Của tôi</button>
+                        <button type="button" @click="dashboardDirFilter.authorScope = 'all'"
+                                :class="dashboardDirFilter.authorScope === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                class="px-2.5 py-1 rounded-lg transition cursor-pointer">Tất cả</button>
+                    </div>
+                </template>
+                <template x-if="isDirectorate()">
+                    <span class="badge-3d bg-amber-50 text-amber-900 border border-amber-300 px-2.5 py-1 rounded-xl text-xs font-bold">
+                        <i class="fa-solid fa-user-check mr-1 text-amber-600"></i>Chỉ hiển thị chỉ đạo của tôi
+                    </span>
+                </template>
 
                 <!-- Lọc trạng thái thực hiện -->
                 <select x-model="dashboardDirFilter.status" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold bg-white text-slate-700">

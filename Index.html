@@ -270,9 +270,9 @@
                         <!-- CHỈ ADMIN MỚI CÓ NÚT TẠO / XÓA DỮ LIỆU MẪU -->
                         <template x-if="currentUser.role === 'Admin'">
                             <div class="flex items-center gap-1.5">
-                                <button @click="generateSampleDataLocal()" title="Tạo 30 việc/tháng từ 09/2025 đến 10/2026 (Chỉ Admin)" class="p-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-sm">
+                                <button @click="generateSampleDataLocal()" title="Tạo dữ liệu mẫu đầy đủ cho tất cả các phòng ban và lưu lên Google Sheets (Chỉ Admin)" class="p-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-sm">
                                     <i class="fa-solid fa-database"></i>
-                                    <span class="hidden md:inline">Tạo 420 DL Mẫu</span>
+                                    <span class="hidden md:inline">Tạo DL Mẫu Các Phòng</span>
                                 </button>
                                 <button @click="clearAllForDeployment()" title="Xóa toàn bộ nhiệm vụ để triển khai thật (Chỉ Admin)" class="p-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-sm">
                                     <i class="fa-solid fa-broom"></i>
@@ -296,7 +296,7 @@
                                 :class="mainTab === 'dashboard' ? 'border-b-2 border-amber-300 text-white font-black bg-white/15 shadow-inner' : 'text-white/75 hover:text-white border-b-2 border-transparent'"
                                 class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition cursor-pointer">
                                 <i class="fa-solid fa-gauge-high text-sm text-amber-300"></i>
-                                <span>0. ĐIỀU HÀNH TRUNG TÂM</span>
+                                <span>ĐIỀU HÀNH TRUNG TÂM</span>
                                 <span x-show="pendingBgdDirectionsCount > 0" class="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full ml-0.5 shadow-sm" x-text="pendingBgdDirectionsCount" title="Số chỉ đạo BGĐ chưa hoàn thành"></span>
                             </button>
                         </template>

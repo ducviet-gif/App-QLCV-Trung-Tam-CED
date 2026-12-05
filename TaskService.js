@@ -982,11 +982,26 @@ function importTasksBatch(tasksList, currentUser) {
   const rows = [];
   const logs = [];
 
+  const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
+
+  // Đảm bảo tiêu đề các cột mở rộng ở hàng 1 (W=23, X=24, Y=25)
+  try {
+    if (taskSheet.getLastColumn() < 23 || !taskSheet.getRange(1, 23).getValue()) taskSheet.getRange(1, 23).setValue('parent_id').setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 24 || !taskSheet.getRange(1, 24).getValue()) taskSheet.getRange(1, 24).setValue('assigned_by').setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 25 || !taskSheet.getRange(1, 25).getValue()) taskSheet.getRange(1, 25).setValue('collab_departments').setFontWeight('bold');
+  } catch(e) {}
+
   tasksList.forEach((t, idx) => {
     const taskId = String(Date.now() + idx);
+    const hostDept = normDeptFn(t.department || '');
+    const cleanCollabDepts = Array.from(new Set(
+      (Array.isArray(t.collabDepartments) ? t.collabDepartments : [])
+        .map(d => normDeptFn(d))
+        .filter(d => d && d.toLowerCase() !== hostDept.toLowerCase())
+    ));
     rows.push([
       taskId,
-      t.department || '',
+      hostDept,
       t.workType || 'Theo kế hoạch',
       t.year || 2026,
       t.month || 10,
@@ -1009,7 +1024,7 @@ function importTasksBatch(tasksList, currentUser) {
       Date.now() + idx,
       t.parentId || '',
       t.assignedBy || currentUser.name || '',
-      JSON.stringify(Array.isArray(t.collabDepartments) ? t.collabDepartments : [])
+      JSON.stringify(cleanCollabDepts)
     ]);
 
     logs.push([
@@ -1018,8 +1033,9 @@ function importTasksBatch(tasksList, currentUser) {
       currentUser.name,
       currentUser.role,
       'Nhập từ file Excel',
-      `Import nhiệm vụ: "${t.title}"`,
-      nowStr
+      `Import nhiệm vụ: "${t.title}" (${hostDept})`,
+      nowStr,
+      'Quản lý nhiệm vụ'
     ]);
   });
 
@@ -1030,6 +1046,112 @@ function importTasksBatch(tasksList, currentUser) {
 
   safeInvalidateCacheServer();
   return { success: true, count: rows.length };
+}
+
+/**
+ * Lưu hàng loạt dữ liệu mẫu đủ các phòng ban lên Google Sheets (Chỉ Admin)
+ */
+function generateSampleTasksInSheet(tasksList, currentUser) {
+  if (!isAdminRoleServer(currentUser)) {
+    throw new Error('Chỉ Admin mới có quyền tạo dữ liệu mẫu trên hệ thống!');
+  }
+  if (!tasksList || !Array.isArray(tasksList) || tasksList.length === 0) {
+    return { success: false, message: 'Danh sách dữ liệu mẫu rỗng!' };
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const taskSheet = getTasksSheet(ss);
+  const histSheet = getHistorySheet(ss);
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+  const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
+
+  try {
+    if (taskSheet.getLastColumn() < 23 || !taskSheet.getRange(1, 23).getValue()) taskSheet.getRange(1, 23).setValue('parent_id').setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 24 || !taskSheet.getRange(1, 24).getValue()) taskSheet.getRange(1, 24).setValue('assigned_by').setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 25 || !taskSheet.getRange(1, 25).getValue()) taskSheet.getRange(1, 25).setValue('collab_departments').setFontWeight('bold');
+  } catch(e) {}
+
+  const rows = tasksList.map((t, idx) => {
+    const hostDept = normDeptFn(t.department || '');
+    const cleanCollabDepts = Array.from(new Set(
+      (Array.isArray(t.collabDepartments) ? t.collabDepartments : [])
+        .map(d => normDeptFn(d))
+        .filter(d => d && d.toLowerCase() !== hostDept.toLowerCase())
+    ));
+    return [
+      String(t.id || ('SAMPLE_' + (Date.now() + idx))),
+      hostDept,
+      t.workType || 'Theo kế hoạch',
+      t.year || 2026,
+      t.month || 12,
+      t.week || 49,
+      t.title || '',
+      t.lead || '',
+      t.collab || '',
+      t.deadline || '',
+      t.actualDate || '',
+      t.priority || 'Trung bình',
+      t.status || 'Đang thực hiện',
+      t.result || '',
+      t.product || '',
+      t.issues || '',
+      t.solution || '',
+      JSON.stringify(Array.isArray(t.directionsList) ? t.directionsList : []),
+      t.weight || 3,
+      JSON.stringify(Array.isArray(t.watchers) ? t.watchers : []),
+      JSON.stringify(Array.isArray(t.checklist) ? t.checklist : []),
+      t.createdAt || (Date.now() + idx),
+      t.parentId || '',
+      t.assignedBy || '',
+      JSON.stringify(cleanCollabDepts)
+    ];
+  });
+
+  if (rows.length > 0) {
+    taskSheet.getRange(taskSheet.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+    histSheet.appendRow([
+      String(Date.now()),
+      'SAMPLE_BATCH',
+      currentUser.name,
+      currentUser.role,
+      'Khởi tạo dữ liệu mẫu đa phòng ban',
+      `Đã tạo ${rows.length} nhiệm vụ mẫu đầy đủ các phòng ban lên Google Sheets`,
+      nowStr,
+      'Quản lý nhiệm vụ'
+    ]);
+  }
+  SpreadsheetApp.flush();
+  safeInvalidateCacheServer();
+  return { success: true, count: rows.length };
+}
+
+/**
+ * Xóa dữ liệu mẫu (mode='sample' chỉ xóa bản ghi SAMPLE_, mode='all' xóa toàn bộ nhiệm vụ để chạy thật) - Chỉ Admin
+ */
+function clearSampleTasksInSheet(currentUser, mode) {
+  if (!isAdminRoleServer(currentUser)) {
+    throw new Error('Chỉ Admin mới có quyền xóa dữ liệu mẫu!');
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const taskSheet = getTasksSheet(ss);
+  const lastRow = taskSheet.getLastRow();
+  if (lastRow <= 1) return { success: true, deletedCount: 0 };
+
+  let deletedCount = 0;
+  if (mode === 'all') {
+    deletedCount = lastRow - 1;
+    taskSheet.deleteRows(2, deletedCount);
+  } else {
+    const vals = taskSheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = vals.length - 1; i >= 0; i--) {
+      if (String(vals[i][0] || '').indexOf('SAMPLE_') === 0) {
+        taskSheet.deleteRow(i + 2);
+        deletedCount++;
+      }
+    }
+  }
+  SpreadsheetApp.flush();
+  safeInvalidateCacheServer();
+  return { success: true, deletedCount: deletedCount };
 }
 
 function deleteTaskFromSheet(taskId, currentUser) {

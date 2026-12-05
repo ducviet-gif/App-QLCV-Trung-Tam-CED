@@ -13,8 +13,6 @@ window.AppDashboardModule = {
         authorScope: 'bgd', // 'bgd' | 'mine' | 'all'
         search: ''
     },
-    dashboardDeptChartInstance: null,
-    dashboardDirChartInstance: null,
 
     get dashboardManagedDepts() {
         const md = this.currentUser && Array.isArray(this.currentUser.managedDepts) ? this.currentUser.managedDepts : [];
@@ -99,7 +97,7 @@ window.AppDashboardModule = {
         today.setHours(0, 0, 0, 0);
 
         tasks.forEach(t => {
-            const dirs = Array.isArray(t.directionsList) ? t.directionsList : [];
+            const dirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(t) : (Array.isArray(t.directionsList) ? t.directionsList : []);
             dirs.forEach((d, idx) => {
                 const effStatus = this.getDirectionEffectiveStatus(d, t);
                 let isDirOverdue = false;
@@ -152,7 +150,10 @@ window.AppDashboardModule = {
         const myName = String(this.currentUser?.name || '').trim().toLowerCase();
         let list = this.dashboardAllDirectorateDirections;
 
-        if (f.authorScope === 'bgd') {
+        // Ban Giám đốc luôn chỉ xem chỉ đạo của chính mình; Admin có thể lọc theo nguồn
+        if (this.isDirectorate && this.isDirectorate()) {
+            list = list.filter(x => String(x.author || '').trim().toLowerCase() === myName);
+        } else if (f.authorScope === 'bgd') {
             list = list.filter(x => x.isBgd || String(x.role || '').trim() === 'Admin');
         } else if (f.authorScope === 'mine') {
             list = list.filter(x => String(x.author || '').trim().toLowerCase() === myName);
@@ -181,11 +182,10 @@ window.AppDashboardModule = {
         let count = 0;
         const l1Tasks = (this.visibleWorkTasks || []).filter(t => !t.parentId);
         l1Tasks.forEach(t => {
-            (t.directionsList || []).forEach(d => {
-                if (this.isDirectionRoleBgd(d.role) || String(d.role || '').trim() === 'Admin') {
-                    const st = this.getDirectionEffectiveStatus(d, t);
-                    if (st !== 'Đã hoàn thành') count++;
-                }
+            const dirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(t) : [];
+            dirs.forEach(d => {
+                const st = this.getDirectionEffectiveStatus(d, t);
+                if (st !== 'Đã hoàn thành') count++;
             });
         });
         return count;
@@ -208,7 +208,7 @@ window.AppDashboardModule = {
         const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
         const overdueRate = total > 0 ? Math.round((overdue / total) * 100) : 0;
 
-        const bgdDirs = this.dashboardAllDirectorateDirections.filter(x => x.isBgd || String(x.role || '').trim() === 'Admin');
+        const bgdDirs = this.dashboardAllDirectorateDirections;
         const dirPending = bgdDirs.filter(x => x.execStatus === 'Chưa phản hồi').length;
         const dirInProgress = bgdDirs.filter(x => x.execStatus === 'Đang thực hiện').length;
         const dirDone = bgdDirs.filter(x => x.execStatus === 'Đã hoàn thành').length;
@@ -247,8 +247,9 @@ window.AppDashboardModule = {
                 else inProgress++;
 
                 if (Number(t.weight) >= 4 || (t.workType && t.workType.includes('Cục'))) keyTasks++;
-                (t.directionsList || []).forEach(d => {
-                    if ((this.isDirectionRoleBgd(d.role) || String(d.role || '').trim() === 'Admin') && this.getDirectionEffectiveStatus(d, t) !== 'Đã hoàn thành') {
+                const vDirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(t) : [];
+                vDirs.forEach(d => {
+                    if (this.getDirectionEffectiveStatus(d, t) !== 'Đã hoàn thành') {
                         pendingDirs++;
                     }
                 });
@@ -329,7 +330,7 @@ window.AppDashboardModule = {
         } else if (scope !== 'dept') {
             this.dashboardFilter.department = 'all';
         }
-        this.$nextTick(() => this.renderDashboardCharts());
+        this.scheduleDashboardChartsRender();
     },
 
     jumpToDepartmentTasks(deptName, extraFilter) {
@@ -371,65 +372,98 @@ window.AppDashboardModule = {
             } else if (this.dashboardBusinessDepartments.length > 0) {
                 this.editForm.department = this.dashboardBusinessDepartments[0];
             }
+            if ((this.isAdmin() || this.isDirectorate()) && typeof this.getDefaultLeadForDepartment === 'function') {
+                this.editForm.lead = this.getDefaultLeadForDepartment(this.editForm.department);
+            }
         }
     },
 
-    renderDashboardCharts() {
+    scheduleDashboardChartsRender() {
+        if (window._cedDashChartTimer) clearTimeout(window._cedDashChartTimer);
+        window._cedDashChartTimer = setTimeout(() => {
+            this.renderDashboardCharts(0);
+        }, 120);
+    },
+
+    renderDashboardCharts(retryCount) {
+        const attempt = Number(retryCount) || 0;
+        if (this.mainTab !== 'dashboard') return;
         if (typeof Chart === 'undefined') {
-            setTimeout(() => { if (typeof Chart !== 'undefined' && this.mainTab === 'dashboard') this.renderDashboardCharts(); }, 300);
+            if (attempt < 20) setTimeout(() => this.renderDashboardCharts(attempt + 1), 250);
             return;
         }
 
         const ctxDept = document.getElementById('chartDashboardDeptCompare');
-        if (ctxDept) {
-            try {
-                if (this.dashboardDeptChartInstance) {
-                    this.dashboardDeptChartInstance.destroy();
-                    this.dashboardDeptChartInstance = null;
-                }
-                const rows = this.dashboardDeptComparison;
-                this.dashboardDeptChartInstance = new Chart(ctxDept, {
-                    type: 'bar',
-                    data: {
-                        labels: rows.map(r => r.shortName),
-                        datasets: [
-                            { label: 'Đã hoàn thành', data: rows.map(r => r.completed), backgroundColor: '#10b981', borderRadius: 6, borderSkipped: false },
-                            { label: 'Đang thực hiện', data: rows.map(r => r.inProgress), backgroundColor: '#6366f1', borderRadius: 6, borderSkipped: false },
-                            { label: 'Quá hạn / Chậm', data: rows.map(r => r.overdue), backgroundColor: '#f43f5e', borderRadius: 6, borderSkipped: false }
-                        ]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                            legend: { position: 'top', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle' } }
-                        },
-                        scales: {
-                            x: { stacked: true, grid: { display: false } },
-                            y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
-                        }
-                    }
-                });
-            } catch (e) {
-                console.error('renderDashboardCharts dept error:', e);
-            }
+        const ctxDir = document.getElementById('chartDashboardDirStatus');
+        const deptVisible = ctxDept && ctxDept.offsetParent !== null && ctxDept.parentElement && ctxDept.parentElement.clientWidth > 20;
+        if (!deptVisible) {
+            if (attempt < 20) setTimeout(() => this.renderDashboardCharts(attempt + 1), 150);
+            return;
         }
 
-        const ctxDir = document.getElementById('chartDashboardDirStatus');
+        // Lưu instance Chart.js ngoài Alpine Proxy (window._cedCharts) để tránh lỗi xung đột Alpine v3 + Chart.js v4
+        window._cedCharts = window._cedCharts || {};
+
+        try {
+            const existingDept = Chart.getChart ? Chart.getChart(ctxDept) : null;
+            if (existingDept) existingDept.destroy();
+            if (window._cedCharts.deptCompare) {
+                try { window._cedCharts.deptCompare.destroy(); } catch(e) {}
+                window._cedCharts.deptCompare = null;
+            }
+            const rows = this.dashboardDeptComparison || [];
+            const labels = rows.map(r => String(r.shortName || r.name || ''));
+            const dCompleted = rows.map(r => Number(r.completed) || 0);
+            const dInProg = rows.map(r => Number(r.inProgress) || 0);
+            const dOverdue = rows.map(r => Number(r.overdue) || 0);
+
+            window._cedCharts.deptCompare = new Chart(ctxDept, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Đã hoàn thành', data: dCompleted, backgroundColor: '#10b981', borderRadius: 6, borderSkipped: false },
+                        { label: 'Đang thực hiện', data: dInProg, backgroundColor: '#6366f1', borderRadius: 6, borderSkipped: false },
+                        { label: 'Quá hạn / Chậm', data: dOverdue, backgroundColor: '#f43f5e', borderRadius: 6, borderSkipped: false }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 400 },
+                    plugins: {
+                        legend: { position: 'top', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle' } }
+                    },
+                    scales: {
+                        x: { stacked: true, grid: { display: false } },
+                        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+                    }
+                }
+            });
+        } catch (e) {
+            console.error('renderDashboardCharts dept error:', e);
+        }
+
         if (ctxDir) {
             try {
-                if (this.dashboardDirChartInstance) {
-                    this.dashboardDirChartInstance.destroy();
-                    this.dashboardDirChartInstance = null;
+                const existingDir = Chart.getChart ? Chart.getChart(ctxDir) : null;
+                if (existingDir) existingDir.destroy();
+                if (window._cedCharts.dirStatus) {
+                    try { window._cedCharts.dirStatus.destroy(); } catch(e) {}
+                    window._cedCharts.dirStatus = null;
                 }
-                const kpi = this.dashboardKpiSummary;
-                const hasData = (kpi.dirPending + kpi.dirInProgress + kpi.dirDone) > 0;
-                this.dashboardDirChartInstance = new Chart(ctxDir, {
+                const kpi = this.dashboardKpiSummary || {};
+                const cPending = Number(kpi.dirPending) || 0;
+                const cInProg = Number(kpi.dirInProgress) || 0;
+                const cDone = Number(kpi.dirDone) || 0;
+                const hasData = (cPending + cInProg + cDone) > 0;
+
+                window._cedCharts.dirStatus = new Chart(ctxDir, {
                     type: 'doughnut',
                     data: {
                         labels: ['Chưa phản hồi', 'Đang thực hiện', 'Đã hoàn thành'],
                         datasets: [{
-                            data: hasData ? [kpi.dirPending, kpi.dirInProgress, kpi.dirDone] : [0, 0, 1],
+                            data: hasData ? [cPending, cInProg, cDone] : [0, 0, 1],
                             backgroundColor: hasData ? ['#f43f5e', '#f59e0b', '#10b981'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0'],
                             borderWidth: 2,
                             borderColor: '#ffffff',
@@ -439,6 +473,7 @@ window.AppDashboardModule = {
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
+                        animation: { duration: 400 },
                         cutout: '66%',
                         plugins: {
                             legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle' } },
