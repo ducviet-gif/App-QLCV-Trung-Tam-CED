@@ -244,22 +244,22 @@
                                 </button>
                             </td>
                             <td class="p-2.5 text-center border-r border-slate-200">
-                                <button type="button" @click="jumpToDepartmentTasks(d.name, 'all')" class="font-black text-indigo-800 hover:underline cursor-pointer" x-text="d.total"></button>
+                                <button type="button" @click="openReportCellDetail('dashboard', d.name, 'all')" class="font-black text-indigo-800 hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-indigo-100" title="Bấm để xem danh sách chi tiết" x-text="d.total"></button>
                             </td>
                             <td class="p-2.5 text-center border-r border-slate-100">
-                                <button type="button" @click="jumpToDepartmentTasks(d.name, 'completed')" class="font-bold text-sky-700 hover:underline cursor-pointer" x-text="d.doneOnTime"></button>
+                                <button type="button" @click="openReportCellDetail('dashboard', d.name, 'done_ontime')" class="font-bold text-sky-700 hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-emerald-100" title="Xem nhiệm vụ hoàn thành đúng hạn" x-text="d.doneOnTime"></button>
                             </td>
                             <td class="p-2.5 text-center text-slate-700 font-medium border-r border-slate-200" x-text="d.doneOnTimeRate"></td>
                             <td class="p-2.5 text-center border-r border-slate-100">
-                                <button type="button" @click="jumpToDepartmentTasks(d.name, 'completed')" class="font-bold text-sky-700 hover:underline cursor-pointer" x-text="d.doneLate"></button>
+                                <button type="button" @click="openReportCellDetail('dashboard', d.name, 'done_late')" class="font-bold hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-amber-100" :class="d.doneLate > 0 ? 'text-amber-700 font-black' : 'text-sky-700'" title="Xem nhiệm vụ hoàn thành quá hạn" x-text="d.doneLate"></button>
                             </td>
                             <td class="p-2.5 text-center text-slate-700 font-medium border-r border-slate-200" x-text="d.doneLateRate"></td>
                             <td class="p-2.5 text-center border-r border-slate-100">
-                                <button type="button" @click="jumpToDepartmentTasks(d.name, 'in_progress')" class="font-bold text-sky-700 hover:underline cursor-pointer" x-text="d.pendingOnTime"></button>
+                                <button type="button" @click="openReportCellDetail('dashboard', d.name, 'pending_ontime')" class="font-bold text-sky-700 hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-sky-100" title="Xem nhiệm vụ chưa hoàn thành đúng hạn" x-text="d.pendingOnTime"></button>
                             </td>
                             <td class="p-2.5 text-center text-slate-700 font-medium border-r border-slate-200" x-text="d.pendingOnTimeRate"></td>
                             <td class="p-2.5 text-center border-r border-slate-100">
-                                <button type="button" @click="jumpToDepartmentTasks(d.name, 'overdue')" class="font-bold hover:underline cursor-pointer" :class="d.pendingOverdue > 0 ? 'text-rose-600 font-black' : 'text-slate-500'" x-text="d.pendingOverdue"></button>
+                                <button type="button" @click="openReportCellDetail('dashboard', d.name, 'pending_overdue')" class="font-bold hover:underline cursor-pointer px-1.5 py-0.5 rounded hover:bg-rose-100" :class="d.pendingOverdue > 0 ? 'text-rose-600 font-black' : 'text-slate-500'" title="Xem nhiệm vụ chưa hoàn thành quá hạn" x-text="d.pendingOverdue"></button>
                             </td>
                             <td class="p-2.5 text-center font-medium border-r border-slate-200" :class="d.pendingOverdue > 0 ? 'text-rose-600 font-bold' : 'text-slate-600'" x-text="d.pendingOverdueRate"></td>
                             <td class="p-2.5 text-[11px] text-slate-500" x-text="d.note || ''"></td>
@@ -274,14 +274,14 @@
                 <tfoot x-show="dashboardDeptReport.rows.length > 0">
                     <tr class="bg-indigo-50/80 font-black text-slate-900 border-t-2 border-indigo-200">
                         <td colspan="2" class="p-2.5 text-right uppercase border-r border-slate-300">Tổng cộng toàn phạm vi:</td>
-                        <td class="p-2.5 text-center text-indigo-900 border-r border-slate-300" x-text="dashboardDeptReport.totals.total"></td>
-                        <td class="p-2.5 text-center text-emerald-700 border-r border-slate-200" x-text="dashboardDeptReport.totals.doneOnTime"></td>
+                        <td class="p-2.5 text-center border-r border-slate-300"><button type="button" @click="openReportCellDetail('dashboard', 'ALL', 'all')" class="text-indigo-900 hover:underline cursor-pointer" x-text="dashboardDeptReport.totals.total"></button></td>
+                        <td class="p-2.5 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('dashboard', 'ALL', 'done_ontime')" class="text-emerald-700 hover:underline cursor-pointer" x-text="dashboardDeptReport.totals.doneOnTime"></button></td>
                         <td class="p-2.5 text-center text-emerald-700 border-r border-slate-300" x-text="dashboardDeptReport.totals.doneOnTimeRate"></td>
-                        <td class="p-2.5 text-center text-teal-700 border-r border-slate-200" x-text="dashboardDeptReport.totals.doneLate"></td>
+                        <td class="p-2.5 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('dashboard', 'ALL', 'done_late')" class="text-amber-700 hover:underline cursor-pointer" x-text="dashboardDeptReport.totals.doneLate"></button></td>
                         <td class="p-2.5 text-center text-teal-700 border-r border-slate-300" x-text="dashboardDeptReport.totals.doneLateRate"></td>
-                        <td class="p-2.5 text-center text-sky-700 border-r border-slate-200" x-text="dashboardDeptReport.totals.pendingOnTime"></td>
+                        <td class="p-2.5 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('dashboard', 'ALL', 'pending_ontime')" class="text-sky-700 hover:underline cursor-pointer" x-text="dashboardDeptReport.totals.pendingOnTime"></button></td>
                         <td class="p-2.5 text-center text-sky-700 border-r border-slate-300" x-text="dashboardDeptReport.totals.pendingOnTimeRate"></td>
-                        <td class="p-2.5 text-center text-rose-700 border-r border-slate-200" x-text="dashboardDeptReport.totals.pendingOverdue"></td>
+                        <td class="p-2.5 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('dashboard', 'ALL', 'pending_overdue')" class="text-rose-700 hover:underline cursor-pointer" x-text="dashboardDeptReport.totals.pendingOverdue"></button></td>
                         <td class="p-2.5 text-center text-rose-700 border-r border-slate-300" x-text="dashboardDeptReport.totals.pendingOverdueRate"></td>
                         <td class="p-2.5"></td>
                     </tr>

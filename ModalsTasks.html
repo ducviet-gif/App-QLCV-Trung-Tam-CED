@@ -1778,6 +1778,115 @@
         </div>
     </div>
 
+    <!-- ======================= MODAL CHI TIẾT Ô SỐ LIỆU BÁO CÁO TIẾN ĐỘ PHÒNG BAN ======================= -->
+    <div x-show="showReportDrilldownModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col" @click.away="showReportDrilldownModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center rounded-t-2xl"
+                 :class="{
+                     'bg-amber-50': reportDrilldownBucket === 'done_late',
+                     'bg-rose-50': reportDrilldownBucket === 'pending_overdue',
+                     'bg-emerald-50': reportDrilldownBucket === 'done_ontime',
+                     'bg-sky-50': reportDrilldownBucket === 'pending_ontime',
+                     'bg-indigo-50': reportDrilldownBucket === 'all'
+                 }">
+                <div>
+                    <h3 class="text-base font-black text-slate-900 flex items-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass-chart text-indigo-600"></i>
+                        <span x-text="reportDrilldownTitle"></span>
+                    </h3>
+                    <p class="text-xs text-slate-600 font-semibold mt-0.5" x-text="reportDrilldownSubtitle"></p>
+                </div>
+                <button type="button" @click="showReportDrilldownModal = false" class="text-slate-400 hover:text-slate-700 text-lg p-1 cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto flex-grow custom-scroll">
+                <template x-if="reportDrilldownBucket === 'done_late'">
+                    <div class="mb-3 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-info text-amber-600"></i>
+                        <span><strong>Quy tắc tính Hoàn thành Quá hạn:</strong> Nhiệm vụ đã hoàn thành có <strong>Ngày hoàn thành thực tế &gt; Hạn hoàn thành</strong>.</span>
+                    </div>
+                </template>
+
+                <div class="overflow-x-auto custom-scroll border border-slate-200 rounded-xl">
+                    <table class="w-full text-left text-xs border-collapse min-w-[920px]">
+                        <thead class="bg-slate-100 text-slate-700 font-bold border-b border-slate-200">
+                            <tr>
+                                <th class="p-2.5 w-10 text-center border-r">TT</th>
+                                <th x-show="reportDrilldownDept === 'ALL'" class="p-2.5 w-44 border-r">Phòng chủ trì</th>
+                                <th class="p-2.5 min-w-[260px] border-r">Nội dung nhiệm vụ (Cấp 1)</th>
+                                <th class="p-2.5 w-36 border-r">Chủ trì</th>
+                                <th class="p-2.5 w-28 text-center border-r">Hạn HT</th>
+                                <th class="p-2.5 w-28 text-center border-r">Ngày HT thực tế</th>
+                                <th class="p-2.5 w-32 text-center border-r">Đánh giá tiến độ</th>
+                                <th class="p-2.5 w-28 text-center border-r">Trạng thái</th>
+                                <th class="p-2.5 w-24 text-center">Thao tác</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 bg-white">
+                            <template x-for="(t, idx) in reportDrilldownTasks" :key="'rd_' + t.id">
+                                <tr class="hover:bg-indigo-50/40 transition">
+                                    <td class="p-2.5 text-center font-bold text-slate-400 border-r" x-text="idx + 1"></td>
+                                    <td x-show="reportDrilldownDept === 'ALL'" class="p-2.5 font-semibold text-slate-700 border-r" x-text="t.department"></td>
+                                    <td class="p-2.5 border-r">
+                                        <div class="font-bold text-slate-900 leading-snug cell-text-wrap" x-text="t.title"></div>
+                                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                            <span class="bg-amber-100 text-amber-800 border border-amber-200 px-1.5 py-0.2 rounded font-bold" x-text="(t.weight || 3) + ' ⭐'"></span>
+                                            <span class="text-slate-500" x-text="t.workType"></span>
+                                        </div>
+                                    </td>
+                                    <td class="p-2.5 font-bold text-indigo-800 border-r" x-text="t.lead || '-'"></td>
+                                    <td class="p-2.5 text-center font-semibold border-r" :class="t.deadline ? 'text-slate-700' : 'text-slate-400 italic'" x-text="formatDateDisplay(t.deadline) || 'Không có hạn'"></td>
+                                    <td class="p-2.5 text-center font-semibold border-r" :class="isTaskCompletedLate(t) ? 'text-rose-700 font-black' : 'text-emerald-700'" x-text="formatDateDisplay(t.actualDate) || '-'"></td>
+                                    <td class="p-2.5 text-center border-r">
+                                        <template x-if="t.status === 'Đã hoàn thành' && isTaskCompletedLate(t)">
+                                            <span class="badge-fixed px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300" x-text="'HT trễ ' + getCompletedLateDays(t) + ' ngày'"></span>
+                                        </template>
+                                        <template x-if="t.status === 'Đã hoàn thành' && !isTaskCompletedLate(t)">
+                                            <span class="badge-fixed px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">HT đúng hạn</span>
+                                        </template>
+                                        <template x-if="t.status !== 'Đã hoàn thành' && isTaskOverdue(t)">
+                                            <span class="badge-fixed px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-700 border border-rose-300" x-text="'Quá hạn ' + getOverdueDays(t) + ' ngày'"></span>
+                                        </template>
+                                        <template x-if="t.status !== 'Đã hoàn thành' && !isTaskOverdue(t)">
+                                            <span class="badge-fixed px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800 border border-sky-200">Trong hạn</span>
+                                        </template>
+                                    </td>
+                                    <td class="p-2.5 text-center border-r">
+                                        <span class="badge-fixed px-2 py-0.5 rounded text-[10px] font-bold" :class="getStatusBadgeClass(t.status)" x-text="t.status"></span>
+                                    </td>
+                                    <td class="p-2.5 text-center">
+                                        <div class="flex items-center justify-center gap-1">
+                                            <template x-if="canEditTask(t)">
+                                                <button type="button" @click="showReportDrilldownModal = false; openEditTaskModal(t)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold cursor-pointer" title="Xem / Sửa nhiệm vụ">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </button>
+                                            </template>
+                                            <button type="button" @click="showReportDrilldownModal = false; openDirectionModal(t)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold cursor-pointer" title="Ý kiến chỉ đạo">
+                                                <i class="fa-solid fa-comment-dots"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                            <template x-if="reportDrilldownTasks.length === 0">
+                                <tr>
+                                    <td colspan="9" class="p-8 text-center text-slate-400 italic">Không có nhiệm vụ nào trong nhóm chỉ tiêu này.</td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center rounded-b-2xl text-xs">
+                <span class="text-slate-500 font-semibold" x-text="'Tổng hiển thị: ' + reportDrilldownTasks.length + ' nhiệm vụ Cấp 1'"></span>
+                <button type="button" @click="showReportDrilldownModal = false" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-bold cursor-pointer">Đóng</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ======================= THÔNG BÁO TOAST ======================= -->
     <div x-show="toastMessage" x-cloak
          x-transition:enter="transition ease-out duration-300"

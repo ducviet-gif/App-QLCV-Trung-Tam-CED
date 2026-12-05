@@ -1447,14 +1447,14 @@
                                         <tr class="hover:bg-indigo-50/40 transition">
                                             <td class="p-2 text-center font-bold text-slate-500 border-r border-slate-200" x-text="idx + 1"></td>
                                             <td class="p-2 font-bold text-slate-800 border-r border-slate-200" x-text="d.name"></td>
-                                            <td class="p-2 text-center font-black text-indigo-800 border-r border-slate-200" x-text="d.total"></td>
-                                            <td class="p-2 text-center font-bold text-sky-700 border-r border-slate-100" x-text="d.doneOnTime"></td>
+                                            <td class="p-2 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('stats', d.name, 'all')" class="font-black text-indigo-800 hover:underline cursor-pointer" x-text="d.total"></button></td>
+                                            <td class="p-2 text-center border-r border-slate-100"><button type="button" @click="openReportCellDetail('stats', d.name, 'done_ontime')" class="font-bold text-sky-700 hover:underline cursor-pointer" x-text="d.doneOnTime"></button></td>
                                             <td class="p-2 text-center text-slate-700 border-r border-slate-200" x-text="d.doneOnTimeRate"></td>
-                                            <td class="p-2 text-center font-bold text-sky-700 border-r border-slate-100" x-text="d.doneLate"></td>
+                                            <td class="p-2 text-center border-r border-slate-100"><button type="button" @click="openReportCellDetail('stats', d.name, 'done_late')" class="font-bold hover:underline cursor-pointer" :class="d.doneLate > 0 ? 'text-amber-700 font-black' : 'text-sky-700'" x-text="d.doneLate"></button></td>
                                             <td class="p-2 text-center text-slate-700 border-r border-slate-200" x-text="d.doneLateRate"></td>
-                                            <td class="p-2 text-center font-bold text-sky-700 border-r border-slate-100" x-text="d.pendingOnTime"></td>
+                                            <td class="p-2 text-center border-r border-slate-100"><button type="button" @click="openReportCellDetail('stats', d.name, 'pending_ontime')" class="font-bold text-sky-700 hover:underline cursor-pointer" x-text="d.pendingOnTime"></button></td>
                                             <td class="p-2 text-center text-slate-700 border-r border-slate-200" x-text="d.pendingOnTimeRate"></td>
-                                            <td class="p-2 text-center font-bold border-r border-slate-100" :class="d.pendingOverdue > 0 ? 'text-rose-600' : 'text-slate-500'" x-text="d.pendingOverdue"></td>
+                                            <td class="p-2 text-center border-r border-slate-100"><button type="button" @click="openReportCellDetail('stats', d.name, 'pending_overdue')" class="font-bold hover:underline cursor-pointer" :class="d.pendingOverdue > 0 ? 'text-rose-600 font-black' : 'text-slate-500'" x-text="d.pendingOverdue"></button></td>
                                             <td class="p-2 text-center border-r border-slate-200" :class="d.pendingOverdue > 0 ? 'text-rose-600 font-bold' : 'text-slate-600'" x-text="d.pendingOverdueRate"></td>
                                             <td class="p-2 text-[11px] text-slate-500" x-text="d.note || ''"></td>
                                         </tr>
@@ -1463,14 +1463,14 @@
                                 <tfoot x-show="statsDeptReport.rows.length > 0">
                                     <tr class="bg-indigo-50/80 font-black text-slate-900 border-t-2 border-indigo-200">
                                         <td colspan="2" class="p-2 text-right uppercase border-r border-slate-300">Tổng cộng:</td>
-                                        <td class="p-2 text-center text-indigo-900 border-r border-slate-300" x-text="statsDeptReport.totals.total"></td>
-                                        <td class="p-2 text-center text-emerald-700 border-r border-slate-200" x-text="statsDeptReport.totals.doneOnTime"></td>
+                                        <td class="p-2 text-center border-r border-slate-300"><button type="button" @click="openReportCellDetail('stats', 'ALL', 'all')" class="text-indigo-900 hover:underline cursor-pointer" x-text="statsDeptReport.totals.total"></button></td>
+                                        <td class="p-2 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('stats', 'ALL', 'done_ontime')" class="text-emerald-700 hover:underline cursor-pointer" x-text="statsDeptReport.totals.doneOnTime"></button></td>
                                         <td class="p-2 text-center text-emerald-700 border-r border-slate-300" x-text="statsDeptReport.totals.doneOnTimeRate"></td>
-                                        <td class="p-2 text-center text-teal-700 border-r border-slate-200" x-text="statsDeptReport.totals.doneLate"></td>
+                                        <td class="p-2 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('stats', 'ALL', 'done_late')" class="text-amber-700 hover:underline cursor-pointer" x-text="statsDeptReport.totals.doneLate"></button></td>
                                         <td class="p-2 text-center text-teal-700 border-r border-slate-300" x-text="statsDeptReport.totals.doneLateRate"></td>
-                                        <td class="p-2 text-center text-sky-700 border-r border-slate-200" x-text="statsDeptReport.totals.pendingOnTime"></td>
+                                        <td class="p-2 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('stats', 'ALL', 'pending_ontime')" class="text-sky-700 hover:underline cursor-pointer" x-text="statsDeptReport.totals.pendingOnTime"></button></td>
                                         <td class="p-2 text-center text-sky-700 border-r border-slate-300" x-text="statsDeptReport.totals.pendingOnTimeRate"></td>
-                                        <td class="p-2 text-center text-rose-700 border-r border-slate-200" x-text="statsDeptReport.totals.pendingOverdue"></td>
+                                        <td class="p-2 text-center border-r border-slate-200"><button type="button" @click="openReportCellDetail('stats', 'ALL', 'pending_overdue')" class="text-rose-700 hover:underline cursor-pointer" x-text="statsDeptReport.totals.pendingOverdue"></button></td>
                                         <td class="p-2 text-center text-rose-700 border-r border-slate-300" x-text="statsDeptReport.totals.pendingOverdueRate"></td>
                                         <td class="p-2"></td>
                                     </tr>

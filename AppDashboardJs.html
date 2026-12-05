@@ -11,6 +11,12 @@ window.AppDashboardModule = {
         authorScope: 'bgd', // 'bgd' | 'mine' | 'all'
         search: ''
     },
+    showReportDrilldownModal: false,
+    reportDrilldownTitle: '',
+    reportDrilldownSubtitle: '',
+    reportDrilldownBucket: 'all',
+    reportDrilldownDept: 'ALL',
+    reportDrilldownTasks: [],
 
     get dashboardManagedDepts() {
         const md = this.currentUser && Array.isArray(this.currentUser.managedDepts) ? this.currentUser.managedDepts : [];
@@ -228,6 +234,54 @@ window.AppDashboardModule = {
         const actTs = this.getDeadlineTimestamp ? this.getDeadlineTimestamp(task.actualDate) : Infinity;
         if (dlTs === Infinity || actTs === Infinity) return false;
         return actTs > dlTs;
+    },
+
+    getCompletedLateDays(task) {
+        if (!this.isTaskCompletedLate(task)) return 0;
+        const dlTs = this.getDeadlineTimestamp(task.deadline);
+        const actTs = this.getDeadlineTimestamp(task.actualDate);
+        return Math.max(1, Math.round((actTs - dlTs) / 86400000));
+    },
+
+    openReportCellDetail(source, deptName, bucket) {
+        const isStats = source === 'stats';
+        const baseTasks = isStats
+            ? (this.getScopedTasks ? this.getScopedTasks() : []).filter(t => !t.parentId)
+            : (this.dashboardScopedTasks || []);
+        const targetDept = String(deptName || 'ALL').trim();
+        const deptFilterSet = (isStats ? this.statsDeptReport : this.dashboardDeptReport).rows.map(r => r.name.toLowerCase());
+
+        let filtered = baseTasks.filter(t => {
+            const tDept = String(t.department || '').trim().toLowerCase();
+            if (targetDept === 'ALL') return deptFilterSet.includes(tDept);
+            return tDept === targetDept.toLowerCase();
+        });
+
+        const bucketLabels = {
+            all: 'Tổng số nhiệm vụ được giao',
+            done_ontime: 'Nhiệm vụ hoàn thành — Đúng hạn',
+            done_late: 'Nhiệm vụ hoàn thành — Quá hạn',
+            pending_ontime: 'Nhiệm vụ chưa hoàn thành — Đúng hạn (Trong hạn)',
+            pending_overdue: 'Nhiệm vụ chưa hoàn thành — Quá hạn'
+        };
+
+        if (bucket === 'done_ontime') {
+            filtered = filtered.filter(t => t.status === 'Đã hoàn thành' && !this.isTaskCompletedLate(t));
+        } else if (bucket === 'done_late') {
+            filtered = filtered.filter(t => t.status === 'Đã hoàn thành' && this.isTaskCompletedLate(t));
+        } else if (bucket === 'pending_ontime') {
+            filtered = filtered.filter(t => t.status !== 'Đã hoàn thành' && !(this.isTaskOverdue && this.isTaskOverdue(t)));
+        } else if (bucket === 'pending_overdue') {
+            filtered = filtered.filter(t => t.status !== 'Đã hoàn thành' && (this.isTaskOverdue && this.isTaskOverdue(t)));
+        }
+
+        const periodText = isStats ? 'Kỳ báo cáo đang chọn' : this.getDashboardPeriodLabel();
+        this.reportDrilldownTitle = bucketLabels[bucket] || 'Chi tiết nhiệm vụ';
+        this.reportDrilldownDept = targetDept;
+        this.reportDrilldownBucket = bucket || 'all';
+        this.reportDrilldownSubtitle = (targetDept === 'ALL' ? 'Toàn phạm vi các phòng ban' : targetDept) + ' • ' + periodText + ' • ' + filtered.length + ' nhiệm vụ';
+        this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
+        this.showReportDrilldownModal = true;
     },
 
     formatPct1(count, total) {
