@@ -10,11 +10,11 @@
 - **Nguồn kế thừa:** Nhân bản độc lập từ bản ổn định **`v94`** (tag `v94-backup`) của dự án gốc `App QLCV CED`.
 - **Thư mục dự án:** `D:\OneDrive\Cong viec\@MOET\@Du an\@My Project\@2026\App Script\App QLCV Trung Tam CED`
 - **Kho GitHub riêng:** `https://github.com/ducviet-gif/App-QLCV-Trung-Tam-CED.git` (nhánh `main`)
-- **Cấu hình Google Apps Script mới (cập nhật sau khi tạo bản sao Google Sheet):**
-  - **Script ID mới:** *(Chưa gắn — hiện đang đặt placeholder trong `.clasp.json` để tránh đẩy nhầm lên bản cũ)*
-  - **Deployment ID cố định mới:** *(Điền sau lần deploy Web App đầu tiên của dự án mới)*
-  - **Link Dev mới (`@HEAD`):** *(Điền sau khi tạo Script mới)*
-  - **Link Web App cố định mới (`/exec`):** *(Điền sau lần deploy đầu tiên)*
+- **Cấu hình Google Apps Script mới:**
+  - **Script ID mới:** *(Chờ người dùng cung cấp Mã tập lệnh trong Cài đặt dự án Apps Script để điền vào `.clasp.json`)*
+  - **Deployment ID cố định mới:** `AKfycbyP25M86pJoV4tfH1lDRhruPlDnNeWtZ7YKJpXNKwQG0y8fPxVuUoA8s1iEzdXm6ABw`
+  - **Link Dev mới (`@HEAD`):** *(Tự động lấy sau khi gắn Script ID mới)*
+  - **Link Web App cố định mới (`/exec`):** `https://script.google.com/macros/s/AKfycbyP25M86pJoV4tfH1lDRhruPlDnNeWtZ7YKJpXNKwQG0y8fPxVuUoA8s1iEzdXm6ABw/exec`
 
 > **CẢNH BÁO AN TOÀN TUYỆT ĐỐI:**
 > - **KHÔNG BAO GIỜ** dùng Script ID cũ (`14gbH0N_1Mk-mAGLuyPIqSuye2pyIDEXPcKcFGe6S5IDyvWgz2nS51xkr`) hoặc kho GitHub cũ (`App-QLCV-CED`) trong dự án này.
