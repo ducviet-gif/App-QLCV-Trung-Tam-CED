@@ -19,6 +19,7 @@
 > **CẢNH BÁO AN TOÀN TUYỆT ĐỐI:**
 > - **KHÔNG BAO GIỜ** dùng Script ID cũ (`14gbH0N_1Mk-mAGLuyPIqSuye2pyIDEXPcKcFGe6S5IDyvWgz2nS51xkr`) hoặc kho GitHub cũ (`App-QLCV-CED`) trong dự án này.
 > - Luôn triển khai vào đúng Deployment ID cố định `AKfycbyP25M86pJoV4tfH1lDRhruPlDnNeWtZ7YKJpXNKwQG0y8fPxVuUoA8s1iEzdXm6ABw` để giữ nguyên đường dẫn Web App cho toàn Trung tâm.
+> - **Quyền truy cập Web App cố định (`appsscript.json`):** Luôn giữ nguyên `"executeAs": "USER_DEPLOYING"` và `"access": "ANYONE_ANONYMOUS"` để người dùng mở thẳng Link `/exec` vào màn hình đăng nhập nội bộ mà không bị bắt đăng nhập Google hay dính lỗi đa tài khoản Google.
 
 ---
 
