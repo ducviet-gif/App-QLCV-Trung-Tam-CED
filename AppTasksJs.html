@@ -2446,6 +2446,9 @@ login() {
                         const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
                         source = source.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
                     }
+                    if (this.statsOnlyLevel1) {
+                        source = source.filter(t => !t.parentId);
+                    }
                     const selYear = parseInt(this.statsSelectedYear) || 2026;
                     const selMonth = parseInt(this.statsSelectedMonth) || 10;
                     const selQuarter = parseInt(this.statsSelectedQuarter) || 4;
@@ -2593,7 +2596,14 @@ login() {
                     const monthlyInProgress = new Array(12).fill(0);
                     const monthlyOverdue = new Array(12).fill(0);
 
-                    const tasksToAnalyze = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
+                    let tasksToAnalyze = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
+                    if (this.statsScope === 'general' && Array.isArray(this.statsAllowedDepartments)) {
+                        const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
+                        tasksToAnalyze = tasksToAnalyze.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
+                    }
+                    if (this.statsOnlyLevel1) {
+                        tasksToAnalyze = tasksToAnalyze.filter(t => !t.parentId);
+                    }
 
                     tasksToAnalyze.forEach(t => {
                         const info = this.parseTaskDate(t);

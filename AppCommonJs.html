@@ -216,8 +216,9 @@ isLoggedIn: false,
                 ],
 
                 statsScope: 'general',
-                statsPeriodType: 'month',
-                statsSelectedYear: '2026',
+                statsPeriodType: 'year',
+                statsOnlyLevel1: false,
+                statsSelectedYear: String(new Date().getFullYear() || 2026),
                 statsSelectedMonth: 10,
                 statsSelectedQuarter: 4,
                 statsSelectedWeek: 41,
@@ -813,6 +814,9 @@ isLoggedIn: false,
                         if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
                     });
                     this.$watch('statsPeriodType', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('statsOnlyLevel1', () => {
                         if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
                     });
                     this.$watch('personalFilter', () => {

@@ -301,7 +301,8 @@ window.AppDashboardModule = {
             filtered = filtered.filter(t => t.status !== 'Đã hoàn thành' && (this.isTaskOverdue && this.isTaskOverdue(t)));
         }
 
-        const periodText = isStats ? 'Kỳ báo cáo đang chọn (Gồm Cấp 1 & Cấp 2)' : (this.getDashboardPeriodLabel() + ' (Nhiệm vụ Cấp 1)');
+        const statsLevelText = this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2';
+        const periodText = isStats ? ('Kỳ báo cáo đang chọn (' + statsLevelText + ')') : (this.getDashboardPeriodLabel() + ' (Nhiệm vụ Cấp 1)');
         this.reportDrilldownTitle = bucketLabels[bucket] || 'Chi tiết nhiệm vụ';
         this.reportDrilldownDept = targetDept;
         this.reportDrilldownBucket = bucket || 'all';
@@ -351,7 +352,7 @@ window.AppDashboardModule = {
         this.reportDrilldownTitle = titleLabel;
         this.reportDrilldownDept = 'ALL';
         this.reportDrilldownBucket = bucketStyle;
-        this.reportDrilldownSubtitle = 'Năng suất nhân sự (Gồm Cấp 1 & Cấp 2) • ' + filtered.length + ' nhiệm vụ';
+        this.reportDrilldownSubtitle = 'Năng suất nhân sự (' + (this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2') + ') • ' + filtered.length + ' nhiệm vụ';
         this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
         this.showReportDrilldownModal = true;
     },
@@ -488,7 +489,9 @@ window.AppDashboardModule = {
         try {
             if (typeof XLSX === 'undefined') return alert('Thư viện xuất Excel chưa sẵn sàng!');
             const rep = source === 'stats' ? this.statsDeptReport : this.dashboardDeptReport;
-            const periodTitle = source === 'stats' ? ('Kỳ báo cáo Tab Thống kê') : this.getDashboardPeriodLabel();
+            const periodTitle = source === 'stats'
+                ? ('Tab Thống kê - ' + (this.statsOnlyLevel1 ? 'Chỉ Cấp 1' : 'Gồm Cấp 1 & Cấp 2'))
+                : (this.getDashboardPeriodLabel() + ' - Nhiệm vụ Cấp 1');
             const aoa = [
                 ['BÁO CÁO TIẾN ĐỘ THỰC HIỆN NHIỆM VỤ CÁC PHÒNG BAN - TRUNG TÂM CED (' + periodTitle + ')'],
                 ['TT', 'Đơn vị', 'Tổng số nhiệm vụ được giao', 'Nhiệm vụ hoàn thành', '', '', '', 'Nhiệm vụ chưa hoàn thành', '', '', '', 'Ghi chú'],
