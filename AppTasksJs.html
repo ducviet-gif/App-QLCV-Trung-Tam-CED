@@ -18,13 +18,24 @@ login() {
                     });
 
                     if (found) {
+                        if (found.status === 'Inactive') {
+                            this.loginError = 'Tài khoản của bạn hiện đang bị tạm khóa (Inactive). Vui lòng liên hệ Quản trị viên!';
+                            return;
+                        }
                         this.currentUserId = found.id;
                         this.isLoggedIn = true;
                         this.loginError = '';
+                        this._initialTabResolved = true;
                         sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
                         this.loadColPreferences();
                         this.applySavedTheme();
                         this.expandAllTasks();
+                        if ((this.isDirectorate() || this.isChiefOfOffice()) && this.hasMenuAccess('dashboard')) {
+                            this.mainTab = 'dashboard';
+                            this.$nextTick(() => setTimeout(() => { if (typeof this.renderDashboardCharts === 'function') this.renderDashboardCharts(); }, 180));
+                        } else {
+                            this.validateAndFixMainTabAccess();
+                        }
                         
                         if (this.loginForm.remember) {
                             localStorage.setItem('WK_REMEMBER_USER_ID', String(found.id));
@@ -99,26 +110,44 @@ login() {
                     }
                 },
 
-                // XỬ LÝ Ý KIẾN CHỈ ĐẠO (CHO PHÉP SỬA)
+                // XỬ LÝ Ý KIẾN CHỈ ĐẠO (KÈM HẠN BÁO CÁO & PHẢN HỒI THỰC HIỆN TỪ PHÒNG CHỦ TRÌ)
                 openDirectionModal(task) {
                     this.currentDirectionTask = task;
                     this.newDirectionText = '';
+                    this.newDirectionDeadline = '';
                     this.editingDirectionId = null;
+                    this.respondingDirectionId = null;
+                    this.directionResponseForm = { execStatus: 'Đang thực hiện', responseText: '' };
                     this.showDirectionModal = true;
                 },
 
                 startEditDirection(d) {
                     this.editingDirectionId = d.id;
                     this.newDirectionText = d.text;
+                    this.newDirectionDeadline = d.deadline || '';
                 },
 
                 cancelEditDirection() {
                     this.editingDirectionId = null;
                     this.newDirectionText = '';
+                    this.newDirectionDeadline = '';
+                },
+
+                startRespondDirection(d) {
+                    this.respondingDirectionId = d.id;
+                    this.directionResponseForm = {
+                        execStatus: (d.execStatus && d.execStatus !== 'Chưa phản hồi') ? d.execStatus : 'Đang thực hiện',
+                        responseText: d.responseText || ''
+                    };
+                },
+
+                cancelRespondDirection() {
+                    this.respondingDirectionId = null;
+                    this.directionResponseForm = { execStatus: 'Đang thực hiện', responseText: '' };
                 },
 
                 submitDirection() {
-                    if (!this.newDirectionText.trim()) return alert('Chưa nhập nội dung!');
+                    if (!this.newDirectionText.trim()) return alert('Chưa nhập nội dung chỉ đạo!');
                     const self = this;
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
                         self.isLoading = true;
@@ -128,6 +157,7 @@ login() {
                                 if (res && res.success) {
                                     self.currentDirectionTask.directionsList = res.directionsList;
                                     self.newDirectionText = '';
+                                    self.newDirectionDeadline = '';
                                     self.editingDirectionId = null;
                                     const taskId = self.currentDirectionTask?.id;
                                     const parentId = self.currentDirectionTask?.parentId;
@@ -135,9 +165,83 @@ login() {
                                         self.highlightAndLocateTask(taskId, parentId);
                                         self.showToast('Đã lưu ý kiến chỉ đạo thành công!');
                                     });
+                                } else if (res && res.message) {
+                                    alert(res.message);
                                 }
                             })
-                            .addOrUpdateDirection(self.currentDirectionTask.id, self.editingDirectionId, self.newDirectionText, self.currentUser);
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi lưu chỉ đạo: ' + (err?.message || err));
+                            })
+                            .addOrUpdateDirection(self.currentDirectionTask.id, self.editingDirectionId, self.newDirectionText, self.currentUser, self.newDirectionDeadline);
+                    }
+                },
+
+                submitDirectionResponse(d) {
+                    if (!d || !this.currentDirectionTask) return;
+                    if (!this.directionResponseForm.responseText || !this.directionResponseForm.responseText.trim()) {
+                        return alert('Vui lòng nhập nội dung báo cáo kết quả thực hiện chỉ đạo!');
+                    }
+                    const self = this;
+                    const payload = {
+                        execStatus: this.directionResponseForm.execStatus || 'Đang thực hiện',
+                        responseText: this.directionResponseForm.responseText.trim(),
+                        verifyDone: false
+                    };
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    self.currentDirectionTask.directionsList = res.directionsList;
+                                    self.respondingDirectionId = null;
+                                    self.loadDataFromSheets(() => {
+                                        self.showToast('Đã gửi báo cáo thực hiện ý kiến chỉ đạo!');
+                                    });
+                                } else {
+                                    alert(res?.message || 'Không thể lưu phản hồi chỉ đạo!');
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi gửi báo cáo chỉ đạo: ' + (err?.message || err));
+                            })
+                            .respondToDirectionInSheet(self.currentDirectionTask.id, d.id, payload, self.currentUser);
+                    }
+                },
+
+                verifyDirectionDone(d) {
+                    if (!d || !this.currentDirectionTask) return;
+                    if (!confirm('Xác nhận đã hoàn thành thực hiện ý kiến chỉ đạo này?')) return;
+                    this.verifyDirectionDoneFromDashboard(this.currentDirectionTask, d);
+                },
+
+                verifyDirectionDoneFromDashboard(task, d) {
+                    if (!task || !d) return;
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    task.directionsList = res.directionsList;
+                                    if (self.currentDirectionTask && String(self.currentDirectionTask.id) === String(task.id)) {
+                                        self.currentDirectionTask.directionsList = res.directionsList;
+                                    }
+                                    self.loadDataFromSheets(() => {
+                                        self.showToast('Đã xác nhận hoàn thành ý kiến chỉ đạo!');
+                                    });
+                                } else {
+                                    alert(res?.message || 'Không thể xác nhận!');
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi xác nhận chỉ đạo: ' + (err?.message || err));
+                            })
+                            .respondToDirectionInSheet(task.id, d.id, { verifyDone: true }, self.currentUser);
                     }
                 },
 
@@ -179,8 +283,12 @@ login() {
                     }
                 },
 
-                // CHECKLIST
+                // CHECKLIST (CHỈ PHÒNG CHỦ TRÌ MỚI ĐƯỢC XEM & CẬP NHẬT)
                 openChecklistModal(task) {
+                    if (!this.canViewSubtasksAndChecklist(task)) {
+                        this.triggerToast('Checklist thuộc nội bộ phòng chủ trì!');
+                        return;
+                    }
                     this.currentChecklistTask = task;
                     if (!this.currentChecklistTask.checklist) this.currentChecklistTask.checklist = [];
                     this.newChecklistItem = '';
@@ -237,7 +345,7 @@ login() {
 
                 saveChecklist() {
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.updateChecklistInSheet(this.currentChecklistTask.id, this.currentChecklistTask.checklist);
+                        google.script.run.updateChecklistInSheet(this.currentChecklistTask.id, this.currentChecklistTask.checklist, this.currentUser);
                     }
                 },
 
@@ -250,7 +358,7 @@ login() {
                 // HỢP ĐỒNG & HÓA ĐƠN
                 canAccessContractActions() {
                     if (!this.currentUser) return false;
-                    if (this.currentUser.role === 'Admin' || this.currentUser.role === 'Trưởng phòng') return true;
+                    if (this.isAdmin() || this.isDirectorate() || this.isDeptLeader()) return true;
                     if (this.hasMenuAccess('contracts')) return true;
                     const uName = String(this.currentUser.name || '').trim().toLowerCase();
                     return uName !== '' && (this.contractsList || []).some(c => String(c.manager || '').trim().toLowerCase() === uName);
@@ -258,7 +366,7 @@ login() {
 
                 canManageContract(ctr) {
                     if (!this.currentUser) return false;
-                    if (this.currentUser.role === 'Admin' || this.currentUser.role === 'Trưởng phòng') return true;
+                    if (this.isAdmin() || this.isDirectorate() || this.isDeptLeader()) return true;
                     const uName = String(this.currentUser.name || '').trim().toLowerCase();
                     if (ctr && uName && String(ctr.manager || '').trim().toLowerCase() === uName) return true;
                     return this.hasMenuAccess('contracts');
@@ -266,7 +374,7 @@ login() {
 
                 canManageInvoice(inv) {
                     if (!this.currentUser) return false;
-                    if (this.currentUser.role === 'Admin' || this.currentUser.role === 'Trưởng phòng') return true;
+                    if (this.isAdmin() || this.isDirectorate() || this.isDeptLeader()) return true;
                     const uName = String(this.currentUser.name || '').trim().toLowerCase();
                     if (inv && uName && String(inv.createdBy || '').trim().toLowerCase() === uName) return true;
                     if (inv && inv.contract_id) {
@@ -945,9 +1053,9 @@ login() {
                     }, 5000);
                 },
 
-                // LỌC NHIỆM VỤ (BẢNG TAB 1)
+                // LỌC NHIỆM VỤ (BẢNG TAB 1 — ÁP DỤNG PHẠM VI visibleWorkTasks)
                 get filteredWorkTasks() {
-                    const list = this.workTasks.filter(t => {
+                    const list = this.visibleWorkTasks.filter(t => {
                         // 1. Cấp nhiệm vụ (levelFilter: 'all', '1', '2')
                         if (this.workFilter.levelFilter === '1') {
                             if (t.parentId) return false;
@@ -957,13 +1065,35 @@ login() {
                             if (t.parentId) return false;
                         }
 
+                        // 1.1 Lọc vai trò phòng / giao việc liên phòng
+                        if (this.workFilter.coordRole && this.workFilter.coordRole !== 'all') {
+                            const cr = this.workFilter.coordRole;
+                            if (cr === 'host_dept' && !this.isHostDeptForTask(t)) return false;
+                            if (cr === 'collab_dept' && !this.isCollabDeptForTask(t)) return false;
+                            if (cr === 'inter_dept' && (!Array.isArray(t.collabDepartments) || t.collabDepartments.length === 0)) return false;
+                            if (cr === 'bgd_assigned') {
+                                const assignerRole = this.getStaffRoleByName(t.assignedBy);
+                                if (!t.assignedBy || !this.isDirectionRoleBgd(assignerRole)) return false;
+                            }
+                            if (cr === 'managed_depts' && this.dashboardHasManagedDepts) {
+                                const mLower = this.dashboardManagedDepts.map(d => d.toLowerCase());
+                                const host = String(t.department || '').trim().toLowerCase();
+                                const collabs = Array.isArray(t.collabDepartments) ? t.collabDepartments : [];
+                                const inManaged = mLower.includes(host) || collabs.some(cd => mLower.includes(String(cd || '').trim().toLowerCase()));
+                                if (!inManaged) return false;
+                            }
+                        }
+
                         // 2. Tìm kiếm từ khóa
                         if (this.workFilter.search && this.workFilter.search.trim()) {
                             const q = this.workFilter.search.trim().toLowerCase();
+                            const collabDeptsStr = Array.isArray(t.collabDepartments) ? t.collabDepartments.join(' ') : '';
                             const match = String(t.title || '').toLowerCase().includes(q) ||
                                           String(t.lead || '').toLowerCase().includes(q) ||
                                           String(t.collab || '').toLowerCase().includes(q) ||
                                           String(t.department || '').toLowerCase().includes(q) ||
+                                          String(collabDeptsStr).toLowerCase().includes(q) ||
+                                          String(t.assignedBy || '').toLowerCase().includes(q) ||
                                           String(t.result || '').toLowerCase().includes(q) ||
                                           String(t.product || '').toLowerCase().includes(q) ||
                                           String(t.issues || '').toLowerCase().includes(q);
@@ -1023,10 +1153,12 @@ login() {
                     return this.sortTasksByPriorityAndDeadline(list);
                 },
 
-                // HELPERS PHÂN CẤP CẤP 1 & CẤP 2 (REACTIVITY CHUẨN)
+                // HELPERS PHÂN CẤP CẤP 1 & CẤP 2 (CÁCH LY NỘI BỘ PHÒNG CHỦ TRÌ)
                 getSubtasks(parentId) {
                     if (!parentId) return [];
-                    const subs = this.workTasks.filter(t => String(t.parentId) === String(parentId));
+                    const parentTask = (this.workTasks || []).find(t => String(t.id) === String(parentId));
+                    if (parentTask && !this.canViewSubtasksAndChecklist(parentTask)) return [];
+                    const subs = this.visibleWorkTasks.filter(t => String(t.parentId) === String(parentId));
                     return this.sortTasksByPriorityAndDeadline(subs);
                 },
 
@@ -1048,7 +1180,7 @@ login() {
                 },
 
                 expandAllTasks() {
-                    const parentIds = this.workTasks
+                    const parentIds = this.visibleWorkTasks
                         .filter(t => !t.parentId && this.getSubtasksCount(t.id) > 0)
                         .map(t => String(t.id));
                     this.expandedTaskIds = Array.from(new Set([...this.expandedTaskIds, ...parentIds]));
@@ -1059,7 +1191,7 @@ login() {
                 },
 
                 get isAllSubtasksExpanded() {
-                    const parentIdsWithChildren = this.workTasks
+                    const parentIdsWithChildren = this.visibleWorkTasks
                         .filter(t => !t.parentId && this.getSubtasksCount(t.id) > 0)
                         .map(t => String(t.id));
                     if (parentIdsWithChildren.length === 0) return false;
@@ -1076,7 +1208,40 @@ login() {
 
                 getAvailableParentTasks() {
                     const curId = this.editForm?.id ? String(this.editForm.id) : null;
-                    return this.workTasks.filter(t => !t.parentId && String(t.id) !== curId);
+                    return this.visibleWorkTasks.filter(t => !t.parentId && String(t.id) !== curId && this.canViewSubtasksAndChecklist(t));
+                },
+
+                // HELPERS CHỌN NHIỀU PHÒNG PHỐI HỢP (THEO DÕI)
+                getSelectableCollabDepts() {
+                    const excluded = ['ban giám đốc', 'ban quản trị'];
+                    const hostDept = String(this.editForm?.department || '').trim().toLowerCase();
+                    return (this.config?.departments || [])
+                        .map(d => (typeof d === 'object' ? (d.name || '') : String(d || '')).trim())
+                        .filter(name => name && !excluded.includes(name.toLowerCase()) && name.toLowerCase() !== hostDept);
+                },
+
+                isCollabDeptSelected(deptName) {
+                    if (!this.editForm || !Array.isArray(this.editForm.collabDepartments)) return false;
+                    const clean = String(deptName || '').trim().toLowerCase();
+                    return this.editForm.collabDepartments.some(d => String(d || '').trim().toLowerCase() === clean);
+                },
+
+                toggleCollabDept(deptName) {
+                    if (!this.editForm) return;
+                    if (!Array.isArray(this.editForm.collabDepartments)) this.editForm.collabDepartments = [];
+                    const clean = String(deptName || '').trim();
+                    const idx = this.editForm.collabDepartments.findIndex(d => String(d || '').trim().toLowerCase() === clean.toLowerCase());
+                    if (idx !== -1) {
+                        this.editForm.collabDepartments.splice(idx, 1);
+                    } else {
+                        this.editForm.collabDepartments.push(clean);
+                    }
+                },
+
+                onHostDepartmentChange() {
+                    if (!this.editForm || !Array.isArray(this.editForm.collabDepartments)) return;
+                    const hostLower = String(this.editForm.department || '').trim().toLowerCase();
+                    this.editForm.collabDepartments = this.editForm.collabDepartments.filter(d => String(d || '').trim().toLowerCase() !== hostLower);
                 },
 
                 getFilteredParentTasks() {
@@ -1120,6 +1285,10 @@ login() {
                 },
 
                 openCreateSubtaskModal(parentTask) {
+                    if (!this.canViewSubtasksAndChecklist(parentTask)) {
+                        this.triggerToast('Chỉ nhân sự thuộc phòng chủ trì mới được tạo nhiệm vụ Cấp 2!');
+                        return;
+                    }
                     this.editForm = {
                         id: null,
                         isSubtask: true,
@@ -1130,6 +1299,8 @@ login() {
                         title: '',
                         lead: this.currentUser.name,
                         collab: '',
+                        assignedBy: this.currentUser.name,
+                        collabDepartments: [],
                         deadline: parentTask.deadline || this.getDefaultDeadlinePlusDays(15),
                         priority: parentTask.priority || 'Trung bình',
                         status: 'Đang thực hiện',
@@ -1143,9 +1314,19 @@ login() {
                 },
 
                 get currentUserTasks() {
-                    const myName = (this.currentUser?.name || '').toLowerCase();
-                    return this.workTasks.filter(t => String(t.lead || '').toLowerCase().includes(myName) || String(t.collab || '').toLowerCase().includes(myName))
-                        .map(t => ({ ...t, userRoleInTask: String(t.lead || '').toLowerCase().includes(myName) ? 'Chủ trì' : 'Phối hợp' }));
+                    const myName = (this.currentUser?.name || '').trim().toLowerCase();
+                    if (!myName) return [];
+                    return this.visibleWorkTasks.filter(t =>
+                        String(t.lead || '').toLowerCase().includes(myName) ||
+                        String(t.collab || '').toLowerCase().includes(myName) ||
+                        String(t.assignedBy || '').trim().toLowerCase() === myName
+                    ).map(t => {
+                        let roleTag = 'Phối hợp';
+                        if (String(t.lead || '').toLowerCase().includes(myName)) roleTag = 'Chủ trì';
+                        else if (String(t.collab || '').toLowerCase().includes(myName)) roleTag = 'Phối hợp';
+                        else if (String(t.assignedBy || '').trim().toLowerCase() === myName) roleTag = 'Giao việc';
+                        return { ...t, userRoleInTask: roleTag };
+                    });
                 },
 
                 get currentUserStats() {
@@ -1216,13 +1397,16 @@ login() {
                         list = list.filter(t => !!t.parentId);
                     }
 
-                    // 2. Vai trò (Chủ trì / Phối hợp)
+                    // 2. Vai trò (Chủ trì / Phối hợp / Giao việc)
                     if (f.roleFilter === 'lead') {
                         const myName = (this.currentUser?.name || '').toLowerCase();
                         list = list.filter(t => String(t.lead || '').toLowerCase().includes(myName));
                     } else if (f.roleFilter === 'collab') {
                         const myName = (this.currentUser?.name || '').toLowerCase();
                         list = list.filter(t => !String(t.lead || '').toLowerCase().includes(myName) && String(t.collab || '').toLowerCase().includes(myName));
+                    } else if (f.roleFilter === 'assigned') {
+                        const myName = (this.currentUser?.name || '').trim().toLowerCase();
+                        list = list.filter(t => String(t.assignedBy || '').trim().toLowerCase() === myName);
                     }
 
                     // 3. Phòng ban
@@ -1341,7 +1525,7 @@ login() {
                 },
 
                 get baseWorkTasksForStats() {
-                    return this.workTasks.filter(t => {
+                    return this.visibleWorkTasks.filter(t => {
                         if (this.workFilter.levelFilter === '1') {
                             if (t.parentId) return false;
                         } else if (this.workFilter.levelFilter === '2') {
@@ -1520,7 +1704,7 @@ login() {
                 // Danh sách việc Quá Hạn cho Box 1 (sắp xếp cập nhật mới nhất lên trên)
                 get overdueBoxTasks() {
                     const list = [];
-                    const all = this.workTasks || [];
+                    const all = this.visibleWorkTasks || [];
                     all.forEach(t => {
                         if (this.isTaskOverdue(t)) {
                             const daysLate = this.getOverdueDays(t);
@@ -1555,7 +1739,7 @@ login() {
                 // Danh sách việc Sắp Tới Hạn (≤ 7 ngày) cho Box 2 (sắp xếp cập nhật mới nhất lên trên)
                 get dueSoonBoxTasks() {
                     const list = [];
-                    const all = this.workTasks || [];
+                    const all = this.visibleWorkTasks || [];
                     all.forEach(t => {
                         if (this.isTaskDueSoon(t)) {
                             const diff = this.getDueDays(t);
@@ -1590,7 +1774,7 @@ login() {
                 // Danh sách việc Mới Thêm / Cập Nhật cho Box 3 (sắp xếp cập nhật mới nhất lên trên)
                 get recentBoxTasks() {
                     const list = [];
-                    const all = this.workTasks || [];
+                    const all = this.visibleWorkTasks || [];
                     const recentSet = this.recentTaskIds;
                     all.forEach(t => {
                         if (recentSet.has(String(t.id))) {
@@ -1650,7 +1834,7 @@ login() {
                 // Danh sách việc Có Ý Kiến Chỉ Đạo cho Box 4 (luôn sắp xếp chỉ đạo mới nhất lên trên cùng)
                 get directedBoxTasks() {
                     const list = [];
-                    const all = this.workTasks || [];
+                    const all = this.visibleWorkTasks || [];
                     all.forEach(t => {
                         if (t.directionsList && Array.isArray(t.directionsList) && t.directionsList.length > 0) {
                             let parentTitle = '';
@@ -1798,7 +1982,7 @@ login() {
                 },
 
                 get recentTaskIds() {
-                    const list = (this.workTasks || []).filter(t => !t.parentId);
+                    const list = (this.visibleWorkTasks || []).filter(t => !t.parentId);
                     const sorted = [...list].sort((a, b) => {
                         return this.getTaskLatestUpdateTime(b) - this.getTaskLatestUpdateTime(a);
                     });
@@ -1806,7 +1990,7 @@ login() {
                 },
 
                 get topBoxCounts() {
-                    const tasks = (this.workTasks || []).filter(t => !t.parentId);
+                    const tasks = (this.visibleWorkTasks || []).filter(t => !t.parentId);
                     let overdue = 0, dueSoon = 0, recent = 0, hasDirection = 0;
                     const recentSet = this.recentTaskIds;
                     tasks.forEach(t => {
@@ -1859,8 +2043,8 @@ login() {
                     if (this.overdueBoxTasks && this.overdueBoxTasks.length > overdue) {
                         overdue = this.overdueBoxTasks.length;
                     }
-                    // Đồng bộ số lượng đang theo dõi trên toàn bộ danh sách nhiệm vụ (kể cả việc con)
-                    const allWatched = (this.workTasks || []).filter(t => this.isTaskWatched(t)).length;
+                    // Đồng bộ số lượng đang theo dõi trong phạm vi nhìn thấy
+                    const allWatched = (this.visibleWorkTasks || []).filter(t => this.isTaskWatched(t)).length;
                     if (allWatched > watchingCount) {
                         watchingCount = allWatched;
                     }
@@ -1890,7 +2074,7 @@ login() {
                 },
 
                 getDueWarnings() {
-                    return { overdue: this.workTasks.filter(t => t.status === 'Chậm tiến độ'), dueSoon: [] };
+                    return { overdue: this.visibleWorkTasks.filter(t => t.status === 'Chậm tiến độ'), dueSoon: [] };
                 },
 
                 filterByQuickAlert(type) {
@@ -1899,22 +2083,41 @@ login() {
                 },
 
                 canEditTask(task) {
-                    if (this.currentUser.role === 'Admin') return true;
-                    if (this.currentUser.role === 'Trưởng phòng' && this.currentUser.dept === task.department) return true;
-                    return String(task.lead || '').toLowerCase() === this.currentUser.name.toLowerCase();
+                    if (!task || !this.currentUser) return false;
+                    if (this.isAdmin()) return true;
+                    const myName = String(this.currentUser.name || '').trim().toLowerCase();
+                    const isLead = myName !== '' && String(task.lead || '').trim().toLowerCase() === myName;
+                    const isHostMember = this.isHostDeptForTask(task);
+                    const isHostLeader = this.isDeptLeader() && isHostMember;
+                    if (task.parentId) {
+                        return isHostMember && (isHostLeader || isLead);
+                    }
+                    if (this.isDirectorate()) return true;
+                    return isHostLeader || isLead;
                 },
 
                 openCreateTaskModal() {
+                    const excluded = ['ban giám đốc', 'ban quản trị'];
+                    const firstBizDept = (this.config.departments || [])
+                        .map(d => typeof d === 'object' ? d.name : d)
+                        .find(n => n && !excluded.includes(String(n).trim().toLowerCase())) || '';
+                    const userDept = String(this.currentUser?.dept || '').trim();
+                    const defaultDept = (this.isAdmin() || this.isDirectorate() || excluded.includes(userDept.toLowerCase()))
+                        ? firstBizDept
+                        : (userDept || firstBizDept);
+
                     this.editForm = {
                         id: null,
                         isSubtask: false,
                         parentId: '',
-                        department: (this.config.departments[0]?.name || this.config.departments[0] || ''),
+                        department: defaultDept,
                         workType: this.config.workTypes[0] || 'Theo kế hoạch',
                         weight: 3,
                         title: '',
                         lead: this.currentUser.name,
                         collab: '',
+                        assignedBy: this.currentUser.name,
+                        collabDepartments: [],
                         deadline: this.getDefaultDeadlinePlusDays(15),
                         priority: 'Trung bình',
                         status: 'Đang thực hiện',
@@ -1932,6 +2135,8 @@ login() {
                     this.editForm.isSubtask = !!task.parentId;
                     this.editForm.parentId = task.parentId || '';
                     if (this.editForm.product === undefined) this.editForm.product = '';
+                    if (this.editForm.assignedBy === undefined) this.editForm.assignedBy = '';
+                    if (!Array.isArray(this.editForm.collabDepartments)) this.editForm.collabDepartments = [];
                     this.showEditModal = true;
                 },
 
@@ -2040,7 +2245,7 @@ login() {
                 },
 
                 resetWorkFilter() {
-                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' };
+                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' };
                     this.workPagination.currentPage = 1;
                 },
 
@@ -2184,7 +2389,7 @@ login() {
                 },
 
                 getScopedTasks() {
-                    const source = this.statsScope === 'general' ? this.workTasks : this.currentUserTasks;
+                    const source = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
                     const selYear = parseInt(this.statsSelectedYear) || 2026;
                     const selMonth = parseInt(this.statsSelectedMonth) || 10;
                     const selQuarter = parseInt(this.statsSelectedQuarter) || 4;
@@ -2329,7 +2534,7 @@ login() {
                     const monthlyInProgress = new Array(12).fill(0);
                     const monthlyOverdue = new Array(12).fill(0);
 
-                    const tasksToAnalyze = this.statsScope === 'general' ? this.workTasks : this.currentUserTasks;
+                    const tasksToAnalyze = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
 
                     tasksToAnalyze.forEach(t => {
                         const info = this.parseTaskDate(t);
@@ -2509,24 +2714,27 @@ login() {
                 },
 
                 // ==================== CẤU HÌNH QUẢN TRỊ (ADMIN) ====================
-                // 1. Nhân sự
+                // 1. Nhân sự (Hỗ trợ Phòng phụ trách cho Phó Giám đốc & Theo dõi toàn Trung tâm)
                 openAddStaffModal() {
                     this.staffEditForm = {
                         isEdit: false,
                         id: Date.now().toString(),
                         name: '',
-                        role: this.config.roles[0] || 'Chuyên viên',
-                        dept: (this.config.departments[0]?.name || this.config.departments[0] || 'Phòng Cơ sở dữ liệu & Chuyển đổi số'),
+                        role: 'Chuyên viên',
+                        dept: (this.config.departments.find(d => String(d.name || d).toLowerCase() !== 'ban giám đốc')?.name || this.config.departments[0]?.name || 'Phòng Cơ sở dữ liệu & Chuyển đổi số'),
                         username: '',
                         password: '123',
                         status: 'Active',
                         email: '',
-                        allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment']
+                        allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'],
+                        managedDepts: [],
+                        viewAllCenter: false
                     };
                     this.showStaffEditModal = true;
                 },
 
                 openEditStaffModal(staff) {
+                    const isCoreCenter = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(String(staff.role || '').trim());
                     this.staffEditForm = {
                         isEdit: true,
                         id: staff.id,
@@ -2537,21 +2745,60 @@ login() {
                         password: staff.password,
                         status: staff.status || 'Active',
                         email: staff.email || '',
-                        allowedMenus: staff.allowedMenus ? [...staff.allowedMenus] : ['work', 'personal', 'stats', 'contracts', 'enrollment']
+                        allowedMenus: staff.allowedMenus ? [...staff.allowedMenus] : (isCoreCenter ? ['dashboard', 'work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] : ['work', 'personal', 'stats', 'contracts', 'enrollment']),
+                        managedDepts: Array.isArray(staff.managedDepts) ? [...staff.managedDepts] : [],
+                        viewAllCenter: isCoreCenter || staff.viewAllCenter === true
                     };
                     this.showStaffEditModal = true;
+                },
+
+                onStaffRoleChange() {
+                    const r = String(this.staffEditForm.role || '').trim();
+                    const isCoreCenter = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(r);
+                    if (isCoreCenter) {
+                        this.staffEditForm.viewAllCenter = true;
+                        if (!Array.isArray(this.staffEditForm.allowedMenus)) this.staffEditForm.allowedMenus = [];
+                        if (!this.staffEditForm.allowedMenus.includes('dashboard')) {
+                            this.staffEditForm.allowedMenus = ['dashboard', ...this.staffEditForm.allowedMenus];
+                        }
+                    }
+                    if (r === 'Giám đốc' || r === 'Phó Giám đốc') {
+                        const bgdDept = (this.config.departments || []).find(d => String(d.name || d).trim().toLowerCase() === 'ban giám đốc');
+                        if (bgdDept) this.staffEditForm.dept = bgdDept.name || bgdDept;
+                    }
+                },
+
+                isManagedDeptSelected(deptName) {
+                    if (!Array.isArray(this.staffEditForm.managedDepts)) return false;
+                    return this.staffEditForm.managedDepts.some(d => String(d || '').trim().toLowerCase() === String(deptName || '').trim().toLowerCase());
+                },
+
+                toggleManagedDept(deptName) {
+                    if (!Array.isArray(this.staffEditForm.managedDepts)) this.staffEditForm.managedDepts = [];
+                    const clean = String(deptName || '').trim();
+                    const idx = this.staffEditForm.managedDepts.findIndex(d => String(d || '').trim().toLowerCase() === clean.toLowerCase());
+                    if (idx !== -1) this.staffEditForm.managedDepts.splice(idx, 1);
+                    else this.staffEditForm.managedDepts.push(clean);
                 },
 
                 saveStaffItem() {
                     if (!this.staffEditForm.name.trim()) return alert('Vui lòng nhập họ và tên nhân sự!');
                     if (!this.staffEditForm.username.trim()) return alert('Vui lòng nhập tên đăng nhập!');
 
+                    const isCoreCenter = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(String(this.staffEditForm.role || '').trim());
+                    const finalManagedDepts = this.staffEditForm.role === 'Phó Giám đốc' && Array.isArray(this.staffEditForm.managedDepts)
+                        ? [...this.staffEditForm.managedDepts]
+                        : [];
+                    const finalViewAll = isCoreCenter || !!this.staffEditForm.viewAllCenter;
+
                     if (this.staffEditForm.isEdit) {
                         const idx = this.config.staff.findIndex(s => String(s.id) === String(this.staffEditForm.id));
                         if (idx !== -1) {
                             this.config.staff[idx] = {
                                 ...this.config.staff[idx],
-                                ...this.staffEditForm
+                                ...this.staffEditForm,
+                                managedDepts: finalManagedDepts,
+                                viewAllCenter: finalViewAll
                             };
                         }
                     } else {
@@ -2568,7 +2815,9 @@ login() {
                             email: this.staffEditForm.email.trim(),
                             theme: 'indigo',
                             readNotifs: [],
-                            allowedMenus: this.staffEditForm.allowedMenus || ['work', 'personal', 'stats', 'contracts', 'enrollment']
+                            allowedMenus: this.staffEditForm.allowedMenus || ['work', 'personal', 'stats', 'contracts', 'enrollment'],
+                            managedDepts: finalManagedDepts,
+                            viewAllCenter: finalViewAll
                         });
                     }
 
@@ -2999,7 +3248,7 @@ login() {
                 },
 
                 get totalWorkExportAllCount() {
-                    return (this.workTasks || []).length;
+                    return (this.visibleWorkTasks || []).length;
                 },
 
                 get totalWorkExportFilteredCount() {
@@ -3023,6 +3272,7 @@ login() {
                 },
 
                 formatTaskChecklistSummary(task) {
+                    if (!this.canViewSubtasksAndChecklist(task)) return 'Nội bộ phòng';
                     const list = Array.isArray(task?.checklist) ? task.checklist : [];
                     if (list.length === 0) return '';
                     const done = list.filter(item => !!item.done).length;
@@ -3030,7 +3280,7 @@ login() {
                 },
 
                 buildWorkExportRows(mode = 'all') {
-                    const allTasks = this.workTasks || [];
+                    const allTasks = this.visibleWorkTasks || [];
                     const taskMap = new Map(allTasks.map(t => [String(t.id), t]));
                     const rows = [];
                     const addedIds = new Set();
@@ -3102,7 +3352,7 @@ login() {
                 },
 
                 buildPersonalExportRows(mode = 'all') {
-                    const allTasks = this.workTasks || [];
+                    const allTasks = this.visibleWorkTasks || [];
                     const taskMap = new Map(allTasks.map(t => [String(t.id), t]));
                     const baseList = mode === 'all'
                         ? this.sortTasksByPriorityAndDeadline(this.currentUserTasks || [])
@@ -3166,7 +3416,9 @@ login() {
                                 "TT": stt,
                                 "Cấp": isChild ? 'Cấp 2' : 'Cấp 1',
                                 "Thuộc nhiệm vụ cha": parentTitle || '',
-                                "Phòng ban": t.department || '',
+                                "Phòng chủ trì": t.department || '',
+                                "Phòng phối hợp": Array.isArray(t.collabDepartments) ? t.collabDepartments.join(', ') : '',
+                                "Người giao việc": t.assignedBy || '',
                                 "Loại nhiệm vụ": t.workType || '',
                                 "Nhiệm vụ": t.title || '',
                                 "Chủ trì": t.lead || '',

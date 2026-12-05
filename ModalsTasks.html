@@ -14,17 +14,24 @@
                 </button>
             </div>
 
-            <div class="p-6 overflow-y-auto space-y-4 flex-grow">
-                <template x-if="currentUser.role === 'Admin' || currentUser.role === 'Trưởng phòng'">
-                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-                        <label class="block text-xs font-bold text-slate-800" x-text="editingDirectionId ? 'Chỉnh sửa ý kiến chỉ đạo:' : 'Ghi ý kiến chỉ đạo mới:'"></label>
-                        <textarea x-model="newDirectionText" rows="2" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Nhập nội dung chỉ đạo, đôn đốc thực hiện nhiệm vụ..."></textarea>
-                        <div class="flex justify-end gap-2">
-                            <button x-show="editingDirectionId" @click="cancelEditDirection()" class="px-3 py-1.5 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Hủy sửa</button>
-                            <button @click="submitDirection()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
-                                <i class="fa-solid fa-paper-plane"></i>
-                                <span x-text="editingDirectionId ? 'Lưu Sửa Chỉ Đạo' : 'Gửi Ý Kiến Chỉ Đạo'"></span>
-                            </button>
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow custom-scroll">
+                <template x-if="canDirectTask(currentDirectionTask)">
+                    <div class="bg-gradient-to-br from-amber-50/70 to-slate-50 p-4 rounded-xl border border-amber-200 space-y-2.5 shadow-2xs">
+                        <label class="block text-xs font-bold text-amber-950" x-text="editingDirectionId ? 'Chỉnh sửa ý kiến chỉ đạo:' : 'Ghi ý kiến chỉ đạo mới (' + currentUser.role + '):'"></label>
+                        <textarea x-model="newDirectionText" rows="2" class="w-full border border-slate-300 bg-white rounded-lg p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Nhập nội dung chỉ đạo, đôn đốc thực hiện nhiệm vụ..."></textarea>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-xs">
+                                <label class="font-bold text-slate-600 whitespace-nowrap"><i class="fa-regular fa-calendar-clock text-amber-600 mr-1"></i>Hạn báo cáo (tùy chọn):</label>
+                                <input type="date" x-model="newDirectionDeadline" class="border border-slate-300 bg-white rounded-lg px-2 py-1 text-xs font-semibold">
+                                <span x-show="newDirectionDeadline" class="text-[10px] font-bold text-indigo-700" x-text="formatDateDisplay(newDirectionDeadline)"></span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button x-show="editingDirectionId" @click="cancelEditDirection()" class="px-3 py-1.5 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Hủy sửa</button>
+                                <button @click="submitDirection()" class="btn-3d bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-paper-plane"></i>
+                                    <span x-text="editingDirectionId ? 'Lưu Sửa Chỉ Đạo' : 'Gửi Ý Kiến Chỉ Đạo'"></span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </template>
@@ -32,29 +39,106 @@
                 <div>
                     <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2.5 flex items-center gap-1.5">
                         <i class="fa-solid fa-timeline text-amber-600"></i>
-                        <span>Lịch Sử Ý Kiến Chỉ Đạo</span>
+                        <span>Lịch Sử Ý Kiến Chỉ Đạo & Báo Cáo Thực Hiện</span>
                     </h4>
 
-                    <div class="space-y-2.5">
-                        <template x-for="(d, idx) in (currentDirectionTask?.directionsList || [])" :key="idx">
-                            <div class="bg-amber-50/60 p-3 rounded-xl border border-amber-200 text-xs space-y-1">
-                                <div class="flex justify-between items-center border-b border-amber-200/60 pb-1">
-                                    <span class="font-bold text-amber-900 flex items-center gap-1">
-                                        <i class="fa-solid fa-user-tie text-amber-700"></i>
+                    <div class="space-y-3">
+                        <template x-if="!currentDirectionTask?.directionsList || currentDirectionTask.directionsList.length === 0">
+                            <div class="p-6 text-center text-slate-400 italic text-xs bg-slate-50 rounded-xl border border-slate-200">
+                                Chưa có ý kiến chỉ đạo nào cho nhiệm vụ này.
+                            </div>
+                        </template>
+
+                        <template x-for="(d, idx) in (currentDirectionTask?.directionsList || [])" :key="d.id || idx">
+                            <div class="p-3.5 rounded-xl border text-xs space-y-2 shadow-2xs"
+                                 :class="isDirectionRoleBgd(d.role) ? 'bg-gradient-to-br from-amber-50 to-orange-50/40 border-amber-300 ring-1 ring-amber-200' : 'bg-amber-50/50 border-amber-200'">
+                                <div class="flex flex-wrap justify-between items-center gap-2 border-b border-amber-200/70 pb-1.5">
+                                    <span class="font-bold text-amber-950 flex flex-wrap items-center gap-1.5">
+                                        <i class="fa-solid" :class="isDirectionRoleBgd(d.role) ? 'fa-crown text-amber-600' : 'fa-user-tie text-amber-700'"></i>
                                         <span x-text="d.author"></span>
-                                        <span class="text-[10px] bg-amber-200/80 text-amber-900 px-1.5 py-0.2 rounded font-normal" x-text="d.role || 'Lãnh đạo'"></span>
+                                        <span class="text-[10px] px-1.5 py-0.2 rounded font-bold"
+                                              :class="isDirectionRoleBgd(d.role) ? 'bg-amber-600 text-white' : 'bg-amber-200/80 text-amber-900'"
+                                              x-text="d.role || 'Lãnh đạo'"></span>
                                         <template x-if="idx === 0">
-                                            <span class="bg-rose-100 text-rose-700 text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase ml-1">Mới nhất</span>
+                                            <span class="bg-rose-100 text-rose-700 text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase">Mới nhất</span>
                                         </template>
+                                        <span class="text-[10px] font-black px-2 py-0.2 rounded-full"
+                                              :class="{
+                                                  'bg-rose-100 text-rose-700 border border-rose-200': getDirectionEffectiveStatus(d, currentDirectionTask) === 'Chưa phản hồi',
+                                                  'bg-amber-200 text-amber-900 border border-amber-300': getDirectionEffectiveStatus(d, currentDirectionTask) === 'Đang thực hiện',
+                                                  'bg-emerald-100 text-emerald-700 border border-emerald-300': getDirectionEffectiveStatus(d, currentDirectionTask) === 'Đã hoàn thành'
+                                              }"
+                                              x-text="getDirectionEffectiveStatus(d, currentDirectionTask)"></span>
                                     </span>
                                     <div class="flex items-center gap-2">
                                         <span class="text-[10px] text-slate-400 font-mono" x-text="d.timestamp"></span>
-                                        <template x-if="currentUser.role === 'Admin' || currentUser.name === d.author">
+                                        <template x-if="isAdmin() || currentUser.name === d.author">
                                             <button @click="startEditDirection(d)" class="text-indigo-600 hover:underline text-[11px] font-bold" title="Sửa ý kiến">Sửa</button>
                                         </template>
                                     </div>
                                 </div>
-                                <p class="text-slate-800 leading-relaxed font-medium pt-0.5 cell-text-wrap" x-text="d.text"></p>
+
+                                <p class="text-slate-900 leading-relaxed font-medium cell-text-wrap" x-text="d.text"></p>
+
+                                <template x-if="d.deadline">
+                                    <div class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-full">
+                                        <i class="fa-regular fa-calendar-clock"></i>
+                                        <span x-text="'Hạn báo cáo: ' + formatDateDisplay(d.deadline)"></span>
+                                    </div>
+                                </template>
+
+                                <!-- HỘP PHẢN HỒI THỰC HIỆN CỦA PHÒNG CHỦ TRÌ -->
+                                <template x-if="d.responseText">
+                                    <div class="bg-emerald-50/80 border border-emerald-200 rounded-lg p-2.5 space-y-1">
+                                        <div class="flex items-center justify-between text-[10px] font-bold text-emerald-800">
+                                            <span><i class="fa-solid fa-reply mr-1"></i>Báo cáo thực hiện từ Phòng chủ trì (<span x-text="d.responseBy"></span>)</span>
+                                            <span class="font-mono text-emerald-600" x-text="d.responseAt"></span>
+                                        </div>
+                                        <p class="text-slate-800 leading-relaxed cell-text-wrap" x-text="d.responseText"></p>
+                                    </div>
+                                </template>
+
+                                <template x-if="d.verifiedBy">
+                                    <div class="text-[10px] font-bold text-emerald-700 flex items-center gap-1">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                        <span x-text="'Đã xác nhận hoàn thành bởi ' + d.verifiedBy + (d.verifiedAt ? ' lúc ' + d.verifiedAt : '')"></span>
+                                    </div>
+                                </template>
+
+                                <!-- CỤM NÚT PHẢN HỒI / XÁC NHẬN -->
+                                <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                    <template x-if="canRespondDirection(currentDirectionTask) && respondingDirectionId !== d.id">
+                                        <button type="button" @click="startRespondDirection(d)"
+                                                class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-[11px] font-bold transition cursor-pointer">
+                                            <i class="fa-solid fa-reply mr-1"></i>
+                                            <span x-text="d.responseText ? 'Cập nhật báo cáo' : 'Báo cáo thực hiện'"></span>
+                                        </button>
+                                    </template>
+                                    <template x-if="getDirectionEffectiveStatus(d, currentDirectionTask) !== 'Đã hoàn thành' && (isAdmin() || isDirectorate() || currentUser.name === d.author)">
+                                        <button type="button" @click="verifyDirectionDone(d)"
+                                                class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold transition cursor-pointer">
+                                            <i class="fa-solid fa-check-double mr-1"></i>Xác nhận hoàn thành
+                                        </button>
+                                    </template>
+                                </div>
+
+                                <!-- FORM GỬI BÁO CÁO PHẢN HỒI -->
+                                <template x-if="respondingDirectionId === d.id">
+                                    <div class="bg-white p-3 rounded-xl border border-indigo-200 space-y-2 mt-2">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <span class="font-bold text-indigo-900 text-[11px]">Báo cáo tiến độ thực hiện chỉ đạo:</span>
+                                            <select x-model="directionResponseForm.execStatus" class="border border-indigo-300 rounded-lg px-2 py-1 text-xs font-bold text-indigo-900 bg-indigo-50/40">
+                                                <option value="Đang thực hiện">🟡 Đang thực hiện</option>
+                                                <option value="Đã hoàn thành">🟢 Đã hoàn thành</option>
+                                            </select>
+                                        </div>
+                                        <textarea x-model="directionResponseForm.responseText" rows="2" class="w-full border border-slate-300 rounded-lg p-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Nhập kết quả thực hiện chỉ đạo của phòng chủ trì..."></textarea>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="cancelRespondDirection()" class="px-3 py-1 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Hủy</button>
+                                            <button type="button" @click="submitDirectionResponse(d)" class="btn-3d px-3.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">Gửi Báo Cáo</button>
+                                        </div>
+                                    </div>
+                                </template>
                             </div>
                         </template>
                     </div>
@@ -466,13 +550,13 @@
             </div>
 
             <div class="p-6 overflow-y-auto space-y-4 flex-grow">
-                <!-- BỘ CHỌN CẤP NHIỆM VỤ: CẤP 1 HOẶC CẤP 2 -->
+                <!-- BỘ CHỌN CẤP NHIỆM VỤ: CẤP 1 HOẶC CẤP 2 (CẤP 2 CHỈ TRONG NỘI BỘ PHÒNG CHỦ TRÌ) -->
                 <div class="bg-gradient-to-r from-indigo-50 to-purple-50 p-3.5 rounded-xl border border-indigo-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <label class="block text-xs font-bold text-indigo-900 uppercase tracking-wide">
                             <i class="fa-solid fa-sitemap mr-1"></i> Phân cấp nhiệm vụ
                         </label>
-                        <p class="text-[11px] text-slate-600 mt-0.5">Chọn Cấp 1 (Chính) hoặc Cấp 2 (Nhiệm vụ con trực thuộc Cấp 1)</p>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Nhiệm vụ Cấp 1 hiển thị theo phạm vi phân quyền • Nhiệm vụ Cấp 2 chỉ lưu nội bộ trong Phòng chủ trì</p>
                     </div>
                     <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-white shadow-2xs">
                         <button type="button" @click="editForm.isSubtask = false; editForm.parentId = ''" 
@@ -481,12 +565,14 @@
                             <i class="fa-solid fa-layer-group"></i>
                             <span>Nhiệm Vụ Cấp 1</span>
                         </button>
-                        <button type="button" @click="editForm.isSubtask = true" 
-                                :class="editForm.isSubtask ? 'bg-purple-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
-                                class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
-                            <i class="fa-solid fa-code-fork"></i>
-                            <span>Nhiệm Vụ Cấp 2 (Con)</span>
-                        </button>
+                        <template x-if="isAdmin() || isHostDeptForTask({ department: editForm.department }) || editForm.isSubtask">
+                            <button type="button" @click="editForm.isSubtask = true" 
+                                    :class="editForm.isSubtask ? 'bg-purple-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                    class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-code-fork"></i>
+                                <span>Nhiệm Vụ Cấp 2 (Nội bộ phòng)</span>
+                            </button>
+                        </template>
                     </div>
                 </div>
 
@@ -518,10 +604,10 @@
                     </div>
                 </template>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5">
                     <div>
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Phòng ban phụ trách <span class="text-rose-500">*</span></label>
-                        <select x-model="editForm.department" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        <label class="block text-xs font-bold text-indigo-800 mb-1">Phòng chủ trì <span class="text-rose-500">*</span></label>
+                        <select x-model="editForm.department" @change="onHostDepartmentChange()" class="w-full border border-indigo-300 bg-indigo-50/30 rounded-lg p-2 text-xs font-bold text-slate-800">
                             <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
                                 <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
                             </template>
@@ -547,7 +633,39 @@
                             <option value="1">1 ⭐ - Rất Thấp</option>
                         </select>
                     </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Người giao việc</label>
+                        <select x-model="editForm.assignedBy" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            <option value="">-- Tự khởi tạo --</option>
+                            <template x-for="p in config.staff" :key="'ab_' + p.id">
+                                <option :value="p.name" x-text="p.name + ' (' + p.role + ')'"></option>
+                            </template>
+                        </select>
+                    </div>
                 </div>
+
+                <!-- CHỌN NHIỀU PHÒNG PHỐI HỢP THEO DÕI (CHỈ ÁP DỤNG CHO CẤP 1) -->
+                <template x-if="!editForm.isSubtask">
+                    <div class="bg-sky-50/60 p-3 rounded-xl border border-sky-200 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-1">
+                            <label class="block text-xs font-bold text-sky-900">
+                                <i class="fa-solid fa-people-arrows mr-1 text-sky-600"></i> Các Phòng Phối Hợp (Chế độ Theo dõi — không sửa tiến độ/kết quả):
+                            </label>
+                            <span class="text-[10px] font-bold text-sky-700" x-text="(editForm.collabDepartments?.length || 0) + ' phòng đã chọn'"></span>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="cdName in getSelectableCollabDepts()" :key="'cd_' + cdName">
+                                <button type="button" @click="toggleCollabDept(cdName)"
+                                        :class="isCollabDeptSelected(cdName) ? 'bg-sky-600 text-white border-sky-600 font-bold shadow-sm' : 'bg-white text-slate-700 border-slate-300 hover:bg-sky-50'"
+                                        class="px-2.5 py-1 rounded-full border text-[11px] transition flex items-center gap-1 cursor-pointer select-none">
+                                    <span x-text="cdName"></span>
+                                    <span x-show="isCollabDeptSelected(cdName)">✓</span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </template>
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Nội dung nhiệm vụ được giao <span class="text-rose-500">*</span></label>
@@ -559,7 +677,7 @@
                         <label class="block text-xs font-bold text-indigo-700 mb-1">Người chủ trì</label>
                         <select x-model="editForm.lead" class="w-full border border-indigo-200 rounded-lg p-2 text-xs font-bold text-indigo-900 bg-indigo-50/40">
                             <template x-for="p in operationalStaff" :key="p.id">
-                                <option :value="p.name" x-text="p.name + ' - ' + p.role"></option>
+                                <option :value="p.name" x-text="p.name + ' - ' + p.role + (p.dept ? ' (' + p.dept.replace(/^Phòng\s+/i, 'P. ') + ')' : '')"></option>
                             </template>
                         </select>
                     </div>
@@ -793,7 +911,7 @@
                         class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
                     <i class="fa-solid fa-shield-halved text-purple-600"></i>
                     <span>2. Phân Quyền Module</span>
-                    <span class="bg-purple-100 text-purple-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold">6 Module</span>
+                    <span class="bg-purple-100 text-purple-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold">7 Module</span>
                 </button>
                 <button @click="configSubTab = 'depts'" 
                         :class="configSubTab === 'depts' ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
@@ -832,7 +950,7 @@
                         <div class="flex items-center gap-2">
                             <button @click="configSubTab = 'permissions'" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
                                 <i class="fa-solid fa-shield-halved"></i>
-                                <span>Phân Quyền 6 Module</span>
+                                <span>Phân Quyền 7 Module</span>
                             </button>
                             <button @click="openAddStaffModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
                                 <i class="fa-solid fa-user-plus"></i>
@@ -861,9 +979,24 @@
                                         <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
                                         <td class="p-2.5 font-bold text-slate-800" x-text="st.name"></td>
                                         <td class="p-2.5">
-                                            <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200" x-text="st.role"></span>
+                                            <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold border"
+                                                  :class="{
+                                                      'bg-amber-100 text-amber-900 border-amber-300': st.role === 'Giám đốc' || st.role === 'Phó Giám đốc',
+                                                      'bg-purple-100 text-purple-800 border-purple-300': st.role === 'Chánh Văn phòng' || st.role === 'Admin',
+                                                      'bg-indigo-100 text-indigo-800 border-indigo-200': st.role === 'Trưởng phòng' || st.role === 'Phó phòng',
+                                                      'bg-slate-100 text-slate-700 border-slate-200': !['Admin','Giám đốc','Phó Giám đốc','Chánh Văn phòng','Trưởng phòng','Phó phòng'].includes(st.role)
+                                                  }"
+                                                  x-text="st.role"></span>
+                                            <template x-if="st.viewAllCenter && !['Admin','Giám đốc','Phó Giám đốc','Chánh Văn phòng'].includes(st.role)">
+                                                <div class="mt-1"><span class="text-[9px] font-bold bg-sky-100 text-sky-800 border border-sky-200 px-1.5 py-0.2 rounded-full">Theo dõi toàn TT</span></div>
+                                            </template>
                                         </td>
-                                        <td class="p-2.5 text-slate-700 font-medium" x-text="st.dept"></td>
+                                        <td class="p-2.5 text-slate-700 font-medium">
+                                            <div x-text="st.dept"></div>
+                                            <template x-if="st.role === 'Phó Giám đốc' && Array.isArray(st.managedDepts) && st.managedDepts.length > 0">
+                                                <div class="text-[10px] text-amber-700 font-semibold mt-0.5" x-text="'Phụ trách: ' + st.managedDepts.map(d => d.replace(/^Phòng\s+/i, 'P. ')).join(', ')"></div>
+                                            </template>
+                                        </td>
                                         <td class="p-2.5 font-mono text-indigo-700 font-bold" x-text="st.username"></td>
                                         <td class="p-2.5 font-mono text-slate-600" x-text="st.email || '-'"></td>
                                         
@@ -907,7 +1040,7 @@
                             </div>
                             <div>
                                 <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-                                    <span>Phân Quyền Truy Cập Toàn Bộ 6 Module Hệ Thống</span>
+                                    <span>Phân Quyền Truy Cập Toàn Bộ 7 Module Hệ Thống</span>
                                     <span class="bg-purple-100 text-purple-800 text-[10px] px-2 py-0.5 rounded-full font-bold">Quản Trị Tập Trung</span>
                                 </h4>
                                 <p class="text-xs text-slate-600 mt-0.5">
@@ -956,7 +1089,9 @@
                                                  'bg-sky-600': m.color === 'sky',
                                                  'bg-amber-600': m.color === 'amber',
                                                  'bg-indigo-600': m.color === 'indigo',
-                                                 'bg-teal-600': m.color === 'teal'
+                                                 'bg-teal-600': m.color === 'teal',
+                                                 'bg-purple-600': m.color === 'purple',
+                                                 'bg-blue-600': m.color === 'blue'
                                              }">
                                             <i :class="m.icon"></i>
                                         </div>
@@ -1424,7 +1559,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1">Chức danh / Chức vụ <span class="text-rose-500">*</span></label>
-                        <select x-model="staffEditForm.role" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        <select x-model="staffEditForm.role" @change="onStaffRoleChange()" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
                             <template x-for="r in config.roles" :key="r">
                                 <option :value="r" x-text="r"></option>
                             </template>
@@ -1473,16 +1608,56 @@
                     </div>
                 </div>
 
+                <!-- PHÂN CÔNG PHÒNG PHỤ TRÁCH (DÀNH CHO PHÓ GIÁM ĐỐC) -->
+                <template x-if="staffEditForm.role === 'Phó Giám đốc'">
+                    <div class="bg-amber-50/70 p-3 rounded-xl border border-amber-300 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label class="block text-xs font-bold text-amber-900">
+                                <i class="fa-solid fa-building-user mr-1 text-amber-600"></i>Các phòng ban phụ trách (Lọc nhanh trên Dashboard):
+                            </label>
+                            <span class="text-[10px] font-bold text-amber-700" x-text="(staffEditForm.managedDepts?.length || 0) + ' phòng'"></span>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <template x-for="d in config.departments.filter(x => !['ban giám đốc','ban quản trị'].includes(String(x.name || x).trim().toLowerCase()))" :key="'md_' + (d.id || d.name || d)">
+                                <button type="button" @click="toggleManagedDept(d.name || d)"
+                                        :class="isManagedDeptSelected(d.name || d) ? 'bg-amber-600 text-white border-amber-600 font-bold shadow-sm' : 'bg-white text-slate-700 border-amber-200 hover:bg-amber-100'"
+                                        class="px-2.5 py-1 rounded-full border text-[11px] transition flex items-center gap-1 cursor-pointer">
+                                    <span x-text="d.name || d"></span>
+                                    <span x-show="isManagedDeptSelected(d.name || d)">✓</span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- QUYỀN THEO DÕI TOÀN BỘ NHIỆM VỤ TRUNG TÂM (CHÁNH VĂN PHÒNG / NGƯỜI ĐƯỢC PHÂN CÔNG) -->
+                <div class="bg-sky-50/70 p-3 rounded-xl border border-sky-200">
+                    <label class="flex items-start gap-2.5 cursor-pointer text-xs">
+                        <input type="checkbox"
+                               x-model="staffEditForm.viewAllCenter"
+                               :disabled="['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(staffEditForm.role)"
+                               class="mt-0.5 rounded text-sky-600 focus:ring-sky-500">
+                        <div>
+                            <div class="font-bold text-sky-950">Phân công theo dõi toàn bộ nhiệm vụ Trung tâm (Cấp 1)</div>
+                            <div class="text-[10px] text-sky-700 mt-0.5">Mặc định bật cho Ban Giám đốc &amp; Chánh Văn phòng. Tích chọn để phân công thêm cán bộ tổng hợp theo dõi toàn bộ việc Cấp 1 của các phòng (không xem Cấp 2 &amp; Checklist nội bộ phòng khác).</div>
+                        </div>
+                    </label>
+                </div>
+
                 <div>
                     <div class="flex items-center justify-between mb-1.5">
-                        <label class="block text-xs font-bold text-slate-700">Phân quyền Module được phép truy cập (Đủ 5 Module):</label>
+                        <label class="block text-xs font-bold text-slate-700">Phân quyền Module được phép truy cập (Đủ 7 Module):</label>
                         <div class="flex items-center gap-2 text-[11px]">
-                            <button type="button" @click="staffEditForm.allowedMenus = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects']" class="text-indigo-600 hover:underline font-bold cursor-pointer">Chọn tất cả</button>
+                            <button type="button" @click="staffEditForm.allowedMenus = ['dashboard', 'work', 'personal', 'stats', 'contracts', 'enrollment', 'projects']" class="text-indigo-600 hover:underline font-bold cursor-pointer">Chọn tất cả</button>
                             <span class="text-slate-300">|</span>
                             <button type="button" @click="staffEditForm.allowedMenus = []" class="text-slate-500 hover:underline cursor-pointer">Bỏ chọn</button>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <label class="flex items-center gap-2 bg-purple-50 hover:bg-purple-100/70 p-2 rounded-lg border border-purple-300 cursor-pointer sm:col-span-2">
+                            <input type="checkbox" value="dashboard" x-model="staffEditForm.allowedMenus" class="rounded text-purple-600">
+                            <span class="font-bold text-purple-900">0. Điều hành Trung tâm (Dashboard Ban Giám đốc &amp; Tổng hợp)</span>
+                        </label>
                         <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 p-2 rounded-lg border border-slate-200 cursor-pointer">
                             <input type="checkbox" value="work" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">
                             <span class="font-medium text-slate-700">1. Danh sách công việc</span>
@@ -1499,9 +1674,13 @@
                             <input type="checkbox" value="contracts" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">
                             <span class="font-medium text-slate-700">4. Quản lý hợp đồng</span>
                         </label>
-                        <label class="flex items-center gap-2 bg-teal-50 hover:bg-teal-100/70 p-2 rounded-lg border border-teal-300 cursor-pointer sm:col-span-2">
+                        <label class="flex items-center gap-2 bg-teal-50 hover:bg-teal-100/70 p-2 rounded-lg border border-teal-300 cursor-pointer">
                             <input type="checkbox" value="enrollment" x-model="staffEditForm.allowedMenus" class="rounded text-teal-600">
-                            <span class="font-bold text-teal-900">5. HĐ Tuyển sinh (ĐHBK, Viettel, Nghiệm thu, Đối soát)</span>
+                            <span class="font-bold text-teal-900">5. HĐ Tuyển sinh</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-blue-50 hover:bg-blue-100/70 p-2 rounded-lg border border-blue-300 cursor-pointer">
+                            <input type="checkbox" value="projects" x-model="staffEditForm.allowedMenus" class="rounded text-blue-600">
+                            <span class="font-bold text-blue-900">6. Dự án CNTT</span>
                         </label>
                     </div>
                 </div>

@@ -1,0 +1,529 @@
+<!-- ======================= TAB 0: DASHBOARD ĐIỀU HÀNH CẤP TRUNG TÂM ======================= -->
+<div x-show="mainTab === 'dashboard'" x-cloak class="space-y-4">
+
+    <!-- 1. BANNER ĐIỀU HÀNH & BỘ LỌC NHANH -->
+    <div class="card-3d rounded-2xl p-4 sm:p-5 bg-gradient-to-r from-indigo-950 via-indigo-900 to-sky-900 text-white border border-indigo-700/60 relative overflow-hidden">
+        <div class="absolute -top-20 -right-20 w-64 h-64 bg-sky-400/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-24 -left-16 w-56 h-56 bg-indigo-400/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="relative flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5">
+                <div class="icon-orb-3d w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 via-amber-500 to-orange-600 flex items-center justify-center text-white text-xl shrink-0">
+                    <i class="fa-solid fa-building-columns"></i>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-base sm:text-lg font-black tracking-wide uppercase">Trung Tâm Điều Hành & Giám Sát Tiến Độ CED</h2>
+                        <span class="badge-3d bg-white/15 border border-white/25 text-amber-200 text-[10px] font-bold px-2.5 py-0.5 rounded-full">
+                            <i class="fa-solid fa-layer-group mr-1"></i>Tổng hợp chuẩn Nhiệm vụ Cấp 1
+                        </span>
+                    </div>
+                    <p class="text-xs text-indigo-100/90 mt-0.5">
+                        Xin chào <strong class="text-white" x-text="currentUser.name"></strong> (<span x-text="currentUser.role"></span>) — So sánh hiệu suất phòng ban, theo dõi thực hiện ý kiến chỉ đạo Ban Giám đốc & cảnh báo trọng điểm.
+                    </p>
+                </div>
+            </div>
+
+            <!-- CỤM LỌC PHẠM VI, KỲ & GIAO VIỆC NHANH -->
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Nút chuyển nhanh phạm vi phòng -->
+                <div class="inline-flex rounded-xl bg-white/10 p-1 border border-white/20 backdrop-blur-sm">
+                    <button type="button" @click="setDashboardScope('all')"
+                            :class="dashboardFilter.scope === 'all' ? 'bg-white text-indigo-950 font-black shadow-md' : 'text-white/85 hover:text-white'"
+                            class="px-3 py-1.5 rounded-lg text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-globe mr-1"></i> Toàn Trung tâm
+                    </button>
+                    <template x-if="dashboardHasManagedDepts">
+                        <button type="button" @click="setDashboardScope('managed')"
+                                :class="dashboardFilter.scope === 'managed' ? 'bg-amber-400 text-slate-950 font-black shadow-md' : 'text-amber-200 hover:text-white'"
+                                class="px-3 py-1.5 rounded-lg text-xs transition cursor-pointer">
+                            <i class="fa-solid fa-star mr-1"></i> Phòng phụ trách (<span x-text="dashboardManagedDepts.length"></span>)
+                        </button>
+                    </template>
+                </div>
+
+                <!-- Chọn nhanh từng phòng -->
+                <select :value="dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all'"
+                        @change="$event.target.value === 'all' ? setDashboardScope('all') : setDashboardScope('dept', $event.target.value)"
+                        class="bg-white/15 hover:bg-white/20 text-white border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none">
+                    <option value="all" class="text-slate-800">-- Lọc 1 phòng cụ thể --</option>
+                    <template x-for="dName in dashboardBusinessDepartments" :key="dName">
+                        <option :value="dName" class="text-slate-800" x-text="dName"></option>
+                    </template>
+                </select>
+
+                <!-- Lọc kỳ thời gian -->
+                <select x-model="dashboardFilter.periodType" @change="renderDashboardCharts()"
+                        class="bg-white/15 hover:bg-white/20 text-white border border-white/25 rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none">
+                    <option value="all" class="text-slate-800">Kỳ: Tất cả</option>
+                    <option value="month" class="text-slate-800" x-text="'Tháng ' + dashboardFilter.month + '/' + dashboardFilter.year"></option>
+                    <option value="quarter" class="text-slate-800" x-text="'Quý ' + dashboardFilter.quarter + '/' + dashboardFilter.year"></option>
+                    <option value="year" class="text-slate-800" x-text="'Năm ' + dashboardFilter.year"></option>
+                </select>
+
+                <!-- Nút Giao nhiệm vụ nhanh (BGĐ, Admin, Trưởng/Phó phòng) -->
+                <template x-if="isAdmin() || isDirectorate() || isDeptLeader()">
+                    <button type="button" @click="quickAssignTaskFromDashboard()"
+                            class="btn-3d bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>+ Giao Nhiệm Vụ Ngay</span>
+                    </button>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. DẢI 6 THẺ KPI ĐIỀU HÀNH CẤP TRUNG TÂM (3D GLOSSY) -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <!-- KPI 1: Tổng nhiệm vụ Cấp 1 -->
+        <div @click="jumpToDepartmentTasks(dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all', 'all')"
+             class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
+            <div>
+                <div class="text-[10px] font-extrabold text-slate-500 uppercase tracking-wider">Tổng việc Cấp 1</div>
+                <div class="text-2xl font-black text-slate-900 mt-1" x-text="dashboardKpiSummary.total"></div>
+                <div class="text-[11px] text-indigo-600 font-semibold mt-0.5">
+                    <span x-text="dashboardKpiSummary.inProgress"></span> đang chạy
+                </div>
+            </div>
+            <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-layer-group text-base"></i>
+            </div>
+        </div>
+
+        <!-- KPI 2: Tỷ lệ hoàn thành -->
+        <div @click="jumpToDepartmentTasks(dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all', 'completed')"
+             class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
+            <div>
+                <div class="text-[10px] font-extrabold text-emerald-700 uppercase tracking-wider">Hoàn thành</div>
+                <div class="text-2xl font-black text-emerald-700 mt-1" x-text="dashboardKpiSummary.completionRate + '%'"></div>
+                <div class="text-[11px] text-emerald-600 font-semibold mt-0.5">
+                    <span x-text="dashboardKpiSummary.completed"></span> / <span x-text="dashboardKpiSummary.total"></span> việc
+                </div>
+            </div>
+            <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 to-emerald-600 text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-circle-check text-base"></i>
+            </div>
+        </div>
+
+        <!-- KPI 3: Quá hạn / Chậm tiến độ -->
+        <div @click="jumpToDepartmentTasks(dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all', 'overdue')"
+             class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
+            <div>
+                <div class="text-[10px] font-extrabold text-rose-700 uppercase tracking-wider">Quá hạn / Chậm</div>
+                <div class="text-2xl font-black text-rose-600 mt-1" x-text="dashboardKpiSummary.overdue"></div>
+                <div class="text-[11px] text-rose-600 font-semibold mt-0.5">
+                    Chiếm <span x-text="dashboardKpiSummary.overdueRate + '%'"></span>
+                </div>
+            </div>
+            <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-triangle-exclamation text-base"></i>
+            </div>
+        </div>
+
+        <!-- KPI 4: Nhiệm vụ trọng điểm (4-5 sao / Cấp Cục) -->
+        <div @click="jumpToDepartmentTasks(dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all', 'key')"
+             class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
+            <div>
+                <div class="text-[10px] font-extrabold text-purple-700 uppercase tracking-wider">Việc Trọng Điểm</div>
+                <div class="text-2xl font-black text-purple-700 mt-1" x-text="dashboardKpiSummary.keyTasks"></div>
+                <div class="text-[11px] text-purple-600 font-semibold mt-0.5">4–5 ⭐ & Cấp Cục</div>
+            </div>
+            <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-purple-500 to-fuchsia-700 text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-star text-base"></i>
+            </div>
+        </div>
+
+        <!-- KPI 5: Phối hợp liên phòng -->
+        <div @click="jumpToDepartmentTasks(dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all', 'inter_dept')"
+             class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
+            <div>
+                <div class="text-[10px] font-extrabold text-sky-700 uppercase tracking-wider">Liên Phòng</div>
+                <div class="text-2xl font-black text-sky-700 mt-1" x-text="dashboardKpiSummary.interDept"></div>
+                <div class="text-[11px] text-sky-600 font-semibold mt-0.5">
+                    <span x-text="dashboardKpiSummary.bgdAssigned"></span> việc BGĐ giao
+                </div>
+            </div>
+            <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-people-arrows text-base"></i>
+            </div>
+        </div>
+
+        <!-- KPI 6: Chỉ đạo của Ban Giám đốc -->
+        <div @click="dashboardDirFilter.status = 'Chưa phản hồi'; $el.closest('.space-y-4').querySelector('#bgd-directions-panel')?.scrollIntoView({behavior:'smooth'})"
+             class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
+            <div>
+                <div class="text-[10px] font-extrabold text-amber-700 uppercase tracking-wider">Chỉ Đạo BGĐ</div>
+                <div class="text-2xl font-black text-amber-700 mt-1" x-text="dashboardKpiSummary.dirTotal"></div>
+                <div class="text-[11px] font-bold mt-0.5" :class="dashboardKpiSummary.dirPending > 0 ? 'text-rose-600' : 'text-emerald-600'">
+                    <span x-text="dashboardKpiSummary.dirPending"></span> chờ phản hồi
+                </div>
+            </div>
+            <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center shrink-0">
+                <i class="fa-solid fa-bullhorn text-base"></i>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. SO SÁNH HIỆU SUẤT GIỮA CÁC PHÒNG BAN (BIỂU ĐỒ + BẢNG XẾP HẠNG) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- Bảng so sánh chi tiết phòng ban (7 cột) -->
+        <div class="xl:col-span-7 card-3d rounded-2xl p-4 sm:p-5 flex flex-col">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200/80">
+                <div class="flex items-center gap-2.5">
+                    <div class="icon-orb-3d w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 text-white flex items-center justify-center text-xs">
+                        <i class="fa-solid fa-ranking-star"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-black text-slate-800 uppercase">So Sánh Tiến Độ & Hiệu Suất Theo Phòng Ban</h3>
+                        <p class="text-[11px] text-slate-500">Bấm vào tên phòng để mở danh sách nhiệm vụ Cấp 1 của phòng đó</p>
+                    </div>
+                </div>
+                <span class="badge-3d bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1 rounded-full text-[11px] font-bold" x-text="dashboardDeptComparison.length + ' phòng ban'"></span>
+            </div>
+
+            <div class="overflow-x-auto custom-scroll flex-grow">
+                <table class="w-full text-left text-xs border-collapse min-w-[680px]">
+                    <thead>
+                        <tr class="text-slate-700 font-bold border-b border-slate-200">
+                            <th class="p-2.5 w-10 text-center">TT</th>
+                            <th class="p-2.5">Phòng ban</th>
+                            <th class="p-2.5 text-center w-20">Chủ trì</th>
+                            <th class="p-2.5 text-center w-20 text-sky-700">Phối hợp</th>
+                            <th class="p-2.5 text-center w-16 text-emerald-700">Xong</th>
+                            <th class="p-2.5 text-center w-16 text-rose-700">Trễ</th>
+                            <th class="p-2.5 w-36 text-center">Tỷ lệ HT</th>
+                            <th class="p-2.5 text-center w-20 text-amber-700">CĐ chờ</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        <template x-for="(d, idx) in dashboardDeptComparison" :key="d.name">
+                            <tr @click="jumpToDepartmentTasks(d.name, 'all')" class="hover:bg-indigo-50/60 cursor-pointer transition group">
+                                <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                <td class="p-2.5">
+                                    <div class="font-bold text-slate-800 group-hover:text-indigo-700 flex items-center gap-1.5">
+                                        <span x-text="d.name"></span>
+                                        <template x-if="d.isManaged">
+                                            <span class="text-[9px] bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.2 rounded-full font-bold">Phụ trách</span>
+                                        </template>
+                                    </div>
+                                    <div class="text-[10px] text-slate-500 mt-0.5" x-text="'Trọng điểm: ' + d.keyTasks + ' việc • Chậm hạn: ' + d.overdueRate + '%'"></div>
+                                </td>
+                                <td class="p-2.5 text-center font-black text-slate-800" x-text="d.total"></td>
+                                <td class="p-2.5 text-center font-bold text-sky-700" x-text="d.collabCount"></td>
+                                <td class="p-2.5 text-center font-bold text-emerald-600" x-text="d.completed"></td>
+                                <td class="p-2.5 text-center">
+                                    <span class="badge-fixed px-2 py-0.5 rounded-full text-[11px] font-black"
+                                          :class="d.overdue > 0 ? 'bg-rose-100 text-rose-700 border border-rose-200' : 'bg-slate-100 text-slate-400'"
+                                          x-text="d.overdue"></span>
+                                </td>
+                                <td class="p-2.5">
+                                    <div class="flex items-center gap-2">
+                                        <div class="progress-3d-track h-2.5 flex-grow">
+                                            <div class="progress-3d-bar h-full"
+                                                 :class="d.completionRate >= 80 ? 'bg-emerald-500' : (d.completionRate >= 50 ? 'bg-indigo-500' : 'bg-amber-500')"
+                                                 :style="'width: ' + d.completionRate + '%'"></div>
+                                        </div>
+                                        <span class="font-black text-[11px] w-9 text-right"
+                                              :class="d.completionRate >= 80 ? 'text-emerald-700' : 'text-slate-700'"
+                                              x-text="d.completionRate + '%'"></span>
+                                    </div>
+                                </td>
+                                <td class="p-2.5 text-center">
+                                    <span class="badge-fixed px-2 py-0.5 rounded-full text-[11px] font-bold"
+                                          :class="d.pendingDirs > 0 ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-50 text-emerald-700'"
+                                          x-text="d.pendingDirs"></span>
+                                </td>
+                            </tr>
+                        </template>
+                        <template x-if="dashboardDeptComparison.length === 0">
+                            <tr>
+                                <td colspan="8" class="p-8 text-center text-slate-400 italic">Chưa có dữ liệu phòng ban trong phạm vi lọc.</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Biểu đồ so sánh Phòng ban & Tiến độ Chỉ đạo (5 cột) -->
+        <div class="xl:col-span-5 grid grid-cols-1 gap-4">
+            <div class="card-3d rounded-2xl p-4 sm:p-5">
+                <h4 class="text-xs font-black text-slate-800 uppercase mb-3 flex items-center gap-2">
+                    <i class="fa-solid fa-chart-column text-indigo-600"></i>
+                    <span>Biểu Đồ Khối Lượng & Tiến Độ Các Phòng Ban</span>
+                </h4>
+                <div class="h-56 relative">
+                    <canvas id="chartDashboardDeptCompare"></canvas>
+                </div>
+            </div>
+
+            <div class="card-3d rounded-2xl p-4 sm:p-5">
+                <div class="flex items-center justify-between mb-2">
+                    <h4 class="text-xs font-black text-slate-800 uppercase flex items-center gap-2">
+                        <i class="fa-solid fa-chart-pie text-amber-600"></i>
+                        <span>Tình Hình Thực Hiện Chỉ Đạo Ban Giám Đốc</span>
+                    </h4>
+                    <span class="text-[11px] font-bold text-slate-500" x-text="'Tổng: ' + dashboardKpiSummary.dirTotal + ' chỉ đạo'"></span>
+                </div>
+                <div class="h-44 relative">
+                    <canvas id="chartDashboardDirStatus"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. BẢNG THEO DÕI THỰC HIỆN Ý KIẾN CHỈ ĐẠO CỦA BAN GIÁM ĐỐC -->
+    <div id="bgd-directions-panel" class="card-3d rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+            <div class="flex items-center gap-2.5">
+                <div class="icon-orb-3d w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-orange-600 text-white flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-gavel"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-black text-slate-800 uppercase flex items-center gap-2">
+                        <span>Theo Dõi Tình Hình Thực Hiện Ý Kiến Chỉ Đạo</span>
+                        <span class="badge-3d bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full text-[11px] font-black" x-text="dashboardFilteredDirections.length + ' chỉ đạo'"></span>
+                    </h3>
+                    <p class="text-[11px] text-slate-500">Giám sát phản hồi trực tiếp từ Phòng chủ trì • Đôn đốc hoặc xác nhận hoàn thành chỉ đạo</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Lọc nguồn chỉ đạo -->
+                <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs">
+                    <button type="button" @click="dashboardDirFilter.authorScope = 'bgd'"
+                            :class="dashboardDirFilter.authorScope === 'bgd' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-2.5 py-1 rounded-lg transition cursor-pointer">Chỉ đạo BGĐ</button>
+                    <button type="button" @click="dashboardDirFilter.authorScope = 'mine'"
+                            :class="dashboardDirFilter.authorScope === 'mine' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-2.5 py-1 rounded-lg transition cursor-pointer">Của tôi</button>
+                    <button type="button" @click="dashboardDirFilter.authorScope = 'all'"
+                            :class="dashboardDirFilter.authorScope === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-2.5 py-1 rounded-lg transition cursor-pointer">Tất cả</button>
+                </div>
+
+                <!-- Lọc trạng thái thực hiện -->
+                <select x-model="dashboardDirFilter.status" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold bg-white text-slate-700">
+                    <option value="all">Trạng thái: Tất cả</option>
+                    <option value="Chưa phản hồi">🔴 Chưa phản hồi</option>
+                    <option value="Đang thực hiện">🟡 Đang thực hiện</option>
+                    <option value="Đã hoàn thành">🟢 Đã hoàn thành</option>
+                </select>
+
+                <!-- Ô tìm kiếm -->
+                <div class="relative">
+                    <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                    </span>
+                    <input type="text" x-model="dashboardDirFilter.search" placeholder="Tìm nhiệm vụ, phòng, chỉ đạo..."
+                           class="pl-8 pr-3 py-1.5 border border-slate-300 rounded-xl text-xs w-56 bg-white focus:outline-none">
+                </div>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto custom-scroll max-h-[380px]">
+            <table class="w-full text-left text-xs border-collapse min-w-[1050px]">
+                <thead class="sticky top-0 z-10">
+                    <tr class="text-slate-700 font-bold border-b border-slate-200">
+                        <th class="p-2.5 w-10 text-center">TT</th>
+                        <th class="p-2.5 w-64">Nhiệm vụ Cấp 1 & Phòng chủ trì</th>
+                        <th class="p-2.5 w-44">Lãnh đạo chỉ đạo</th>
+                        <th class="p-2.5 min-w-[260px]">Nội dung chỉ đạo & Hạn báo cáo</th>
+                        <th class="p-2.5 w-32 text-center">Trạng thái</th>
+                        <th class="p-2.5 min-w-[240px]">Báo cáo thực hiện (Phòng chủ trì)</th>
+                        <th class="p-2.5 w-28 text-center sticky right-0 bg-slate-100 border-l">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    <template x-for="(item, idx) in dashboardFilteredDirections" :key="item.uid">
+                        <tr class="hover:bg-amber-50/40 transition" :class="item.isDirOverdue ? 'bg-rose-50/40' : ''">
+                            <td class="p-2.5 text-center font-bold text-slate-400 align-top" x-text="idx + 1"></td>
+                            <td class="p-2.5 align-top">
+                                <div class="font-bold text-slate-900 line-clamp-2 leading-snug" x-text="item.taskTitle"></div>
+                                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                    <span class="bg-indigo-50 text-indigo-800 border border-indigo-200 px-1.5 py-0.2 rounded font-bold" x-text="item.taskDept"></span>
+                                    <span class="text-slate-500" x-text="'Chủ trì: ' + (item.taskLead || '-')"></span>
+                                </div>
+                            </td>
+                            <td class="p-2.5 align-top">
+                                <div class="font-bold text-amber-900" x-text="item.author"></div>
+                                <span class="inline-block mt-0.5 text-[10px] px-1.5 py-0.2 rounded font-bold"
+                                      :class="item.isBgd ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-slate-100 text-slate-600'"
+                                      x-text="item.role"></span>
+                                <div class="text-[10px] text-slate-400 font-mono mt-0.5" x-text="item.timestamp"></div>
+                            </td>
+                            <td class="p-2.5 align-top">
+                                <div class="text-slate-800 font-medium leading-relaxed cell-text-wrap" x-text="item.text"></div>
+                                <template x-if="item.deadline">
+                                    <div class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                         :class="item.isDirOverdue ? 'bg-rose-100 text-rose-700 border border-rose-300' : 'bg-sky-50 text-sky-700 border border-sky-200'">
+                                        <i class="fa-regular fa-calendar-clock"></i>
+                                        <span x-text="'Hạn báo cáo: ' + formatDateDisplay(item.deadline) + (item.isDirOverdue ? ' (Quá hạn)' : '')"></span>
+                                    </div>
+                                </template>
+                            </td>
+                            <td class="p-2.5 text-center align-top">
+                                <span class="badge-fixed px-2.5 py-1 rounded-full text-[10px] font-black"
+                                      :class="{
+                                          'bg-rose-100 text-rose-700 border border-rose-300': item.execStatus === 'Chưa phản hồi',
+                                          'bg-amber-100 text-amber-800 border border-amber-300': item.execStatus === 'Đang thực hiện',
+                                          'bg-emerald-100 text-emerald-800 border border-emerald-300': item.execStatus === 'Đã hoàn thành'
+                                      }"
+                                      x-text="item.execStatus"></span>
+                                <template x-if="item.verifiedBy">
+                                    <div class="text-[9px] text-emerald-700 font-bold mt-1" x-text="'✓ XN: ' + item.verifiedBy"></div>
+                                </template>
+                            </td>
+                            <td class="p-2.5 align-top">
+                                <template x-if="item.responseText">
+                                    <div class="bg-emerald-50/60 border border-emerald-200 rounded-lg p-2 space-y-0.5">
+                                        <div class="text-slate-800 leading-relaxed cell-text-wrap" x-text="item.responseText"></div>
+                                        <div class="text-[10px] text-emerald-700 font-semibold" x-text="item.responseBy + (item.responseAt ? ' • ' + item.responseAt : '')"></div>
+                                    </div>
+                                </template>
+                                <template x-if="!item.responseText">
+                                    <span class="text-slate-400 italic text-[11px]">Chưa có báo cáo phản hồi</span>
+                                </template>
+                            </td>
+                            <td class="p-2.5 text-center align-top sticky right-0 bg-white border-l">
+                                <div class="flex flex-col items-center gap-1">
+                                    <button type="button" @click="openDirectionModal(item.rawTask)"
+                                            class="btn-3d w-full bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
+                                        <i class="fa-solid fa-comment-dots mr-1"></i>Chi tiết
+                                    </button>
+                                    <template x-if="item.execStatus !== 'Đã hoàn thành' && (isAdmin() || isDirectorate())">
+                                        <button type="button" @click="verifyDirectionDoneFromDashboard(item.rawTask, item.direction)"
+                                                class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition">
+                                            <i class="fa-solid fa-check-double mr-0.5"></i>Xác nhận xong
+                                        </button>
+                                    </template>
+                                </div>
+                            </td>
+                        </tr>
+                    </template>
+                    <template x-if="dashboardFilteredDirections.length === 0">
+                        <tr>
+                            <td colspan="7" class="p-8 text-center text-slate-400 italic">Không có ý kiến chỉ đạo nào phù hợp với bộ lọc hiện tại.</td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 5. CẢNH BÁO VIỆC TRỌNG ĐIỂM / QUÁ HẠN & ĐIỂM TIN NHANH LIÊN PHÂN HỆ -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <!-- Việc trọng điểm / quá hạn cần BGĐ lưu ý (8 cột) -->
+        <div class="xl:col-span-8 card-3d rounded-2xl p-4 sm:p-5 space-y-3">
+            <div class="flex items-center justify-between pb-2.5 border-b border-slate-200/80">
+                <h3 class="text-sm font-black text-rose-800 uppercase flex items-center gap-2">
+                    <i class="fa-solid fa-fire text-rose-600"></i>
+                    <span>Nhiệm Vụ Trọng Điểm / Quá Hạn Cần Lưu Ý (Cấp 1)</span>
+                </h3>
+                <button type="button" @click="jumpToDepartmentTasks('all', 'overdue')" class="text-xs font-bold text-indigo-600 hover:underline cursor-pointer">
+                    Xem tất cả &rarr;
+                </button>
+            </div>
+
+            <div class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
+                <template x-for="task in dashboardCriticalTasks" :key="task.id">
+                    <div class="p-3 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-rose-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                        <div class="min-w-0 flex-grow">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <template x-if="isTaskOverdue(task)">
+                                    <span class="bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-black px-2 py-0.2 rounded-full" x-text="'Trễ ' + getOverdueDays(task) + ' ngày'"></span>
+                                </template>
+                                <span class="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold px-2 py-0.2 rounded-full" x-text="(task.weight || 3) + ' ⭐'"></span>
+                                <span class="bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold px-2 py-0.2 rounded-full" x-text="task.department"></span>
+                                <span class="text-[11px] text-slate-500 font-semibold" x-text="'Chủ trì: ' + (task.lead || '-')"></span>
+                            </div>
+                            <div class="font-bold text-xs text-slate-900 mt-1 leading-snug" x-text="task.title"></div>
+                            <template x-if="task.issues">
+                                <div class="text-[11px] text-rose-600 mt-0.5 line-clamp-1">
+                                    <i class="fa-solid fa-circle-exclamation mr-1"></i>
+                                    <span x-text="'Vướng mắc: ' + task.issues"></span>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded-lg" x-text="formatDateDisplay(task.deadline) || 'Không hạn'"></span>
+                            <button type="button" @click="openDirectionModal(task)"
+                                    class="btn-3d bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" title="Ghi ý kiến chỉ đạo">
+                                <i class="fa-solid fa-comment-dots mr-1"></i>Chỉ đạo
+                            </button>
+                        </div>
+                    </div>
+                </template>
+                <template x-if="dashboardCriticalTasks.length === 0">
+                    <div class="p-6 text-center text-emerald-700 bg-emerald-50/50 rounded-xl border border-emerald-200 text-xs font-semibold">
+                        <i class="fa-solid fa-circle-check mr-1.5"></i>Hiện không có nhiệm vụ quá hạn hoặc trọng điểm nào đang gặp vướng mắc!
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- Điểm tin nhanh Liên phân hệ (4 cột) -->
+        <div class="xl:col-span-4 card-3d rounded-2xl p-4 sm:p-5 space-y-3">
+            <h3 class="text-sm font-black text-slate-800 uppercase flex items-center gap-2 pb-2.5 border-b border-slate-200/80">
+                <i class="fa-solid fa-cubes text-indigo-600"></i>
+                <span>Điểm Tin Nhanh Các Phân Hệ</span>
+            </h3>
+
+            <div class="space-y-2.5">
+                <template x-if="hasMenuAccess('contracts')">
+                    <div @click="mainTab = 'contracts'" class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-white border border-indigo-200 hover:border-indigo-400 cursor-pointer transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <div class="icon-orb-3d w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-file-contract"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-black text-indigo-950">4. Quản Lý Hợp Đồng</div>
+                                <div class="text-[11px] text-slate-600 mt-0.5">
+                                    <strong x-text="dashboardCrossModuleSummary.contractsCount"></strong> HĐ • Sắp hết hạn: <strong class="text-rose-600" x-text="dashboardCrossModuleSummary.contractsExpiring"></strong>
+                                </div>
+                                <div class="text-[11px] font-bold text-indigo-700" x-text="'Tổng Đầu ra: ' + formatExportNumber(dashboardCrossModuleSummary.contractsOutValue) + ' đ'"></div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-indigo-400 text-xs"></i>
+                    </div>
+                </template>
+
+                <template x-if="hasMenuAccess('enrollment')">
+                    <div @click="mainTab = 'enrollment'" class="p-3 rounded-xl bg-gradient-to-r from-teal-50 to-white border border-teal-200 hover:border-teal-400 cursor-pointer transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <div class="icon-orb-3d w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-graduation-cap"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-black text-teal-950">5. HĐ Tuyển Sinh</div>
+                                <div class="text-[11px] text-slate-600 mt-0.5">
+                                    Bản cứng: <strong class="text-emerald-700" x-text="dashboardCrossModuleSummary.tsHardReceived + '/' + dashboardCrossModuleSummary.tsTotal"></strong> trường
+                                </div>
+                                <div class="text-[11px] font-bold text-teal-700" x-text="'Đã bàn giao: ' + dashboardCrossModuleSummary.tsBkHanded + ' trường'"></div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-teal-400 text-xs"></i>
+                    </div>
+                </template>
+
+                <template x-if="hasMenuAccess('projects')">
+                    <div @click="mainTab = 'projects'" class="p-3 rounded-xl bg-gradient-to-r from-sky-50 to-white border border-sky-200 hover:border-sky-400 cursor-pointer transition flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <div class="icon-orb-3d w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 text-white flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-diagram-project"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-black text-sky-950">6. Dự Án CNTT</div>
+                                <div class="text-[11px] text-slate-600 mt-0.5">
+                                    <strong class="text-sky-700" x-text="dashboardCrossModuleSummary.projectsCount"></strong> dự án • <strong class="text-indigo-700" x-text="dashboardCrossModuleSummary.packagesCount"></strong> gói thầu
+                                </div>
+                                <div class="text-[11px] font-bold text-sky-700">Theo dõi tiến độ NĐ 349/2026</div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-sky-400 text-xs"></i>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+</div>

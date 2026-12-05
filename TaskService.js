@@ -2,6 +2,32 @@
  * TaskService.js - Phục vụ toàn bộ nghiệp vụ Quản Lý Công Việc & Hợp Đồng Chung
  */
 
+function isAdminRoleServer(user) {
+  return !!(user && String(user.role || '').trim() === 'Admin');
+}
+
+function isDirectorateRoleServer(user) {
+  const r = String((user && user.role) || '').trim();
+  return r === 'Giám đốc' || r === 'Phó Giám đốc';
+}
+
+function isDeptLeadershipRoleServer(user) {
+  const r = String((user && user.role) || '').trim();
+  return r === 'Trưởng phòng' || r === 'Phó phòng';
+}
+
+function isSameDeptServer(deptA, deptB) {
+  const a = String(deptA || '').trim().toLowerCase();
+  const b = String(deptB || '').trim().toLowerCase();
+  return a !== '' && a === b;
+}
+
+function safeInvalidateCacheServer() {
+  try {
+    if (typeof invalidateAllAppCache === 'function') invalidateAllAppCache();
+  } catch(e) {}
+}
+
 function saveTaskToSheet(taskData, currentUser) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let taskSheet = getTasksSheet(ss);
@@ -24,13 +50,30 @@ function saveTaskToSheet(taskData, currentUser) {
     }
   }
 
-  if (targetRowIndex !== -1 && oldTask) {
-    const isLead = String(oldTask[7]).trim().toLowerCase() === currentUser.name.trim().toLowerCase();
-    const isAdmin = currentUser.role === 'Admin';
-    const isDeptLead = currentUser.role === 'Trưởng phòng' && currentUser.dept === oldTask[1];
+  const isAdmin = isAdminRoleServer(currentUser);
+  const isDirectorate = isDirectorateRoleServer(currentUser);
 
-    if (!isAdmin && !isDeptLead && !isLead) {
-      throw new Error('Chỉ Admin, Trưởng phòng phụ trách hoặc Chủ trì nhiệm vụ mới được phép sửa!');
+  if (targetRowIndex !== -1 && oldTask) {
+    const isLead = String(oldTask[7] || '').trim().toLowerCase() === String((currentUser && currentUser.name) || '').trim().toLowerCase();
+    const isHostMember = isSameDeptServer(currentUser && currentUser.dept, oldTask[1]);
+    const isDeptLead = isDeptLeadershipRoleServer(currentUser) && isHostMember;
+    const isExistingSubtask = String(oldTask[22] || '').trim() !== '';
+
+    if (isExistingSubtask) {
+      if (!isAdmin && !(isHostMember && (isDeptLead || isLead))) {
+        throw new Error('Nhiệm vụ Cấp 2 thuộc nội bộ phòng chủ trì — chỉ nhân sự được phân quyền trong phòng chủ trì mới được phép sửa!');
+      }
+    } else {
+      if (!isAdmin && !isDirectorate && !isDeptLead && !isLead) {
+        throw new Error('Phòng phối hợp hoặc người theo dõi chỉ được xem. Chỉ Ban Giám đốc, Admin, Lãnh đạo phòng chủ trì hoặc Chủ trì nhiệm vụ mới được phép sửa!');
+      }
+    }
+  } else if (taskData.parentId && String(taskData.parentId).trim() !== '') {
+    // Tạo mới nhiệm vụ Cấp 2: chỉ phòng chủ trì của nhiệm vụ cha (hoặc Admin) mới được tạo
+    const parentRow = taskRows.find((r, idx) => idx > 0 && String(r[0]) === String(taskData.parentId).trim());
+    const parentDept = parentRow ? parentRow[1] : taskData.department;
+    if (!isAdmin && !isSameDeptServer(currentUser && currentUser.dept, parentDept)) {
+      throw new Error('Chỉ nhân sự thuộc phòng chủ trì mới được tạo nhiệm vụ Cấp 2 cho nhiệm vụ này!');
     }
   }
 
@@ -39,10 +82,17 @@ function saveTaskToSheet(taskData, currentUser) {
   const watchersStr = JSON.stringify(taskData.watchers || []);
   const checklistStr = JSON.stringify(taskData.checklist || []);
   const createdAtVal = taskData.createdAt || (oldTask && oldTask[21]) || Date.now();
+  const assignedByVal = String(taskData.assignedBy || (oldTask && oldTask[23]) || (!oldTask && currentUser ? currentUser.name : '') || '').trim();
+  const hostDeptTrim = String(taskData.department || '').trim();
+  const rawCollabDepts = Array.isArray(taskData.collabDepartments) ? taskData.collabDepartments : [];
+  const cleanCollabDepts = Array.from(new Set(
+    rawCollabDepts.map(d => String(d || '').trim()).filter(d => d && d.toLowerCase() !== hostDeptTrim.toLowerCase())
+  ));
+  const collabDeptsStr = JSON.stringify(cleanCollabDepts);
 
   const rowData = [
     taskId,
-    taskData.department || '',
+    hostDeptTrim,
     taskData.workType || 'Theo kế hoạch',
     taskData.year || 2026,
     taskData.month || 10,
@@ -63,13 +113,21 @@ function saveTaskToSheet(taskData, currentUser) {
     watchersStr,
     checklistStr,
     createdAtVal,
-    taskData.parentId || ''
+    taskData.parentId || '',
+    assignedByVal,
+    collabDeptsStr
   ];
 
-  // Đảm bảo tiêu đề cột parent_id ở hàng 1 cột 23 nếu chưa có
+  // Đảm bảo tiêu đề các cột mở rộng ở hàng 1 (W=23, X=24, Y=25)
   try {
     if (taskSheet.getLastColumn() < 23 || !taskSheet.getRange(1, 23).getValue()) {
       taskSheet.getRange(1, 23).setValue('parent_id').setFontWeight('bold');
+    }
+    if (taskSheet.getLastColumn() < 24 || !taskSheet.getRange(1, 24).getValue()) {
+      taskSheet.getRange(1, 24).setValue('assigned_by').setFontWeight('bold');
+    }
+    if (taskSheet.getLastColumn() < 25 || !taskSheet.getRange(1, 25).getValue()) {
+      taskSheet.getRange(1, 25).setValue('collab_departments').setFontWeight('bold');
     }
   } catch(e) {}
 
@@ -87,18 +145,20 @@ function saveTaskToSheet(taskData, currentUser) {
 
   if (targetRowIndex !== -1) {
     const changes = [];
-    if (String(oldTask[1]) !== String(taskData.department)) changes.push(`Phòng ban: "${oldTask[1]}" -> "${taskData.department}"`);
+    if (String(oldTask[1]) !== String(hostDeptTrim)) changes.push(`Phòng chủ trì: "${oldTask[1]}" -> "${hostDeptTrim}"`);
     if (String(oldTask[6]) !== String(taskData.title)) changes.push(`Nội dung: "${oldTask[6]}" -> "${taskData.title}"`);
     if (String(oldTask[7]) !== String(taskData.lead)) changes.push(`Chủ trì: [${oldTask[7]}] -> [${taskData.lead}]`);
     if (String(oldTask[12]) !== String(taskData.status)) changes.push(`Trạng thái: [${oldTask[12]}] -> [${taskData.status}]`);
+    const oldCollabStr = String(oldTask[24] || '[]');
+    if (oldCollabStr !== collabDeptsStr) changes.push(`Phòng phối hợp: ${cleanCollabDepts.length > 0 ? cleanCollabDepts.join(', ') : 'Không'}`);
 
     taskSheet.getRange(targetRowIndex, 1, 1, rowData.length).setValues([rowData]);
     logAction = 'Chỉnh sửa chi tiết nhiệm vụ';
     logDetails = changes.length > 0 ? changes.join(' | ') : 'Cập nhật lại thông tin nhiệm vụ';
   } else {
     taskSheet.appendRow(rowData);
-    logAction = 'Khởi tạo nhiệm vụ mới';
-    logDetails = `Tạo mới: "${taskData.title}" (Chủ trì: ${taskData.lead}, Hạn: ${formatVNDate(taskData.deadline)})`;
+    logAction = isDirectorate ? 'Ban Giám đốc giao nhiệm vụ mới' : 'Khởi tạo nhiệm vụ mới';
+    logDetails = `Tạo mới: "${taskData.title}" (Phòng chủ trì: ${hostDeptTrim}, Chủ trì: ${taskData.lead}${cleanCollabDepts.length ? ', Phối hợp: ' + cleanCollabDepts.join(', ') : ''}, Hạn: ${formatVNDate(taskData.deadline)})`;
   }
 
   histSheet.appendRow([
@@ -108,11 +168,14 @@ function saveTaskToSheet(taskData, currentUser) {
     currentUser.role,
     logAction,
     logDetails,
-    nowStr
+    nowStr,
+    'Quản lý nhiệm vụ'
   ]);
 
+  safeInvalidateCacheServer();
+
   try {
-    notifyTaskEmail(taskData, currentUser, logAction);
+    notifyTaskEmail(Object.assign({}, taskData, { collabDepartments: cleanCollabDepts }), currentUser, logAction);
   } catch(e) {
     console.warn('Lỗi khi gửi email:', e);
   }
@@ -134,11 +197,20 @@ function notifyTaskEmail(task, actor, actionTitle) {
     String(task.collab).split(',').forEach(c => targetNames.push(c.trim().toLowerCase()));
   }
 
+  const collabDeptsLower = Array.isArray(task.collabDepartments)
+    ? task.collabDepartments.map(d => String(d || '').trim().toLowerCase()).filter(Boolean)
+    : [];
+
   const emails = [];
   for (let i = 1; i < cfgRows.length; i++) {
     const sName = String(cfgRows[i][1] || '').trim().toLowerCase();
+    const sRole = String(cfgRows[i][2] || '').trim();
+    const sDept = String(cfgRows[i][3] || '').trim().toLowerCase();
     const sEmail = String(cfgRows[i][18] || '').trim(); // Cột S (18)
-    if (sEmail && targetNames.includes(sName) && sName !== actor.name.trim().toLowerCase()) {
+    if (!sEmail || sName === String((actor && actor.name) || '').trim().toLowerCase()) continue;
+    const isDirectTarget = targetNames.includes(sName);
+    const isCollabDeptLeader = collabDeptsLower.length > 0 && collabDeptsLower.includes(sDept) && (sRole === 'Trưởng phòng' || sRole === 'Phó phòng');
+    if ((isDirectTarget || isCollabDeptLeader) && !emails.includes(sEmail)) {
       emails.push(sEmail);
     }
   }
@@ -178,9 +250,13 @@ function notifyTaskEmail(task, actor, actionTitle) {
 /**
  * 3. Thêm hoặc Chỉnh sửa ý kiến chỉ đạo
  */
-function addOrUpdateDirection(taskId, directionId, directionText, currentUser) {
-  if (currentUser.role !== 'Admin' && currentUser.role !== 'Trưởng phòng') {
-    throw new Error('Chỉ Trưởng phòng hoặc Quản trị viên mới có quyền xử lý ý kiến chỉ đạo!');
+function addOrUpdateDirection(taskId, directionId, directionText, currentUser, directionDeadline) {
+  const isAdmin = isAdminRoleServer(currentUser);
+  const isDirectorate = isDirectorateRoleServer(currentUser);
+  const isDeptLeadRole = isDeptLeadershipRoleServer(currentUser);
+
+  if (!isAdmin && !isDirectorate && !isDeptLeadRole) {
+    throw new Error('Chỉ Ban Giám đốc, Lãnh đạo phòng chủ trì hoặc Quản trị viên mới có quyền ghi ý kiến chỉ đạo!');
   }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
@@ -188,9 +264,14 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser) {
 
   const taskRows = taskSheet.getDataRange().getValues();
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+  const cleanDeadline = String(directionDeadline || '').trim();
   
   for (let i = 1; i < taskRows.length; i++) {
     if (String(taskRows[i][0]) === String(taskId)) {
+      if (!isAdmin && !isDirectorate && !isSameDeptServer(currentUser.dept, taskRows[i][1])) {
+        throw new Error('Trưởng phòng / Phó phòng chỉ được ghi ý kiến chỉ đạo trên nhiệm vụ do phòng mình chủ trì!');
+      }
+
       let currentDirections = [];
       const rawDirections = taskRows[i][17];
       if (rawDirections && String(rawDirections).trim() !== '') {
@@ -205,7 +286,11 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser) {
       if (directionId) {
         const idx = currentDirections.findIndex(d => String(d.id) === String(directionId));
         if (idx !== -1) {
+          if (!isAdmin && String(currentDirections[idx].author || '').trim().toLowerCase() !== String(currentUser.name || '').trim().toLowerCase()) {
+            throw new Error('Chỉ Admin hoặc chính người ghi ý kiến chỉ đạo mới được phép sửa!');
+          }
           currentDirections[idx].text = directionText.trim();
+          currentDirections[idx].deadline = cleanDeadline;
           currentDirections[idx].timestamp = nowStr + ' (Đã sửa)';
           isEdit = true;
         }
@@ -217,7 +302,14 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser) {
           author: currentUser.name,
           role: currentUser.role,
           text: directionText.trim(),
-          timestamp: nowStr
+          timestamp: nowStr,
+          deadline: cleanDeadline,
+          execStatus: 'Chưa phản hồi',
+          responseText: '',
+          responseBy: '',
+          responseAt: '',
+          verifiedBy: '',
+          verifiedAt: ''
         });
       }
 
@@ -228,10 +320,13 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser) {
         String(taskId),
         currentUser.name,
         currentUser.role,
-        isEdit ? 'Chỉnh sửa ý kiến chỉ đạo' : 'Ý kiến chỉ đạo',
-        `Chỉ đạo: "${directionText.trim()}"`,
-        nowStr
+        isEdit ? 'Chỉnh sửa ý kiến chỉ đạo' : (isDirectorate ? 'Chỉ đạo của Ban Giám đốc' : 'Ý kiến chỉ đạo'),
+        `Chỉ đạo: "${directionText.trim()}"${cleanDeadline ? ' (Hạn báo cáo: ' + cleanDeadline + ')' : ''}`,
+        nowStr,
+        'Quản lý nhiệm vụ'
       ]);
+
+      safeInvalidateCacheServer();
 
       try {
         const dummyTask = {
@@ -241,9 +336,104 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser) {
           deadline: taskRows[i][9],
           weight: taskRows[i][18],
           status: taskRows[i][12],
-          result: `CHỈ ĐẠO MỚI TỪ LÃNH ĐẠO: "${directionText.trim()}"`
+          result: `CHỈ ĐẠO TỪ ${String(currentUser.role || 'LÃNH ĐẠO').toUpperCase()}: "${directionText.trim()}"`
         };
         notifyTaskEmail(dummyTask, currentUser, isEdit ? 'Đã chỉnh sửa ý kiến chỉ đạo' : 'Ý kiến chỉ đạo mới từ Lãnh đạo');
+      } catch(e) {}
+
+      return { success: true, directionsList: currentDirections };
+    }
+  }
+  return { success: false, message: 'Không tìm thấy nhiệm vụ!' };
+}
+
+/**
+ * 3.1. Phòng chủ trì báo cáo phản hồi thực hiện Ý kiến chỉ đạo / Ban Giám đốc xác nhận hoàn thành
+ */
+function respondToDirectionInSheet(taskId, directionId, payload, currentUser) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const taskSheet = getTasksSheet(ss);
+  const histSheet = getHistorySheet(ss);
+  const taskRows = taskSheet.getDataRange().getValues();
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+
+  const isAdmin = isAdminRoleServer(currentUser);
+  const isDirectorate = isDirectorateRoleServer(currentUser);
+
+  for (let i = 1; i < taskRows.length; i++) {
+    if (String(taskRows[i][0]) === String(taskId)) {
+      const hostDept = taskRows[i][1];
+      const taskLead = String(taskRows[i][7] || '').trim().toLowerCase();
+      const uName = String((currentUser && currentUser.name) || '').trim().toLowerCase();
+      const isHostLeader = isDeptLeadershipRoleServer(currentUser) && isSameDeptServer(currentUser && currentUser.dept, hostDept);
+      const isLead = uName !== '' && taskLead === uName;
+
+      if (!isAdmin && !isDirectorate && !isHostLeader && !isLead) {
+        throw new Error('Chỉ Phòng chủ trì (Trưởng/Phó phòng, Người chủ trì) hoặc Ban Giám đốc mới có quyền phản hồi/xác nhận thực hiện chỉ đạo!');
+      }
+
+      let currentDirections = [];
+      const rawDirections = taskRows[i][17];
+      if (rawDirections && String(rawDirections).trim() !== '') {
+        try { currentDirections = JSON.parse(rawDirections); } catch(e) { currentDirections = []; }
+      }
+
+      const idx = currentDirections.findIndex(d => String(d.id) === String(directionId));
+      if (idx === -1) return { success: false, message: 'Không tìm thấy ý kiến chỉ đạo cần cập nhật!' };
+
+      const targetDir = currentDirections[idx];
+      let actionLabel = 'Báo cáo thực hiện chỉ đạo';
+      let logDet = '';
+
+      if (payload && payload.verifyDone) {
+        if (!isAdmin && !isDirectorate && String(targetDir.author || '').trim().toLowerCase() !== uName) {
+          throw new Error('Chỉ Ban Giám đốc, Admin hoặc người ra chỉ đạo mới có quyền xác nhận hoàn thành chỉ đạo!');
+        }
+        targetDir.execStatus = 'Đã hoàn thành';
+        targetDir.verifiedBy = currentUser.name;
+        targetDir.verifiedAt = nowStr;
+        actionLabel = 'Xác nhận hoàn thành chỉ đạo';
+        logDet = `Xác nhận hoàn thành chỉ đạo: "${targetDir.text}"`;
+      } else {
+        const nextStatus = (payload && payload.execStatus) ? String(payload.execStatus).trim() : 'Đang thực hiện';
+        const respText = (payload && payload.responseText !== undefined) ? String(payload.responseText).trim() : '';
+        targetDir.execStatus = nextStatus;
+        targetDir.responseText = respText;
+        targetDir.responseBy = currentUser.name;
+        targetDir.responseAt = nowStr;
+        if (nextStatus !== 'Đã hoàn thành') {
+          targetDir.verifiedBy = '';
+          targetDir.verifiedAt = '';
+        }
+        logDet = `[${nextStatus}] Phản hồi chỉ đạo "${targetDir.text}": ${respText || '(Không kèm ghi chú)'}`;
+      }
+
+      taskSheet.getRange(i + 1, 18).setValue(JSON.stringify(currentDirections));
+
+      histSheet.appendRow([
+        String(Date.now()),
+        String(taskId),
+        currentUser.name,
+        currentUser.role,
+        actionLabel,
+        logDet,
+        nowStr,
+        'Quản lý nhiệm vụ'
+      ]);
+
+      safeInvalidateCacheServer();
+
+      try {
+        const notifyTarget = {
+          title: taskRows[i][6],
+          lead: targetDir.author || taskRows[i][7],
+          collab: taskRows[i][7],
+          deadline: taskRows[i][9],
+          weight: taskRows[i][18],
+          status: targetDir.execStatus,
+          result: logDet
+        };
+        notifyTaskEmail(notifyTarget, currentUser, actionLabel);
       } catch(e) {}
 
       return { success: true, directionsList: currentDirections };
@@ -284,14 +474,18 @@ function toggleWatchTaskInSheet(taskId, userId) {
 /**
  * 5. Cập nhật Checklist công việc con
  */
-function updateChecklistInSheet(taskId, checklistItems) {
+function updateChecklistInSheet(taskId, checklistItems, currentUser) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const rows = taskSheet.getDataRange().getValues();
 
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]) === String(taskId)) {
+      if (currentUser && !isAdminRoleServer(currentUser) && !isSameDeptServer(currentUser.dept, rows[i][1])) {
+        throw new Error('Checklist thuộc nội bộ phòng chủ trì — bạn không có quyền cập nhật checklist của phòng khác!');
+      }
       taskSheet.getRange(i + 1, 21).setValue(JSON.stringify(checklistItems || []));
+      safeInvalidateCacheServer();
       return { success: true };
     }
   }
@@ -338,8 +532,9 @@ function saveContractToSheet(cData, currentUser) {
     String(cData.manager || '').trim().toLowerCase() === uName ||
     existingManager.toLowerCase() === uName
   );
-  const hasAccess = currentUser.role === 'Admin' || 
-                    currentUser.role === 'Trưởng phòng' || 
+  const hasAccess = isAdminRoleServer(currentUser) || 
+                    isDirectorateRoleServer(currentUser) ||
+                    isDeptLeadershipRoleServer(currentUser) || 
                     isManager ||
                     (currentUser.allowedMenus && (currentUser.allowedMenus.includes('contracts') || currentUser.allowedMenus.includes('contract')));
   if (!hasAccess) {
@@ -398,8 +593,9 @@ function deleteContractFromSheet(cid, currentUser) {
     if (String(rows[i][0]) === String(cid)) {
       const existingManager = String(rows[i][17] || '').trim().toLowerCase();
       const isManager = uName !== '' && existingManager === uName;
-      const hasAccess = currentUser.role === 'Admin' || 
-                        currentUser.role === 'Trưởng phòng' || 
+      const hasAccess = isAdminRoleServer(currentUser) || 
+                        isDirectorateRoleServer(currentUser) ||
+                        isDeptLeadershipRoleServer(currentUser) || 
                         isManager ||
                         (currentUser.allowedMenus && (currentUser.allowedMenus.includes('contracts') || currentUser.allowedMenus.includes('contract')));
       if (!hasAccess) {
@@ -458,8 +654,9 @@ function saveInvoiceToSheet(invData, currentUser) {
   // Kiểm tra phân quyền: Admin, Trưởng phòng, có menu Hợp đồng, hoặc là Cán bộ quản lý HĐ
   const uName = String((currentUser && currentUser.name) || '').trim().toLowerCase();
   const isContractManager = uName !== '' && linkedContract && String(linkedContract.manager || '').trim().toLowerCase() === uName;
-  const hasAccess = currentUser.role === 'Admin' || 
-                    currentUser.role === 'Trưởng phòng' || 
+  const hasAccess = isAdminRoleServer(currentUser) || 
+                    isDirectorateRoleServer(currentUser) ||
+                    isDeptLeadershipRoleServer(currentUser) || 
                     isContractManager ||
                     (currentUser.allowedMenus && (currentUser.allowedMenus.includes('contracts') || currentUser.allowedMenus.includes('contract')));
   if (!hasAccess) {
@@ -570,8 +767,9 @@ function deleteInvoiceFromSheet(invId, currentUser) {
         }
       }
 
-      const hasAccess = currentUser.role === 'Admin' || 
-                        currentUser.role === 'Trưởng phòng' || 
+      const hasAccess = isAdminRoleServer(currentUser) || 
+                        isDirectorateRoleServer(currentUser) ||
+                        isDeptLeadershipRoleServer(currentUser) || 
                         isContractManager ||
                         (uName !== '' && createdBy === uName) ||
                         (currentUser.allowedMenus && (currentUser.allowedMenus.includes('contracts') || currentUser.allowedMenus.includes('contract')));
@@ -697,6 +895,8 @@ function saveConfigToSheet(configData, currentUser) {
   cfgSheet.getRange('U1').setValue('staff_menus').setFontWeight('bold').setBackground('#f1f5f9');
   cfgSheet.getRange('W1').setValue('contract_forms').setFontWeight('bold').setBackground('#f0fdf4');
   cfgSheet.getRange('Y1').setValue('contract_types').setFontWeight('bold').setBackground('#fdf2f8');
+  cfgSheet.getRange('AA1').setValue('staff_managed_depts').setFontWeight('bold').setBackground('#ede9fe');
+  cfgSheet.getRange('AC1').setValue('staff_view_all_center').setFontWeight('bold').setBackground('#e0f2fe');
 
   if (configData.staff && configData.staff.length > 0) {
     const staffArr = configData.staff.map(s => [
@@ -712,12 +912,22 @@ function saveConfigToSheet(configData, currentUser) {
     ]);
     cfgSheet.getRange(2, 1, staffArr.length, 9).setValues(staffArr);
 
-    // Ghi email và menu ở cột S và U
+    // Ghi email và menu ở cột S (19) và U (21)
     const emailArr = configData.staff.map(s => [s.email || '']);
     cfgSheet.getRange(2, 19, emailArr.length, 1).setValues(emailArr);
 
     const menuArr = configData.staff.map(s => [JSON.stringify(s.allowedMenus || ['work', 'personal', 'stats', 'contracts', 'enrollment'])]);
     cfgSheet.getRange(2, 21, menuArr.length, 1).setValues(menuArr);
+
+    // Ghi phòng phụ trách (AA=27) và quyền theo dõi toàn Trung tâm (AC=29)
+    const managedArr = configData.staff.map(s => [JSON.stringify(Array.isArray(s.managedDepts) ? s.managedDepts : [])]);
+    cfgSheet.getRange(2, 27, managedArr.length, 1).setValues(managedArr);
+
+    const viewAllArr = configData.staff.map(s => {
+      const isCoreCenter = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(String(s.role || '').trim());
+      return [(isCoreCenter || s.viewAllCenter === true) ? 'TRUE' : 'FALSE'];
+    });
+    cfgSheet.getRange(2, 29, viewAllArr.length, 1).setValues(viewAllArr);
   }
 
   if (configData.departments && configData.departments.length > 0) {
@@ -751,12 +961,13 @@ function saveConfigToSheet(configData, currentUser) {
   }
 
   SpreadsheetApp.flush();
+  safeInvalidateCacheServer();
   return { success: true };
 }
 
 function importTasksBatch(tasksList, currentUser) {
-  if (currentUser.role !== 'Admin' && currentUser.role !== 'Trưởng phòng') {
-    throw new Error('Chỉ Admin và Trưởng phòng mới có quyền nhập dữ liệu từ Excel!');
+  if (!isAdminRoleServer(currentUser) && !isDirectorateRoleServer(currentUser) && !isDeptLeadershipRoleServer(currentUser)) {
+    throw new Error('Chỉ Admin, Ban Giám đốc hoặc Trưởng/Phó phòng mới có quyền nhập dữ liệu từ Excel!');
   }
   if (!tasksList || tasksList.length === 0) return { success: false, message: 'Danh sách rỗng' };
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -792,7 +1003,9 @@ function importTasksBatch(tasksList, currentUser) {
       '[]',
       '[]',
       Date.now() + idx,
-      t.parentId || ''
+      t.parentId || '',
+      t.assignedBy || currentUser.name || '',
+      JSON.stringify(Array.isArray(t.collabDepartments) ? t.collabDepartments : [])
     ]);
 
     logs.push([
@@ -811,6 +1024,7 @@ function importTasksBatch(tasksList, currentUser) {
     histSheet.getRange(histSheet.getLastRow() + 1, 1, logs.length, logs[0].length).setValues(logs);
   }
 
+  safeInvalidateCacheServer();
   return { success: true, count: rows.length };
 }
 
@@ -822,15 +1036,28 @@ function deleteTaskFromSheet(taskId, currentUser) {
   for (let i = 1; i < taskRows.length; i++) {
     if (String(taskRows[i][0]) === String(taskId)) {
       const task = taskRows[i];
-      const isLead = String(task[7]).trim().toLowerCase() === currentUser.name.trim().toLowerCase();
-      const isAdmin = currentUser.role === 'Admin';
-      const isDeptLead = currentUser.role === 'Trưởng phòng' && currentUser.dept === task[1];
+      const isLead = String(task[7] || '').trim().toLowerCase() === String((currentUser && currentUser.name) || '').trim().toLowerCase();
+      const isAdmin = isAdminRoleServer(currentUser);
+      const isDirectorate = isDirectorateRoleServer(currentUser);
+      const isHostMember = isSameDeptServer(currentUser && currentUser.dept, task[1]);
+      const isDeptLead = isDeptLeadershipRoleServer(currentUser) && isHostMember;
+      const isSubtask = String(task[22] || '').trim() !== '';
 
-      if (!isAdmin && !isDeptLead && !isLead) {
+      const canDelete = isSubtask
+        ? (isAdmin || (isHostMember && (isDeptLead || isLead)))
+        : (isAdmin || isDirectorate || isDeptLead || isLead);
+
+      if (!canDelete) {
         throw new Error('Bạn không có quyền xóa nhiệm vụ này!');
       }
 
-      taskSheet.deleteRow(i + 1);
+      // Xóa cả các nhiệm vụ Cấp 2 trực thuộc (từ dưới lên để không lệch chỉ số dòng)
+      for (let j = taskRows.length - 1; j >= 1; j--) {
+        if (String(taskRows[j][0]) === String(taskId) || String(taskRows[j][22] || '').trim() === String(taskId)) {
+          taskSheet.deleteRow(j + 1);
+        }
+      }
+      safeInvalidateCacheServer();
       return { success: true };
     }
   }

@@ -473,7 +473,7 @@
                                           x-text="isAllSubtasksExpanded ? 'Đang mở' : 'Đang đóng'"></span>
                                 </button>
                                 
-                                <template x-if="currentUser.role === 'Admin' || currentUser.role === 'Trưởng phòng'">
+                                <template x-if="isAdmin() || isDirectorate() || isDeptLeader()">
                                     <div class="flex items-center gap-2">
                                         <button @click="downloadTemplateExcel()" class="bg-sky-600 hover:bg-sky-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-sm transition" title="Tải file Excel mẫu (.xlsx)">
                                             <i class="fa-solid fa-download"></i>
@@ -521,7 +521,20 @@
                         </div>
 
                         <!-- CÁC Ô BỘ LỌC -->
-                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-10 gap-2 pt-3">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-11 gap-2 pt-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-sky-700 uppercase">Phối Hợp / Giao</label>
+                                <select x-model="workFilter.coordRole" class="w-full mt-1 bg-sky-50/70 border border-sky-300 rounded-md p-1.5 text-xs text-sky-950 font-bold focus:outline-none">
+                                    <option value="all">Tất cả phạm vi</option>
+                                    <option value="host_dept">Phòng tôi chủ trì</option>
+                                    <option value="collab_dept">Phòng phối hợp (Theo dõi)</option>
+                                    <option value="inter_dept">Việc phối hợp liên phòng</option>
+                                    <option value="bgd_assigned">⭐ Ban Giám đốc giao</option>
+                                    <template x-if="dashboardHasManagedDepts">
+                                        <option value="managed_depts">🏛️ Các phòng tôi phụ trách</option>
+                                    </template>
+                                </select>
+                            </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-amber-700 uppercase">Hạn Hoàn Thành</label>
                                 <select x-model="workFilter.deadlineFilter" class="w-full mt-1 bg-amber-50/70 border border-amber-300 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
@@ -689,18 +702,37 @@
                                                 </template>
                                             </td>
 
-                                            <!-- 4. PHÒNG BAN -->
-                                            <td x-show="workCols.dept" class="p-2.5 border-r border-slate-200 align-top font-semibold cell-text-wrap"
-                                                :class="row.isSubtaskRow ? 'text-slate-600' : 'text-slate-700'"
-                                                x-text="row.task.department"></td>
+                                            <!-- 4. PHÒNG CHỦ TRÌ & PHÒNG PHỐI HỢP -->
+                                            <td x-show="workCols.dept" class="p-2.5 border-r border-slate-200 align-top cell-text-wrap">
+                                                <div class="font-bold leading-snug" :class="row.isSubtaskRow ? 'text-slate-600' : 'text-slate-800'" x-text="row.task.department"></div>
+                                                <template x-if="!row.isSubtaskRow && isCollabDeptForTask(row.task) && !isHostDeptForTask(row.task)">
+                                                    <span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-sky-100 text-sky-800 border border-sky-300">
+                                                        <i class="fa-solid fa-eye"></i> Phối hợp • Theo dõi
+                                                    </span>
+                                                </template>
+                                                <template x-if="!row.isSubtaskRow && Array.isArray(row.task.collabDepartments) && row.task.collabDepartments.length > 0">
+                                                    <div class="mt-1 flex flex-wrap gap-1">
+                                                        <span class="text-[9px] font-bold text-slate-400 uppercase">PH:</span>
+                                                        <template x-for="cd in row.task.collabDepartments" :key="cd">
+                                                            <span class="text-[9px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded" x-text="cd.replace(/^Phòng\s+/i, 'P. ')"></span>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </td>
 
                                             <!-- 5. NỘI DUNG CÔNG VIỆC -->
                                             <td x-show="workCols.title" class="p-2.5 border-r border-slate-200 align-top" :class="row.isSubtaskRow ? 'pl-4' : ''">
                                                 <template x-if="!row.isSubtaskRow">
                                                     <div class="space-y-1.5">
+                                                        <template x-if="row.task.assignedBy && isDirectionRoleBgd(getStaffRoleByName(row.task.assignedBy))">
+                                                            <span class="inline-flex items-center gap-1 px-2 py-0.2 rounded-full text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300">
+                                                                <i class="fa-solid fa-crown text-[8px] text-amber-600"></i>
+                                                                <span x-text="getStaffRoleByName(row.task.assignedBy) + ' giao: ' + row.task.assignedBy"></span>
+                                                            </span>
+                                                        </template>
                                                         <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold text-slate-900 leading-snug cell-text-wrap" x-text="row.task.title"></div>
-                                                        <!-- Nút chọn hiển thị nhiệm vụ cấp 2 trong cấp 1 -->
-                                                        <template x-if="!row.task.parentId && getSubtasksCount(row.task.id) > 0">
+                                                        <!-- Nút chọn hiển thị nhiệm vụ cấp 2 CHỈ HIỆN VỚI PHÒNG CHỦ TRÌ (VÀ ADMIN) -->
+                                                        <template x-if="canViewSubtasksAndChecklist(row.task) && !row.task.parentId && getSubtasksCount(row.task.id) > 0">
                                                             <div>
                                                                 <button @click="toggleExpandTask(row.task.id)" 
                                                                         :class="isSubtasksExpanded(row.task.id) ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'"
@@ -727,12 +759,19 @@
                                                 </span>
                                             </td>
 
-                                            <!-- 7. CHECKLIST CÔNG VIỆC CON -->
+                                            <!-- 7. CHECKLIST CÔNG VIỆC CON (CHỈ PHÒNG CHỦ TRÌ ĐƯỢC XEM) -->
                                             <td x-show="workCols.checklist" class="p-2.5 border-r border-slate-200 text-center align-top">
-                                                <button @click="openChecklistModal(row.task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 w-full">
-                                                    <i class="fa-solid fa-list-check" :class="row.isSubtaskRow ? 'text-purple-600' : 'text-indigo-600'"></i>
-                                                    <span x-text="getChecklistProgress(row.task)"></span>
-                                                </button>
+                                                <template x-if="canViewSubtasksAndChecklist(row.task)">
+                                                    <button @click="openChecklistModal(row.task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 w-full">
+                                                        <i class="fa-solid fa-list-check" :class="row.isSubtaskRow ? 'text-purple-600' : 'text-indigo-600'"></i>
+                                                        <span x-text="getChecklistProgress(row.task)"></span>
+                                                    </button>
+                                                </template>
+                                                <template x-if="!canViewSubtasksAndChecklist(row.task)">
+                                                    <span class="inline-flex items-center gap-1 px-2 py-1 bg-slate-100/80 border border-slate-200 rounded text-[10px] font-semibold text-slate-400 italic" title="Checklist thuộc nội bộ phòng chủ trì">
+                                                        <i class="fa-solid fa-lock text-[9px]"></i> Nội bộ phòng
+                                                    </span>
+                                                </template>
                                             </td>
 
                                             <!-- 8. LOẠI NHIỆM VỤ -->
@@ -783,7 +822,17 @@
                                             <!-- 17. Ý KIẾN CHỈ ĐẠO -->
                                             <td x-show="workCols.directions" class="p-2.5 border-r border-slate-200 align-top">
                                                 <template x-if="row.task.directionsList && row.task.directionsList.length > 0">
-                                                    <div class="max-h-28 overflow-y-auto custom-scroll bg-amber-50/80 p-2 rounded-lg border border-amber-200 text-xs cursor-pointer hover:bg-amber-100 transition" @click="openDirectionModal(row.task)">
+                                                    <div class="max-h-28 overflow-y-auto custom-scroll bg-amber-50/80 p-2 rounded-lg border border-amber-200 text-xs cursor-pointer hover:bg-amber-100 transition space-y-1" @click="openDirectionModal(row.task)">
+                                                        <div class="flex items-center justify-between gap-1 text-[10px]">
+                                                            <span class="font-bold text-amber-900 truncate" x-text="(row.task.directionsList[0].role ? row.task.directionsList[0].role + ': ' : '') + row.task.directionsList[0].author"></span>
+                                                            <span class="px-1.5 py-0.2 rounded-full font-bold shrink-0 text-[9px]"
+                                                                  :class="{
+                                                                      'bg-rose-100 text-rose-700': getDirectionEffectiveStatus(row.task.directionsList[0], row.task) === 'Chưa phản hồi',
+                                                                      'bg-amber-200 text-amber-900': getDirectionEffectiveStatus(row.task.directionsList[0], row.task) === 'Đang thực hiện',
+                                                                      'bg-emerald-100 text-emerald-700': getDirectionEffectiveStatus(row.task.directionsList[0], row.task) === 'Đã hoàn thành'
+                                                                  }"
+                                                                  x-text="getDirectionEffectiveStatus(row.task.directionsList[0], row.task)"></span>
+                                                        </div>
                                                         <p class="text-amber-950 font-medium leading-relaxed cell-text-wrap" x-text="row.task.directionsList[0].text"></p>
                                                     </div>
                                                 </template>
@@ -796,8 +845,8 @@
                                             <td x-show="workCols.actions" class="p-2.5 text-center sticky right-0 border-l border-slate-200 align-top"
                                                 :class="row.isSubtaskRow ? 'bg-purple-50/90' : 'bg-white group-hover:bg-indigo-50/90'">
                                                 <div class="flex items-center justify-center gap-1">
-                                                    <!-- Nút tạo Cấp 2 chỉ hiển thị trên dòng Cấp 1 -->
-                                                    <template x-if="!row.isSubtaskRow && !row.task.parentId">
+                                                    <!-- Nút tạo Cấp 2 CHỈ HIỂN THỊ TRONG NỘI BỘ PHÒNG CHỦ TRÌ -->
+                                                    <template x-if="!row.isSubtaskRow && !row.task.parentId && canViewSubtasksAndChecklist(row.task)">
                                                         <button @click="openCreateSubtaskModal(row.task)" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2 py-1 rounded text-xs font-bold transition flex items-center gap-0.5" title="Tạo nhiệm vụ cấp 2 trực thuộc nhiệm vụ này">
                                                             <i class="fa-solid fa-plus text-[10px]"></i>
                                                             <span>Cấp 2</span>
@@ -815,7 +864,7 @@
                                                         </div>
                                                     </template>
                                                     <template x-if="!canEditTask(row.task)">
-                                                        <span class="text-[10px] text-slate-400 italic bg-slate-100 px-1.5 py-0.5 rounded">Chỉ xem</span>
+                                                        <span class="text-[10px] text-sky-700 font-semibold bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">Theo dõi</span>
                                                     </template>
 
                                                     <button @click="openDirectionModal(row.task)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold transition" title="Ý kiến chỉ đạo">
@@ -1019,6 +1068,7 @@
                                     <option value="all">Tất cả vai trò</option>
                                     <option value="lead">Tôi Chủ trì</option>
                                     <option value="collab">Tôi Phối hợp</option>
+                                    <option value="assigned">Tôi Giao việc</option>
                                 </select>
                             </div>
 
@@ -1142,9 +1192,14 @@
                                             </td>
                                             <td x-show="personalCols.weight" class="p-2.5 border-r text-center font-bold text-amber-800" x-text="(task.weight || 3) + ' ⭐'"></td>
                                             <td x-show="personalCols.checklist" class="p-2.5 border-r text-center">
-                                                <button @click="openChecklistModal(task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700">
-                                                    <span x-text="getChecklistProgress(task)"></span>
-                                                </button>
+                                                <template x-if="canViewSubtasksAndChecklist(task)">
+                                                    <button @click="openChecklistModal(task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700">
+                                                        <span x-text="getChecklistProgress(task)"></span>
+                                                    </button>
+                                                </template>
+                                                <template x-if="!canViewSubtasksAndChecklist(task)">
+                                                    <span class="text-[10px] text-slate-400 italic"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>Nội bộ phòng</span>
+                                                </template>
                                             </td>
                                             <td x-show="personalCols.role" class="p-2.5 border-r text-center font-bold" :class="task.userRoleInTask === 'Chủ trì' ? 'text-indigo-700' : 'text-slate-600'" x-text="task.userRoleInTask"></td>
                                             <td x-show="personalCols.deadline" class="p-2.5 border-r text-center font-semibold" :class="task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
@@ -1167,9 +1222,14 @@
                                             </td>
                                             <td x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 bg-white border-l">
                                                 <div class="flex items-center justify-center gap-1">
-                                                    <button @click="openEditTaskModal(task)" class="bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 px-2 py-1 rounded text-xs font-semibold" title="Xem / Sửa">
-                                                        <i class="fa-solid fa-pen-to-square"></i>
-                                                    </button>
+                                                    <template x-if="canEditTask(task)">
+                                                        <button @click="openEditTaskModal(task)" class="bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 px-2 py-1 rounded text-xs font-semibold" title="Xem / Sửa">
+                                                            <i class="fa-solid fa-pen-to-square"></i>
+                                                        </button>
+                                                    </template>
+                                                    <template x-if="!canEditTask(task)">
+                                                        <span class="text-[10px] text-sky-700 font-semibold bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">Theo dõi</span>
+                                                    </template>
                                                     <button @click="openDirectionModal(task)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold" title="Ý kiến chỉ đạo">
                                                         <i class="fa-solid fa-comment-dots"></i>
                                                     </button>
@@ -1205,7 +1265,7 @@
                                     <button @click="statsScope = 'general'; renderCharts();" 
                                             :class="statsScope === 'general' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
                                             class="px-3.5 py-1.5 rounded-md text-xs transition">
-                                        <i class="fa-solid fa-building-columns mr-1"></i> Báo Cáo Toàn Đơn Vị
+                                        <i class="fa-solid fa-building-columns mr-1"></i> <span x-text="canViewAllCenterTasks() ? 'Báo Cáo Toàn Trung Tâm' : 'Báo Cáo Phạm Vi Phòng'"></span>
                                     </button>
                                     <button @click="statsScope = 'personal'; renderCharts();" 
                                             :class="statsScope === 'personal' ? 'bg-teal-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
@@ -1458,9 +1518,11 @@
                                             </td>
                                             <td class="p-2.5 text-center sticky right-0 bg-white border-l">
                                                 <div class="flex items-center justify-center gap-1">
-                                                    <button @click="openEditTaskModal(stTask)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold" title="Xem / Sửa">
-                                                        <i class="fa-solid fa-pen-to-square"></i>
-                                                    </button>
+                                                    <template x-if="canEditTask(stTask)">
+                                                        <button @click="openEditTaskModal(stTask)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold" title="Xem / Sửa">
+                                                            <i class="fa-solid fa-pen-to-square"></i>
+                                                        </button>
+                                                    </template>
                                                     <button @click="openDirectionModal(stTask)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold" title="Ý kiến chỉ đạo">
                                                         <i class="fa-solid fa-comment-dots"></i>
                                                     </button>

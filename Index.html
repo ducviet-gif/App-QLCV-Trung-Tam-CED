@@ -140,8 +140,12 @@
                             <h1 class="text-sm sm:text-base font-bold leading-tight tracking-wide flex items-center gap-2">
                                 <span>Hệ thống Quản Lý Kế Hoạch & Nhiệm Vụ</span>
                                 <span class="text-[11px] font-semibold bg-white/20 text-white px-2 py-0.5 rounded-full border border-white/20" x-text="currentUser.role"></span>
+                                <span class="text-[10px] font-bold bg-amber-400/25 text-amber-100 px-2 py-0.5 rounded-full border border-amber-300/35 hidden md:inline-flex items-center gap-1">
+                                    <i class="fa-solid fa-eye text-[9px]"></i>
+                                    <span x-text="getDeptDisplayScopeLabel()"></span>
+                                </span>
                             </h1>
-                            <p class="text-[11px] text-white/80 font-medium hidden sm:block">Theo dõi tiến độ • Phân quyền chuẩn xác • Nhật ký chi tiết người sửa & nội dung sửa</p>
+                            <p class="text-[11px] text-white/80 font-medium hidden sm:block">Điều hành toàn Trung tâm CED • Phân quyền theo phòng ban & cấp nhiệm vụ • Nhật ký chi tiết</p>
                         </div>
                     </div>
 
@@ -231,7 +235,7 @@
                         <!-- CHỈ ADMIN MỚI THẤY VÀ CẤU HÌNH -->
                         <template x-if="currentUser.role === 'Admin'">
                             <div class="flex items-center gap-1.5">
-                                <button @click="showConfigModal = true; configSubTab = 'permissions'" class="p-2 bg-purple-600/90 hover:bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer" title="Phân quyền xem 6 module cho nhân sự">
+                                <button @click="showConfigModal = true; configSubTab = 'permissions'" class="p-2 bg-purple-600/90 hover:bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer" title="Phân quyền xem 7 module cho nhân sự">
                                     <i class="fa-solid fa-shield-halved text-sm"></i>
                                     <span class="hidden sm:inline">Phân Quyền Module</span>
                                 </button>
@@ -287,6 +291,16 @@
                 <!-- MAIN TABS: ĐÁNH SỐ THỨ TỰ RÕ RÀNG & PHÂN QUYỀN MENU CHO NGƯỜI DÙNG -->
                 <div :class="themes[currentTheme].subHeaderBg" class="px-3 sm:px-6 transition-colors duration-300 w-full">
                     <div class="w-full flex space-x-1 sm:space-x-3 overflow-x-auto custom-scroll text-sm">
+                        <template x-if="hasMenuAccess('dashboard')">
+                            <button @click="mainTab = 'dashboard'" 
+                                :class="mainTab === 'dashboard' ? 'border-b-2 border-amber-300 text-white font-black bg-white/15 shadow-inner' : 'text-white/75 hover:text-white border-b-2 border-transparent'"
+                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition cursor-pointer">
+                                <i class="fa-solid fa-gauge-high text-sm text-amber-300"></i>
+                                <span>0. ĐIỀU HÀNH TRUNG TÂM</span>
+                                <span x-show="pendingBgdDirectionsCount > 0" class="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full ml-0.5 shadow-sm" x-text="pendingBgdDirectionsCount" title="Số chỉ đạo BGĐ chưa hoàn thành"></span>
+                            </button>
+                        </template>
+
                         <template x-if="hasMenuAccess('work')">
                             <button @click="mainTab = 'work'" 
                                 :class="mainTab === 'work' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
@@ -384,6 +398,7 @@
 
                 
                 <!-- ==================== CÁC MODULE VIEW GIAO DIỆN ==================== -->
+                <?!= include('ViewDashboard'); ?>
                 <?!= include('ViewTasks'); ?>
                 <?!= include('ViewEnrollment'); ?>
                 <?!= include('ViewProjects'); ?>
@@ -399,6 +414,7 @@
     <!-- JAVASCRIPT LOGIC TỔNG THỂ (BÓC TÁCH THEO MODULE) -->
     <?!= include('AppCommonJs'); ?>
     <?!= include('AppTasksJs'); ?>
+    <?!= include('AppDashboardJs'); ?>
     <?!= include('AppEnrollmentJs'); ?>
     <?!= include('ProjectSeedDataJs'); ?>
     <?!= include('AppProjectsJs'); ?>
@@ -408,6 +424,7 @@
             const app = {};
             Object.defineProperties(app, Object.getOwnPropertyDescriptors(window.AppCommonModule || {}));
             Object.defineProperties(app, Object.getOwnPropertyDescriptors(window.AppTasksModule || {}));
+            Object.defineProperties(app, Object.getOwnPropertyDescriptors(window.AppDashboardModule || {}));
             Object.defineProperties(app, Object.getOwnPropertyDescriptors(window.AppEnrollmentModule || {}));
             Object.defineProperties(app, Object.getOwnPropertyDescriptors(window.AppProjectsModule || {}));
             return app;

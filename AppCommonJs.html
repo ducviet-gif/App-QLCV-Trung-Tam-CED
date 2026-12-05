@@ -46,7 +46,10 @@ isLoggedIn: false,
                 showDirectionModal: false,
                 currentDirectionTask: null,
                 newDirectionText: '',
+                newDirectionDeadline: '',
                 editingDirectionId: null,
+                respondingDirectionId: null,
+                directionResponseForm: { execStatus: 'Đang thực hiện', responseText: '' },
 
                 showChecklistModal: false,
                 currentChecklistTask: null,
@@ -86,8 +89,9 @@ isLoggedIn: false,
                 },
 
                 config: {
-                    roles: ['Admin', 'Trưởng phòng', 'Trưởng nhóm', 'Chuyên viên'],
+                    roles: ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng', 'Trưởng phòng', 'Phó phòng', 'Trưởng nhóm', 'Chuyên viên'],
                     departments: [
+                        { id: 0, name: 'Ban Giám đốc' },
                         { id: 1, name: 'Phòng Tư vấn & Chuyển giao công nghệ' },
                         { id: 2, name: 'Phòng Cơ sở dữ liệu & Chuyển đổi số' },
                         { id: 3, name: 'Phòng Kế hoạch - Tài chính' },
@@ -111,7 +115,7 @@ isLoggedIn: false,
 
                 workTasks: [],
                 expandedTaskIds: [],
-                workFilter: { search: '', deadlineFilter: 'all', levelFilter: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' },
+                workFilter: { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' },
                 workPagination: { currentPage: 1, pageSize: 15 },
                 personalPagination: { currentPage: 1, pageSize: 15 },
                 personalFilter: {
@@ -225,7 +229,7 @@ isLoggedIn: false,
 
                 configSubTab: 'staff',
                 showStaffEditModal: false,
-                staffEditForm: { isEdit: false, id: '', name: '', role: 'Chuyên viên', dept: '', username: '', password: '123', status: 'Active', email: '', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                staffEditForm: { isEdit: false, id: '', name: '', role: 'Chuyên viên', dept: '', username: '', password: '123', status: 'Active', email: '', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'], managedDepts: [], viewAllCenter: false },
                 newDeptName: '',
                 newRoleName: '',
                 newWorkTypeName: '',
@@ -310,17 +314,151 @@ isLoggedIn: false,
                     return this.config.staff.filter(s => s.role !== 'Admin');
                 },
 
+                // ==================== ĐỘNG CƠ PHÂN QUYỀN VAI TRÒ & PHẠM VI TOÀN TRUNG TÂM ====================
+                isAdmin(user) {
+                    const u = user || this.currentUser;
+                    return !!(u && String(u.role || '').trim() === 'Admin');
+                },
+
+                isDirector(user) {
+                    const u = user || this.currentUser;
+                    return !!(u && String(u.role || '').trim() === 'Giám đốc');
+                },
+
+                isDeputyDirector(user) {
+                    const u = user || this.currentUser;
+                    return !!(u && String(u.role || '').trim() === 'Phó Giám đốc');
+                },
+
+                isDirectorate(user) {
+                    return this.isDirector(user) || this.isDeputyDirector(user);
+                },
+
+                isChiefOfOffice(user) {
+                    const u = user || this.currentUser;
+                    return !!(u && String(u.role || '').trim() === 'Chánh Văn phòng');
+                },
+
+                isDeptLeader(user) {
+                    const u = user || this.currentUser;
+                    const r = String((u && u.role) || '').trim();
+                    return r === 'Trưởng phòng' || r === 'Phó phòng';
+                },
+
+                canViewAllCenterTasks(user) {
+                    const u = user || this.currentUser;
+                    if (!u) return false;
+                    return this.isAdmin(u) || this.isDirectorate(u) || this.isChiefOfOffice(u) || u.viewAllCenter === true;
+                },
+
+                getHostDeptForTask(task) {
+                    if (!task) return '';
+                    if (task.parentId) {
+                        const parent = (this.workTasks || []).find(t => String(t.id) === String(task.parentId));
+                        if (parent && parent.department) return String(parent.department).trim();
+                    }
+                    return String(task.department || '').trim();
+                },
+
+                isHostDeptForTask(task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !task) return false;
+                    const uDept = String(u.dept || '').trim().toLowerCase();
+                    const hostDept = this.getHostDeptForTask(task).toLowerCase();
+                    return uDept !== '' && hostDept !== '' && uDept === hostDept;
+                },
+
+                isCollabDeptForTask(task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !task) return false;
+                    const uDept = String(u.dept || '').trim().toLowerCase();
+                    if (!uDept) return false;
+                    const list = Array.isArray(task.collabDepartments) ? task.collabDepartments : [];
+                    return list.some(d => String(d || '').trim().toLowerCase() === uDept);
+                },
+
+                // QUY TẮC CHỐT: Nhiệm vụ Cấp 2 và Checklist CHỈ Phòng chủ trì (và Admin kỹ thuật) mới được xem!
+                // Từ Ban Giám đốc, Chánh Văn phòng, người theo dõi toàn TT đến các phòng khác chỉ xem Cấp 1 của phòng khác.
+                canViewSubtasksAndChecklist(task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !task) return false;
+                    if (this.isAdmin(u)) return true;
+                    return this.isHostDeptForTask(task, u);
+                },
+
+                canViewTask(task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !task) return false;
+
+                    // 1. Nhiệm vụ Cấp 2: CHỈ phòng chủ trì (hoặc Admin) được xem
+                    if (task.parentId) {
+                        return this.canViewSubtasksAndChecklist(task, u);
+                    }
+
+                    // 2. Nhiệm vụ Cấp 1:
+                    if (this.canViewAllCenterTasks(u)) return true;
+                    if (this.isHostDeptForTask(task, u)) return true;
+                    if (this.isCollabDeptForTask(task, u)) return true;
+
+                    const myName = String(u.name || '').trim().toLowerCase();
+                    if (myName) {
+                        if (String(task.lead || '').trim().toLowerCase().includes(myName)) return true;
+                        if (String(task.collab || '').trim().toLowerCase().includes(myName)) return true;
+                    }
+                    return false;
+                },
+
+                // TẬP NHIỆM VỤ CHUẨN THEO PHẠM VI NGƯỜI ĐĂNG NHẬP
+                get visibleWorkTasks() {
+                    return (this.workTasks || []).filter(t => this.canViewTask(t));
+                },
+
+                canDirectTask(task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !task) return false;
+                    if (this.isAdmin(u)) return true;
+                    if (this.isDirectorate(u)) return !task.parentId;
+                    if (this.isDeptLeader(u) && this.isHostDeptForTask(task, u)) return true;
+                    return false;
+                },
+
+                canRespondDirection(task, user) {
+                    const u = user || this.currentUser;
+                    if (!u || !task) return false;
+                    if (this.isAdmin(u) || this.isDirectorate(u)) return true;
+                    if (this.isDeptLeader(u) && this.isHostDeptForTask(task, u)) return true;
+                    const myName = String(u.name || '').trim().toLowerCase();
+                    return myName !== '' && String(task.lead || '').trim().toLowerCase() === myName;
+                },
+
+                getStaffRoleByName(name) {
+                    if (!name) return '';
+                    const clean = String(name).trim().toLowerCase();
+                    const found = (this.config?.staff || []).find(s => String(s.name || '').trim().toLowerCase() === clean);
+                    return found ? found.role : '';
+                },
+
+                getDeptDisplayScopeLabel() {
+                    if (this.isAdmin()) return 'Quản trị toàn hệ thống';
+                    if (this.isDeputyDirector() && (this.currentUser?.managedDepts || []).length > 0) {
+                        return 'Toàn Trung tâm (Cấp 1) • PT ' + this.currentUser.managedDepts.length + ' phòng';
+                    }
+                    if (this.canViewAllCenterTasks()) return 'Theo dõi toàn Trung tâm (Cấp 1)';
+                    return 'Phạm vi: ' + (this.currentUser?.dept || 'Phòng ban');
+                },
+
                 get runningWorkTasksCount() {
-                    return (this.workTasks || []).filter(t => t.status === 'Đang thực hiện').length;
+                    return (this.visibleWorkTasks || []).filter(t => t.status === 'Đang thực hiện').length;
                 },
 
                 get runningPersonalTasksCount() {
                     return (this.currentUserTasks || []).filter(t => t.status === 'Đang thực hiện').length;
                 },
 
-                // ==================== CẤU HÌNH & QUẢN TRỊ 5 MODULE HỆ THỐNG ====================
+                // ==================== CẤU HÌNH & QUẢN TRỊ 7 MODULE HỆ THỐNG ====================
                 systemModules: [
-                    { id: 'work', num: '1', name: 'Danh Sách Công Việc', icon: 'fa-solid fa-list-check', color: 'emerald', desc: 'Toàn bộ công việc cơ quan, phân công, báo cáo & tiến độ thực hiện' },
+                    { id: 'dashboard', num: '0', name: 'Điều Hành Trung Tâm', icon: 'fa-solid fa-gauge-high', color: 'purple', desc: 'Dashboard Ban Giám đốc: so sánh phòng ban (Cấp 1), theo dõi chỉ đạo & cảnh báo trọng điểm' },
+                    { id: 'work', num: '1', name: 'Danh Sách Công Việc', icon: 'fa-solid fa-list-check', color: 'emerald', desc: 'Toàn bộ công việc theo phạm vi quyền hạn, phân công, báo cáo & tiến độ thực hiện' },
                     { id: 'personal', num: '2', name: 'Việc Của Tôi', icon: 'fa-solid fa-user-tie', color: 'sky', desc: 'Nhiệm vụ cá nhân được giao, việc theo dõi và việc chủ trì thực hiện' },
                     { id: 'stats', num: '3', name: 'Báo Cáo Thống Kê', icon: 'fa-solid fa-chart-pie', color: 'amber', desc: 'Biểu đồ KPI, phân tích tiến độ theo tuần/tháng/quý/năm và phòng ban' },
                     { id: 'contracts', num: '4', name: 'Quản Lý Hợp Đồng', icon: 'fa-solid fa-file-contract', color: 'indigo', desc: 'Hợp đồng, phụ lục, biên bản nghiệm thu, hóa đơn & công nợ tài chính' },
@@ -337,8 +475,17 @@ isLoggedIn: false,
                     if (uRole === 'admin' || uName === 'admin' || uName === 'vietnd') return true;
 
                     const mId = String(moduleId).trim().toLowerCase();
+                    const isCenterLeadRole = ['giám đốc', 'phó giám đốc', 'chánh văn phòng'].includes(uRole);
+
+                    if (mId === 'dashboard') {
+                        if (staff.allowedMenus && Array.isArray(staff.allowedMenus)) {
+                            const menus = staff.allowedMenus.map(m => String(m).trim().toLowerCase());
+                            return menus.includes('dashboard');
+                        }
+                        return isCenterLeadRole || staff.viewAllCenter === true;
+                    }
                     if (mId === 'projects') {
-                        if (!staff.allowedMenus || !Array.isArray(staff.allowedMenus)) return false;
+                        if (!staff.allowedMenus || !Array.isArray(staff.allowedMenus)) return isCenterLeadRole;
                         const menus = staff.allowedMenus.map(m => String(m).trim().toLowerCase());
                         return menus.includes('projects');
                     }
@@ -393,7 +540,7 @@ isLoggedIn: false,
                     const st = (this.config.staff || []).find(s => String(s.id) === String(staffId));
                     if (!st || st.role === 'Admin') return;
                     if (isGranted) {
-                        st.allowedMenus = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
+                        st.allowedMenus = ['dashboard', 'work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
                     } else {
                         st.allowedMenus = [];
                     }
@@ -422,7 +569,7 @@ isLoggedIn: false,
 
                 validateAndFixMainTabAccess() {
                     if (!this.hasMenuAccess(this.mainTab)) {
-                        const tabs = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
+                        const tabs = ['dashboard', 'work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
                         const first = tabs.find(t => this.hasMenuAccess(t));
                         if (first) {
                             this.mainTab = first;
@@ -439,13 +586,20 @@ isLoggedIn: false,
                     if (uRole === 'admin' || uName === 'admin' || uName === 'vietnd') return true;
 
                     const key = String(menuKey).trim().toLowerCase();
+                    const isCenterLeadRole = ['giám đốc', 'phó giám đốc', 'chánh văn phòng'].includes(uRole);
+
+                    if (key === 'dashboard') {
+                        if (this.currentUser.allowedMenus && this.currentUser.allowedMenus.length > 0) {
+                            return this.currentUser.allowedMenus.map(m => String(m).trim().toLowerCase()).includes('dashboard');
+                        }
+                        return isCenterLeadRole || this.currentUser.viewAllCenter === true;
+                    }
                     if (key === 'contracts') {
                         const uRealName = String(this.currentUser.name || '').trim().toLowerCase();
                         if (uRealName && (this.contractsList || []).some(c => String(c.manager || '').trim().toLowerCase() === uRealName)) {
                             return true;
                         }
                     }
-                    // Nếu tài khoản chưa cấu hình phân quyền giới hạn, mặc định mở toàn bộ các module hệ thống (bao gồm module 6 Dự án)
                     if (!this.currentUser.allowedMenus || this.currentUser.allowedMenus.length === 0) return true;
                     const menus = this.currentUser.allowedMenus.map(m => String(m).trim().toLowerCase());
                     if (key === 'contracts' && (menus.includes('contracts') || menus.includes('contract'))) return true;
@@ -566,7 +720,8 @@ isLoggedIn: false,
                                     const p = String(saved.password).trim();
                                     const found = this.config.staff.find(s => 
                                         String(s.username || '').trim().toLowerCase() === u && 
-                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p
+                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p &&
+                                        s.status !== 'Inactive'
                                     );
                                     if (found) {
                                         this.currentUserId = found.id;
@@ -603,6 +758,8 @@ isLoggedIn: false,
                     this.$watch('mainTab', (tab) => {
                         if (tab === 'stats') {
                             this.$nextTick(() => { setTimeout(() => { this.renderCharts(); }, 150); });
+                        } else if (tab === 'dashboard') {
+                            this.$nextTick(() => { setTimeout(() => { if (typeof this.renderDashboardCharts === 'function') this.renderDashboardCharts(); }, 150); });
                         }
                     });
                     this.$watch('statsSelectedYear', () => {
@@ -631,33 +788,51 @@ isLoggedIn: false,
                     }, { deep: true });
                 },
 
-                // THÔNG BÁO: CHỈ HIỂN THỊ VIỆC LIÊN QUAN TỚI MÌNH (CHỦ TRÌ / PHỐI HỢP)
+                // THÔNG BÁO: HIỂN THỊ VIỆC LIÊN QUAN TỚI MÌNH & PHẢN HỒI CHỈ ĐẠO CHO LÃNH ĐẠO
                 get recentNotifications() {
                     const list = [];
-                    const myName = (this.currentUser?.name || '').toLowerCase();
+                    const myName = (this.currentUser?.name || '').trim().toLowerCase();
                     const readList = this.currentUser?.readNotifs || [];
+                    const isCenterWatch = this.isAdmin() || this.isDirectorate();
 
-                    this.workTasks.forEach(t => {
-                        const isRelated = String(t.lead || '').toLowerCase().includes(myName) || String(t.collab || '').toLowerCase().includes(myName);
-                        if (!isRelated && this.currentUser.role !== 'Admin') return;
+                    (this.visibleWorkTasks || []).forEach(t => {
+                        const isRelated = String(t.lead || '').toLowerCase().includes(myName) ||
+                                          String(t.collab || '').toLowerCase().includes(myName) ||
+                                          (this.isDeptLeader() && this.isHostDeptForTask(t));
 
                         if (t.directionsList && t.directionsList.length > 0) {
                             t.directionsList.forEach((d, idx) => {
-                                const notifId = 'DIR_' + t.id + '_' + (d.id || idx);
-                                list.push({
-                                    id: notifId,
-                                    taskId: t.id,
-                                    type: 'direction',
-                                    title: 'Chỉ đạo: ' + t.title,
-                                    content: d.author + ': ' + d.text,
-                                    time: d.timestamp || '',
-                                    author: d.author,
-                                    read: readList.includes(notifId)
-                                });
+                                const isDirAuthor = String(d.author || '').trim().toLowerCase() === myName;
+                                if (isRelated || isCenterWatch) {
+                                    const notifId = 'DIR_' + t.id + '_' + (d.id || idx);
+                                    list.push({
+                                        id: notifId,
+                                        taskId: t.id,
+                                        type: 'direction',
+                                        title: 'Chỉ đạo: ' + t.title,
+                                        content: d.author + ' (' + (d.role || 'Lãnh đạo') + '): ' + d.text,
+                                        time: d.timestamp || '',
+                                        author: d.author,
+                                        read: readList.includes(notifId)
+                                    });
+                                }
+                                if (d.responseText && (isDirAuthor || isCenterWatch) && String(d.responseBy || '').trim().toLowerCase() !== myName) {
+                                    const respId = 'RESP_' + t.id + '_' + (d.id || idx) + '_' + (d.responseAt || '');
+                                    list.push({
+                                        id: respId,
+                                        taskId: t.id,
+                                        type: 'response',
+                                        title: 'Phản hồi chỉ đạo: ' + t.title,
+                                        content: (d.responseBy || 'Phòng chủ trì') + ' [' + (d.execStatus || 'Đang thực hiện') + ']: ' + d.responseText,
+                                        time: d.responseAt || '',
+                                        author: d.responseBy || t.department,
+                                        read: readList.includes(respId)
+                                    });
+                                }
                             });
                         }
                     });
-                    return list.slice(0, 30);
+                    return list.slice(0, 35);
                 },
 
                 get unreadNotificationsCount() {
@@ -733,7 +908,8 @@ isLoggedIn: false,
                                                     const p = String(saved.password).trim();
                                                     const found = self.config.staff.find(s => 
                                                         String(s.username || '').trim().toLowerCase() === u && 
-                                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p
+                                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p &&
+                                                        s.status !== 'Inactive'
                                                     );
                                                     if (found) {
                                                         self.currentUserId = found.id;
@@ -747,8 +923,21 @@ isLoggedIn: false,
                                         }
                                     }
 
+                                    // Tự mở Dashboard Điều hành cho BGĐ / Chánh Văn phòng khi mới nạp lần đầu
+                                    if (self.isLoggedIn && !self._initialTabResolved) {
+                                        self._initialTabResolved = true;
+                                        if ((self.isDirectorate() || self.isChiefOfOffice()) && self.hasMenuAccess('dashboard')) {
+                                            self.mainTab = 'dashboard';
+                                        } else {
+                                            self.validateAndFixMainTabAccess();
+                                        }
+                                    }
+
                                     self.expandAllTasks();
                                     if (self.mainTab === 'stats') self.renderCharts();
+                                    if (self.mainTab === 'dashboard' && typeof self.renderDashboardCharts === 'function') {
+                                        self.$nextTick(() => setTimeout(() => self.renderDashboardCharts(), 120));
+                                    }
                                 }
                                 if (typeof callback === 'function') {
                                     callback();
