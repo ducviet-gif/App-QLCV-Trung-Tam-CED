@@ -1053,7 +1053,7 @@ function importTasksBatch(tasksList, currentUser) {
 /**
  * Lưu hàng loạt dữ liệu mẫu đủ các phòng ban lên Google Sheets (Chỉ Admin)
  */
-function generateSampleTasksInSheet(tasksList, currentUser) {
+function generateSampleTasksInSheet(tasksList, currentUser, replaceOldSamples) {
   if (!isAdminRoleServer(currentUser)) {
     throw new Error('Chỉ Admin mới có quyền tạo dữ liệu mẫu trên hệ thống!');
   }
@@ -1065,6 +1065,16 @@ function generateSampleTasksInSheet(tasksList, currentUser) {
   const histSheet = getHistorySheet(ss);
   const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
   const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
+
+  // Nếu bật thay mới dữ liệu mẫu: xóa sạch các bản ghi SAMPLE_ cũ trước (giữ nguyên 100% nhiệm vụ thật)
+  if (replaceOldSamples !== false && taskSheet.getLastRow() > 1) {
+    const existingIds = taskSheet.getRange(2, 1, taskSheet.getLastRow() - 1, 1).getValues();
+    for (let i = existingIds.length - 1; i >= 0; i--) {
+      if (String(existingIds[i][0] || '').indexOf('SAMPLE_') === 0) {
+        taskSheet.deleteRow(i + 2);
+      }
+    }
+  }
 
   try {
     if (taskSheet.getLastColumn() < 23 || !taskSheet.getRange(1, 23).getValue()) taskSheet.getRange(1, 23).setValue('parent_id').setFontWeight('bold');

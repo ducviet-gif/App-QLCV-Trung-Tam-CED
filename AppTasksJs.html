@@ -1240,10 +1240,17 @@ login() {
 
                 getDefaultLeadForDepartment(deptName) {
                     const cleanDept = String(deptName || '').trim().toLowerCase();
-                    if (!cleanDept) return this.currentUser?.name || '';
-                    const activeStaff = (this.config?.staff || []).filter(s => s.status !== 'Inactive' && s.role !== 'Admin');
+                    const activeStaff = (this.config?.staff || []).filter(s =>
+                        s.status !== 'Inactive' &&
+                        String(s.role || '').trim() !== 'Admin' &&
+                        String(s.username || '').trim().toLowerCase() !== 'admin'
+                    );
+                    const nonBgdActive = activeStaff.filter(s => !['Giám đốc', 'Phó Giám đốc'].includes(String(s.role || '').trim()));
+                    const fallbackOperational = (nonBgdActive[0] && nonBgdActive[0].name) || (activeStaff[0] && activeStaff[0].name) || '';
+
+                    if (!cleanDept) return fallbackOperational;
                     const deptStaff = activeStaff.filter(s => String(s.dept || '').trim().toLowerCase() === cleanDept);
-                    if (deptStaff.length === 0) return this.currentUser?.name || '';
+                    if (deptStaff.length === 0) return fallbackOperational;
 
                     // Ưu tiên 1: Trưởng phòng hoặc Chánh Văn phòng (Phòng Hành chính)
                     const head = deptStaff.find(s => ['Trưởng phòng', 'Chánh Văn phòng'].includes(String(s.role || '').trim()));
@@ -1336,7 +1343,7 @@ login() {
                         workType: parentTask.workType || 'Theo kế hoạch',
                         weight: 3,
                         title: '',
-                        lead: this.currentUser.name,
+                        lead: this.isAdmin() ? this.getDefaultLeadForDepartment(parentTask.department) : this.currentUser.name,
                         collab: '',
                         assignedBy: this.currentUser.name,
                         collabDepartments: [],
@@ -2706,7 +2713,12 @@ login() {
                     if (!confirm(`Hệ thống sẽ sinh ${totalGen} nhiệm vụ mẫu (gồm ${perDeptL1} việc Cấp 1 + ${perDeptL2} việc Cấp 2 nội bộ cho MỖI phòng trong ${bizDepts.length} phòng: ${bizDepts.join(', ')}) kèm việc liên phòng & chỉ đạo của Ban Giám đốc, rồi LƯU LÊN GOOGLE SHEETS.\n\nBạn có chắc chắn muốn thực hiện?`)) return;
 
                     const types = (this.config.workTypes && this.config.workTypes.length) ? this.config.workTypes : ['Nhiệm vụ Cục', 'Nhiệm vụ Trung tâm', 'Theo kế hoạch', 'Thường xuyên'];
-                    const staffAll = this.config.staff || [];
+                    const staffAll = (this.config.staff || []).filter(s =>
+                        s.status !== 'Inactive' &&
+                        String(s.role || '').trim() !== 'Admin' &&
+                        String(s.username || '').trim().toLowerCase() !== 'admin'
+                    );
+                    if (staffAll.length === 0) return alert('Chưa có nhân sự nghiệp vụ (ngoài Admin) trong Cấu hình để gán dữ liệu mẫu!');
                     const director = staffAll.find(s => String(s.role || '').trim() === 'Giám đốc');
                     const deputyDir = staffAll.find(s => String(s.role || '').trim() === 'Phó Giám đốc');
                     const now = new Date();
@@ -2762,7 +2774,7 @@ login() {
                             const dInfo = this.parseTaskDate({ deadline });
 
                             const isBgdTask = (i === 0 || i === 4 || i === 8);
-                            const bgdAssigner = (i % 2 === 0 ? (director || deputyDir) : (deputyDir || director)) || this.currentUser;
+                            const bgdAssigner = (i % 2 === 0 ? (director || deputyDir) : (deputyDir || director)) || deptLeaderObj || staffAll[0];
                             const leadPerson = isBgdTask
                                 ? deptLeadName
                                 : ((deptStaff[i % Math.max(deptStaff.length, 1)]?.name) || deptLeadName);
@@ -2906,9 +2918,9 @@ login() {
                                 self.isLoading = false;
                                 alert('Lỗi tạo dữ liệu mẫu trên Sheets: ' + (err?.message || err));
                             })
-                            .generateSampleTasksInSheet(newTasks, self.currentUser);
+                            .generateSampleTasksInSheet(newTasks, self.currentUser, true);
                     } else {
-                        self.workTasks = [...newTasks, ...self.workTasks];
+                        self.workTasks = [...newTasks, ...self.workTasks.filter(t => !String(t.id || '').startsWith('SAMPLE_'))];
                         self.expandAllTasks();
                         self.triggerToast(`Đã tạo ${newTasks.length} nhiệm vụ mẫu cho ${bizDepts.length} phòng ban!`);
                         if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') self.scheduleDashboardChartsRender();
