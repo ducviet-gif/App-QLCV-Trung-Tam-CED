@@ -2732,14 +2732,26 @@ login() {
                         const deptLeadName = this.getDefaultLeadForDepartment(deptName);
                         const deptLeaderObj = deptStaff.find(s => ['Trưởng phòng', 'Chánh Văn phòng', 'Phó phòng'].includes(String(s.role || '').trim()));
 
+                        const sampleMonths = [2, 3, 5, 6, 8, 9, 10, 11, 12, 12];
                         for (let i = 0; i < perDeptL1; i++) {
                             const taskId = `SAMPLE_${baseTs}_${seq++}`;
                             const status = i < 4 ? 'Đã hoàn thành' : (i < 8 ? 'Đang thực hiện' : 'Chậm tiến độ');
                             const priority = (i === 0 || i === 8 || i === 9) ? 'Cao' : (i < 6 ? 'Trung bình' : 'Thấp');
                             const weight = (i === 0 || i === 8) ? 5 : ((i === 1 || i === 4 || i === 9) ? 4 : 3);
-                            const deadlineOffset = status === 'Chậm tiến độ' ? -(3 + i) : (status === 'Đã hoàn thành' ? -(10 + i) : (4 + i * 3));
-                            const deadline = fmtYmd(deadlineOffset);
-                            const actualDate = status === 'Đã hoàn thành' ? fmtYmd(deadlineOffset - 1) : '';
+                            let deadline = '';
+                            let actualDate = '';
+                            if (status === 'Chậm tiến độ') {
+                                deadline = fmtYmd(-(3 + i));
+                            } else if (status === 'Đã hoàn thành') {
+                                const mNum = sampleMonths[i];
+                                const dlDay = 15 + (i % 8);
+                                deadline = `2026-${String(mNum).padStart(2, '0')}-${String(dlDay).padStart(2, '0')}`;
+                                // 2 việc hoàn thành đúng hạn (i=0,1), 2 việc hoàn thành quá hạn (i=2,3)
+                                const actDay = i < 2 ? (dlDay - 2) : (dlDay + 4);
+                                actualDate = `2026-${String(mNum).padStart(2, '0')}-${String(Math.min(28, actDay)).padStart(2, '0')}`;
+                            } else {
+                                deadline = fmtYmd(5 + i * 4);
+                            }
                             const dInfo = this.parseTaskDate({ deadline });
 
                             const isBgdTask = (i === 0 || i === 4 || i === 8);

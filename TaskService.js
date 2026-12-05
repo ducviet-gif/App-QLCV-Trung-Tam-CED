@@ -926,7 +926,9 @@ function saveConfigToSheet(configData, currentUser) {
     cfgSheet.getRange(2, 27, managedArr.length, 1).setValues(managedArr);
 
     const viewAllArr = configData.staff.map(s => {
-      const isCoreCenter = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(String(s.role || '').trim());
+      const rTrim = String(s.role || '').trim();
+      const dNorm = normDeptFn(s.dept || '').toLowerCase();
+      const isCoreCenter = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(rTrim) || (rTrim === 'Trưởng phòng' && dNorm === 'phòng hành chính');
       return [(isCoreCenter || s.viewAllCenter === true) ? 'TRUE' : 'FALSE'];
     });
     cfgSheet.getRange(2, 29, viewAllArr.length, 1).setValues(viewAllArr);

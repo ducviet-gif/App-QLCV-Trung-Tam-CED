@@ -454,7 +454,9 @@ function fetchAllAppData() {
           }
 
           const sRole = String(r[2] || 'Chuyên viên').trim();
-          const isCenterRole = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(sRole);
+          const sDeptNormPre = normalizeDepartmentNameServer(r[3] || '');
+          const isAdminDeptHead = sRole === 'Trưởng phòng' && sDeptNormPre.toLowerCase() === 'phòng hành chính';
+          const isCenterRole = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng'].includes(sRole) || isAdminDeptHead;
           let allowedMenus = isCenterRole
             ? ['dashboard', 'work', 'personal', 'stats', 'contracts', 'enrollment', 'projects']
             : ['work', 'personal', 'stats', 'contracts', 'enrollment'];

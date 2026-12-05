@@ -336,7 +336,10 @@ isLoggedIn: false,
 
                 isChiefOfOffice(user) {
                     const u = user || this.currentUser;
-                    return !!(u && String(u.role || '').trim() === 'Chánh Văn phòng');
+                    if (!u) return false;
+                    const r = String(u.role || '').trim();
+                    const d = String(u.dept || '').trim().toLowerCase();
+                    return r === 'Chánh Văn phòng' || (r === 'Trưởng phòng' && (d === 'phòng hành chính' || d === 'phòng hành chính - tổng hợp'));
                 },
 
                 isDeptLeader(user) {
@@ -501,14 +504,17 @@ isLoggedIn: false,
                     if (uRole === 'admin' || uName === 'admin' || uName === 'vietnd') return true;
 
                     const mId = String(moduleId).trim().toLowerCase();
-                    const isCenterLeadRole = ['giám đốc', 'phó giám đốc', 'chánh văn phòng'].includes(uRole);
+                    const sDeptLower = String(staff.dept || '').trim().toLowerCase();
+                    const isCenterLeadRole = ['giám đốc', 'phó giám đốc', 'chánh văn phòng'].includes(uRole) ||
+                                             (uRole === 'trưởng phòng' && (sDeptLower === 'phòng hành chính' || sDeptLower === 'phòng hành chính - tổng hợp'));
 
                     if (mId === 'dashboard') {
+                        if (isCenterLeadRole) return true;
                         if (staff.allowedMenus && Array.isArray(staff.allowedMenus)) {
                             const menus = staff.allowedMenus.map(m => String(m).trim().toLowerCase());
                             return menus.includes('dashboard');
                         }
-                        return isCenterLeadRole || staff.viewAllCenter === true;
+                        return staff.viewAllCenter === true;
                     }
                     if (mId === 'projects') {
                         if (!staff.allowedMenus || !Array.isArray(staff.allowedMenus)) return isCenterLeadRole;
@@ -612,13 +618,16 @@ isLoggedIn: false,
                     if (uRole === 'admin' || uName === 'admin' || uName === 'vietnd') return true;
 
                     const key = String(menuKey).trim().toLowerCase();
-                    const isCenterLeadRole = ['giám đốc', 'phó giám đốc', 'chánh văn phòng'].includes(uRole);
+                    const uDeptLower = String(this.currentUser.dept || '').trim().toLowerCase();
+                    const isCenterLeadRole = ['giám đốc', 'phó giám đốc', 'chánh văn phòng'].includes(uRole) ||
+                                             (uRole === 'trưởng phòng' && (uDeptLower === 'phòng hành chính' || uDeptLower === 'phòng hành chính - tổng hợp'));
 
                     if (key === 'dashboard') {
+                        if (isCenterLeadRole) return true;
                         if (this.currentUser.allowedMenus && this.currentUser.allowedMenus.length > 0) {
                             return this.currentUser.allowedMenus.map(m => String(m).trim().toLowerCase()).includes('dashboard');
                         }
-                        return isCenterLeadRole || this.currentUser.viewAllCenter === true;
+                        return this.currentUser.viewAllCenter === true;
                     }
                     if (key === 'contracts') {
                         const uRealName = String(this.currentUser.name || '').trim().toLowerCase();

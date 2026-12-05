@@ -3,10 +3,8 @@ window.AppDashboardModule = {
     dashboardFilter: {
         scope: 'all', // 'all' | 'managed' | 'dept'
         department: 'all',
-        periodType: 'all', // 'all' | 'month' | 'quarter' | 'year'
-        year: String(new Date().getFullYear() || 2026),
-        month: new Date().getMonth() + 1,
-        quarter: Math.ceil((new Date().getMonth() + 1) / 3)
+        periodType: 'all', // 'all' | 'q1' | 'q2' | 'q3' | 'q4' | 'h1' | 'h2' | 'year'
+        year: String(new Date().getFullYear() || 2026)
     },
     dashboardDirFilter: {
         status: 'all', // 'all' | 'Chưa phản hồi' | 'Đang thực hiện' | 'Đã hoàn thành'
@@ -76,13 +74,16 @@ window.AppDashboardModule = {
 
         if (f.periodType && f.periodType !== 'all') {
             const selYear = parseInt(f.year) || 2026;
-            const selMonth = parseInt(f.month) || 1;
-            const selQuarter = parseInt(f.quarter) || 1;
             list = list.filter(t => {
                 const info = this.parseTaskDate ? this.parseTaskDate(t) : { year: Number(t.year) || 2026, month: Number(t.month) || 1, quarter: 1 };
-                if (f.periodType === 'year') return info.year === selYear;
-                if (f.periodType === 'quarter') return info.year === selYear && info.quarter === selQuarter;
-                if (f.periodType === 'month') return info.year === selYear && info.month === selMonth;
+                if (info.year !== selYear) return false;
+                if (f.periodType === 'year') return true;
+                if (f.periodType === 'q1') return info.month >= 1 && info.month <= 3;
+                if (f.periodType === 'q2') return info.month >= 4 && info.month <= 6;
+                if (f.periodType === 'q3') return info.month >= 7 && info.month <= 9;
+                if (f.periodType === 'q4') return info.month >= 10 && info.month <= 12;
+                if (f.periodType === 'h1') return info.month >= 1 && info.month <= 6;
+                if (f.periodType === 'h2') return info.month >= 7 && info.month <= 12;
                 return true;
             });
         }
@@ -220,10 +221,123 @@ window.AppDashboardModule = {
         };
     },
 
-    get dashboardDeptComparison() {
-        const tasks = this.dashboardScopedTasks;
-        let depts = this.dashboardBusinessDepartments;
+    isTaskCompletedLate(task) {
+        if (!task || task.status !== 'Đã hoàn thành') return false;
+        if (!task.deadline || !task.actualDate) return false;
+        const dlTs = this.getDeadlineTimestamp ? this.getDeadlineTimestamp(task.deadline) : Infinity;
+        const actTs = this.getDeadlineTimestamp ? this.getDeadlineTimestamp(task.actualDate) : Infinity;
+        if (dlTs === Infinity || actTs === Infinity) return false;
+        return actTs > dlTs;
+    },
 
+    formatPct1(count, total) {
+        if (!total || total <= 0) return 0;
+        return Math.round((count / total) * 1000) / 10;
+    },
+
+    getDashboardPeriodLabel() {
+        const f = this.dashboardFilter || {};
+        const y = f.year || '2026';
+        switch (f.periodType) {
+            case 'q1': return 'Quý 1 năm ' + y;
+            case 'q2': return 'Quý 2 năm ' + y;
+            case 'q3': return 'Quý 3 năm ' + y;
+            case 'q4': return 'Quý 4 năm ' + y;
+            case 'h1': return '6 tháng đầu năm ' + y;
+            case 'h2': return '6 tháng cuối năm ' + y;
+            case 'year': return 'Năm ' + y;
+            default: return 'Tất cả các kỳ';
+        }
+    },
+
+    buildDeptProgressReportRows(tasksList, deptsList) {
+        const tasks = Array.isArray(tasksList) ? tasksList : [];
+        const depts = Array.isArray(deptsList) ? deptsList : [];
+
+        const rows = depts.map(deptName => {
+            const dLower = String(deptName || '').trim().toLowerCase();
+            const hostTasks = tasks.filter(t => String(t.department || '').trim().toLowerCase() === dLower);
+            const collabCount = tasks.filter(t =>
+                Array.isArray(t.collabDepartments) &&
+                t.collabDepartments.some(cd => String(cd || '').trim().toLowerCase() === dLower)
+            ).length;
+
+            let doneOnTime = 0, doneLate = 0, pendingOnTime = 0, pendingOverdue = 0, keyTasks = 0, pendingDirs = 0;
+            hostTasks.forEach(t => {
+                if (t.status === 'Đã hoàn thành') {
+                    if (this.isTaskCompletedLate(t)) doneLate++;
+                    else doneOnTime++;
+                } else {
+                    if (this.isTaskOverdue && this.isTaskOverdue(t)) pendingOverdue++;
+                    else pendingOnTime++;
+                }
+
+                if (Number(t.weight) >= 4 || (t.workType && t.workType.includes('Cục'))) keyTasks++;
+                const vDirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(t) : [];
+                vDirs.forEach(d => {
+                    if (this.getDirectionEffectiveStatus(d, t) !== 'Đã hoàn thành') pendingDirs++;
+                });
+            });
+
+            const total = hostTasks.length;
+            const completed = doneOnTime + doneLate;
+            const inProgress = pendingOnTime;
+            const overdue = pendingOverdue;
+            const isManaged = this.dashboardManagedDepts.some(m => m.toLowerCase() === dLower);
+
+            const noteParts = [];
+            if (collabCount > 0) noteParts.push('Phối hợp: ' + collabCount);
+            if (pendingDirs > 0) noteParts.push('CĐ chờ: ' + pendingDirs);
+
+            return {
+                name: deptName,
+                shortName: deptName.replace(/^Phòng\s+/i, 'P. '),
+                total,
+                collabCount,
+                doneOnTime,
+                doneOnTimeRate: this.formatPct1(doneOnTime, total),
+                doneLate,
+                doneLateRate: this.formatPct1(doneLate, total),
+                pendingOnTime,
+                pendingOnTimeRate: this.formatPct1(pendingOnTime, total),
+                pendingOverdue,
+                pendingOverdueRate: this.formatPct1(pendingOverdue, total),
+                completed,
+                inProgress,
+                overdue,
+                completionRate: this.formatPct1(completed, total),
+                overdueRate: this.formatPct1(overdue, total),
+                keyTasks,
+                pendingDirs,
+                isManaged,
+                note: noteParts.join(' • ')
+            };
+        });
+
+        const totTotal = rows.reduce((s, r) => s + r.total, 0);
+        const totDoneOnTime = rows.reduce((s, r) => s + r.doneOnTime, 0);
+        const totDoneLate = rows.reduce((s, r) => s + r.doneLate, 0);
+        const totPendingOnTime = rows.reduce((s, r) => s + r.pendingOnTime, 0);
+        const totPendingOverdue = rows.reduce((s, r) => s + r.pendingOverdue, 0);
+
+        return {
+            rows,
+            totals: {
+                total: totTotal,
+                doneOnTime: totDoneOnTime,
+                doneOnTimeRate: this.formatPct1(totDoneOnTime, totTotal),
+                doneLate: totDoneLate,
+                doneLateRate: this.formatPct1(totDoneLate, totTotal),
+                pendingOnTime: totPendingOnTime,
+                pendingOnTimeRate: this.formatPct1(totPendingOnTime, totTotal),
+                pendingOverdue: totPendingOverdue,
+                pendingOverdueRate: this.formatPct1(totPendingOverdue, totTotal)
+            }
+        };
+    },
+
+    get dashboardDeptReport() {
+        let depts = this.dashboardBusinessDepartments;
         if (this.dashboardFilter.scope === 'managed' && this.dashboardManagedDepts.length > 0) {
             const mLower = this.dashboardManagedDepts.map(d => d.toLowerCase());
             depts = depts.filter(d => mLower.includes(d.toLowerCase()));
@@ -231,52 +345,82 @@ window.AppDashboardModule = {
             const target = String(this.dashboardFilter.department).toLowerCase();
             depts = depts.filter(d => d.toLowerCase() === target);
         }
+        return this.buildDeptProgressReportRows(this.dashboardScopedTasks, depts);
+    },
 
-        const rows = depts.map(deptName => {
-            const dLower = deptName.toLowerCase();
-            const hostTasks = tasks.filter(t => String(t.department || '').trim().toLowerCase() === dLower);
-            const collabCount = tasks.filter(t =>
-                Array.isArray(t.collabDepartments) &&
-                t.collabDepartments.some(cd => String(cd || '').trim().toLowerCase() === dLower)
-            ).length;
+    get dashboardDeptComparison() {
+        return this.dashboardDeptReport.rows;
+    },
 
-            let completed = 0, inProgress = 0, overdue = 0, keyTasks = 0, pendingDirs = 0;
-            hostTasks.forEach(t => {
-                if (t.status === 'Đã hoàn thành') completed++;
-                else if (this.isTaskOverdue && this.isTaskOverdue(t)) overdue++;
-                else inProgress++;
+    get statsDeptReport() {
+        const scopedL1 = (this.getScopedTasks ? this.getScopedTasks() : []).filter(t => !t.parentId);
+        let depts = this.dashboardBusinessDepartments;
+        if (!this.canViewAllCenterTasks() && this.currentUser && this.currentUser.dept) {
+            const myDept = String(this.currentUser.dept).trim().toLowerCase();
+            depts = depts.filter(d => d.toLowerCase() === myDept || scopedL1.some(t => String(t.department || '').trim().toLowerCase() === d.toLowerCase()));
+        }
+        return this.buildDeptProgressReportRows(scopedL1, depts);
+    },
 
-                if (Number(t.weight) >= 4 || (t.workType && t.workType.includes('Cục'))) keyTasks++;
-                const vDirs = this.getVisibleDirectionsForTask ? this.getVisibleDirectionsForTask(t) : [];
-                vDirs.forEach(d => {
-                    if (this.getDirectionEffectiveStatus(d, t) !== 'Đã hoàn thành') {
-                        pendingDirs++;
-                    }
-                });
+    exportDeptProgressReportExcel(source) {
+        try {
+            if (typeof XLSX === 'undefined') return alert('Thư viện xuất Excel chưa sẵn sàng!');
+            const rep = source === 'stats' ? this.statsDeptReport : this.dashboardDeptReport;
+            const periodTitle = source === 'stats' ? ('Kỳ báo cáo Tab Thống kê') : this.getDashboardPeriodLabel();
+            const aoa = [
+                ['BÁO CÁO TIẾN ĐỘ THỰC HIỆN NHIỆM VỤ CÁC PHÒNG BAN - TRUNG TÂM CED (' + periodTitle + ')'],
+                ['TT', 'Đơn vị', 'Tổng số nhiệm vụ được giao', 'Nhiệm vụ hoàn thành', '', '', '', 'Nhiệm vụ chưa hoàn thành', '', '', '', 'Ghi chú'],
+                ['', '', '', 'Đúng hạn', '', 'Quá hạn', '', 'Đúng hạn', '', 'Quá hạn', '', ''],
+                ['', '', '', 'Số lượng', 'Tỷ lệ %', 'Số lượng', 'Tỷ lệ %', 'Số lượng', 'Tỷ lệ %', 'Số lượng', 'Tỷ lệ %', '']
+            ];
+            rep.rows.forEach((r, idx) => {
+                aoa.push([
+                    idx + 1, r.name, r.total,
+                    r.doneOnTime, r.doneOnTimeRate,
+                    r.doneLate, r.doneLateRate,
+                    r.pendingOnTime, r.pendingOnTimeRate,
+                    r.pendingOverdue, r.pendingOverdueRate,
+                    r.note || ''
+                ]);
             });
+            const t = rep.totals;
+            aoa.push([
+                '', 'Tổng cộng', t.total,
+                t.doneOnTime, t.doneOnTimeRate,
+                t.doneLate, t.doneLateRate,
+                t.pendingOnTime, t.pendingOnTimeRate,
+                t.pendingOverdue, t.pendingOverdueRate,
+                ''
+            ]);
 
-            const total = hostTasks.length;
-            const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
-            const overdueRate = total > 0 ? Math.round((overdue / total) * 100) : 0;
-            const isManaged = this.dashboardManagedDepts.some(m => m.toLowerCase() === dLower);
-
-            return {
-                name: deptName,
-                shortName: deptName.replace(/^Phòng\s+/i, 'P. '),
-                total,
-                collabCount,
-                completed,
-                inProgress,
-                overdue,
-                completionRate,
-                overdueRate,
-                keyTasks,
-                pendingDirs,
-                isManaged
-            };
-        });
-
-        return rows.sort((a, b) => (b.overdue - a.overdue) || (b.total - a.total));
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!merges'] = [
+                { s: { r: 0, c: 0 }, e: { r: 0, c: 11 } },
+                { s: { r: 1, c: 0 }, e: { r: 3, c: 0 } },
+                { s: { r: 1, c: 1 }, e: { r: 3, c: 1 } },
+                { s: { r: 1, c: 2 }, e: { r: 3, c: 2 } },
+                { s: { r: 1, c: 3 }, e: { r: 1, c: 6 } },
+                { s: { r: 1, c: 7 }, e: { r: 1, c: 10 } },
+                { s: { r: 1, c: 11 }, e: { r: 3, c: 11 } },
+                { s: { r: 2, c: 3 }, e: { r: 2, c: 4 } },
+                { s: { r: 2, c: 5 }, e: { r: 2, c: 6 } },
+                { s: { r: 2, c: 7 }, e: { r: 2, c: 8 } },
+                { s: { r: 2, c: 9 }, e: { r: 2, c: 10 } }
+            ];
+            ws['!cols'] = [
+                { wch: 6 }, { wch: 36 }, { wch: 16 },
+                { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
+                { wch: 10 }, { wch: 10 }, { wch: 10 }, { wch: 10 },
+                { wch: 24 }
+            ];
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'BaoCaoTienDoPhong');
+            const dateTag = this.formatTodayFileDate ? this.formatTodayFileDate() : 'CED';
+            XLSX.writeFile(wb, `Bao_Cao_Tien_Do_Cac_Phong_${dateTag}.xlsx`);
+            this.triggerToast('Đã xuất Excel Bảng Báo cáo tiến độ các phòng ban!');
+        } catch (err) {
+            alert('Lỗi xuất Excel báo cáo tiến độ: ' + (err?.message || err));
+        }
     },
 
     get dashboardCriticalTasks() {
@@ -344,6 +488,9 @@ window.AppDashboardModule = {
         } else if (extraFilter === 'completed') {
             this.workFilter.status = 'Đã hoàn thành';
             this.workFilter.hideCompleted = false;
+        } else if (extraFilter === 'in_progress') {
+            this.workFilter.status = 'Đang thực hiện';
+            this.workFilter.hideCompleted = true;
         } else if (extraFilter === 'inter_dept') {
             this.workFilter.coordRole = 'inter_dept';
             this.workFilter.hideCompleted = false;
