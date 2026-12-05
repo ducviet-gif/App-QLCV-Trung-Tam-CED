@@ -13,7 +13,7 @@ function isDirectorateRoleServer(user) {
 
 function isDeptLeadershipRoleServer(user) {
   const r = String((user && user.role) || '').trim();
-  return r === 'Trưởng phòng' || r === 'Phó phòng';
+  return r === 'Trưởng phòng' || r === 'Phó phòng' || r === 'Chánh Văn phòng';
 }
 
 function isSameDeptServer(deptA, deptB) {
@@ -83,10 +83,11 @@ function saveTaskToSheet(taskData, currentUser) {
   const checklistStr = JSON.stringify(taskData.checklist || []);
   const createdAtVal = taskData.createdAt || (oldTask && oldTask[21]) || Date.now();
   const assignedByVal = String(taskData.assignedBy || (oldTask && oldTask[23]) || (!oldTask && currentUser ? currentUser.name : '') || '').trim();
-  const hostDeptTrim = String(taskData.department || '').trim();
+  const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
+  const hostDeptTrim = normDeptFn(taskData.department || '');
   const rawCollabDepts = Array.isArray(taskData.collabDepartments) ? taskData.collabDepartments : [];
   const cleanCollabDepts = Array.from(new Set(
-    rawCollabDepts.map(d => String(d || '').trim()).filter(d => d && d.toLowerCase() !== hostDeptTrim.toLowerCase())
+    rawCollabDepts.map(d => normDeptFn(d)).filter(d => d && d.toLowerCase() !== hostDeptTrim.toLowerCase())
   ));
   const collabDeptsStr = JSON.stringify(cleanCollabDepts);
 
@@ -209,7 +210,7 @@ function notifyTaskEmail(task, actor, actionTitle) {
     const sEmail = String(cfgRows[i][18] || '').trim(); // Cột S (18)
     if (!sEmail || sName === String((actor && actor.name) || '').trim().toLowerCase()) continue;
     const isDirectTarget = targetNames.includes(sName);
-    const isCollabDeptLeader = collabDeptsLower.length > 0 && collabDeptsLower.includes(sDept) && (sRole === 'Trưởng phòng' || sRole === 'Phó phòng');
+    const isCollabDeptLeader = collabDeptsLower.length > 0 && collabDeptsLower.includes(sDept) && (sRole === 'Trưởng phòng' || sRole === 'Phó phòng' || sRole === 'Chánh Văn phòng');
     if ((isDirectTarget || isCollabDeptLeader) && !emails.includes(sEmail)) {
       emails.push(sEmail);
     }
@@ -899,11 +900,12 @@ function saveConfigToSheet(configData, currentUser) {
   cfgSheet.getRange('AC1').setValue('staff_view_all_center').setFontWeight('bold').setBackground('#e0f2fe');
 
   if (configData.staff && configData.staff.length > 0) {
+    const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
     const staffArr = configData.staff.map(s => [
       s.id,
       s.name,
       s.role,
-      s.dept,
+      normDeptFn(s.dept || ''),
       s.username,
       s.password,
       s.status || 'Active',
@@ -931,8 +933,10 @@ function saveConfigToSheet(configData, currentUser) {
   }
 
   if (configData.departments && configData.departments.length > 0) {
-    const deptArr = configData.departments.map(d => [typeof d === 'object' && d ? (d.name || '') : String(d)]);
-    cfgSheet.getRange(2, 11, deptArr.length, 1).setValues(deptArr);
+    const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
+    const uniqueDepts = Array.from(new Set(configData.departments.map(d => normDeptFn(typeof d === 'object' && d ? (d.name || '') : String(d))).filter(Boolean)));
+    const deptArr = uniqueDepts.map(name => [name]);
+    if (deptArr.length > 0) cfgSheet.getRange(2, 11, deptArr.length, 1).setValues(deptArr);
   }
 
   if (configData.roles && configData.roles.length > 0) {

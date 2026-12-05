@@ -362,7 +362,9 @@ window.AppDashboardModule = {
             this.editForm.isSubtask = false;
             this.editForm.parentId = '';
             this.editForm.assignedBy = this.currentUser?.name || '';
-            if (this.dashboardFilter.scope === 'dept' && this.dashboardFilter.department !== 'all') {
+            if (!this.isAdmin() && !this.isDirectorate() && this.currentUser && this.currentUser.dept) {
+                this.editForm.department = this.currentUser.dept;
+            } else if (this.dashboardFilter.scope === 'dept' && this.dashboardFilter.department !== 'all') {
                 this.editForm.department = this.dashboardFilter.department;
             } else if (this.dashboardFilter.scope === 'managed' && this.dashboardManagedDepts.length > 0) {
                 this.editForm.department = this.dashboardManagedDepts[0];

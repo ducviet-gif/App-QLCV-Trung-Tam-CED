@@ -2765,6 +2765,9 @@ login() {
                     if (r === 'Giám đốc' || r === 'Phó Giám đốc') {
                         const bgdDept = (this.config.departments || []).find(d => String(d.name || d).trim().toLowerCase() === 'ban giám đốc');
                         if (bgdDept) this.staffEditForm.dept = bgdDept.name || bgdDept;
+                    } else if (r === 'Chánh Văn phòng') {
+                        const hcDept = (this.config.departments || []).find(d => String(d.name || d).trim().toLowerCase() === 'phòng hành chính');
+                        this.staffEditForm.dept = hcDept ? (hcDept.name || hcDept) : 'Phòng Hành chính';
                     }
                 },
 

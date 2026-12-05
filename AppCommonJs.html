@@ -95,7 +95,7 @@ isLoggedIn: false,
                         { id: 1, name: 'Phòng Tư vấn & Chuyển giao công nghệ' },
                         { id: 2, name: 'Phòng Cơ sở dữ liệu & Chuyển đổi số' },
                         { id: 3, name: 'Phòng Kế hoạch - Tài chính' },
-                        { id: 4, name: 'Phòng Hành chính - Tổng hợp' }
+                        { id: 4, name: 'Phòng Hành chính' }
                     ],
                     workTypes: ['Nhiệm vụ Cục', 'Nhiệm vụ Trung tâm', 'Theo kế hoạch', 'Thường xuyên', 'Đột xuất'],
                     contractPartners: ['Tập đoàn FPT', 'Tập đoàn Viettel', 'Tập đoàn VNPT', 'Công ty MISA', 'Trường Đại học Bách Khoa'],
@@ -108,7 +108,7 @@ isLoggedIn: false,
                         { id: '4', name: 'Nguyễn Mai Trang', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'trangnm', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'trangnm@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
                         { id: '5', name: 'Nguyễn Anh Kinh', role: 'Chuyên viên', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'kinhna', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'kinhna@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
                         { id: '6', name: 'Nguyễn Hoàng My', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'mynh', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'mynh@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính - Tổng hợp', username: 'huongnt', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính', username: 'huongnt', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
                         { id: '8', name: 'Nguyễn Quốc Tuấn', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'tuannq', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'tuannq@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] }
                     ]
                 },
@@ -342,7 +342,7 @@ isLoggedIn: false,
                 isDeptLeader(user) {
                     const u = user || this.currentUser;
                     const r = String((u && u.role) || '').trim();
-                    return r === 'Trưởng phòng' || r === 'Phó phòng';
+                    return r === 'Trưởng phòng' || r === 'Phó phòng' || r === 'Chánh Văn phòng';
                 },
 
                 canViewAllCenterTasks(user) {

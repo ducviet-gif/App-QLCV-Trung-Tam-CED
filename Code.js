@@ -54,6 +54,16 @@ function findSheet(ss, possibleNames, headerKeywords) {
   return null;
 }
 
+function normalizeDepartmentNameServer(name) {
+  const raw = String(name || '').trim();
+  if (!raw) return '';
+  const low = raw.toLowerCase().replace(/\s+/g, ' ').replace(/[–—]/g, '-');
+  if (low === 'phòng hành chính - tổng hợp' || low === 'phong hanh chinh - tong hop' || low === 'phòng hành chính tổng hợp') {
+    return 'Phòng Hành chính';
+  }
+  return raw;
+}
+
 function getTasksSheet(ss) {
   let s = findSheet(ss, ['Tasks', 'NhiemVu', 'Nhiệm vụ', 'Nhiem_Vu', 'DanhSachNhiemVu'], ['department', 'phongban', 'lead', 'chutri', 'title']);
   if (!s) s = ss.getSheetByName(SHEETS.TASKS) || ss.insertSheet(SHEETS.TASKS);
@@ -238,7 +248,7 @@ function fetchAllAppData() {
         
         // Chuẩn hóa và đảm bảo mapping đầy đủ các trường
         obj.id = String(row[0] || obj.id || '');
-        obj.department = String(row[1] || obj.department || '');
+        obj.department = normalizeDepartmentNameServer(row[1] || obj.department || '');
         obj.workType = String(row[2] || obj.workType || 'Theo kế hoạch');
         obj.year = row[3] !== undefined && row[3] !== '' ? Number(row[3]) : (Number(obj.year) || 2026);
         obj.month = row[4] !== undefined && row[4] !== '' ? Number(row[4]) : (Number(obj.month) || 10);
@@ -324,10 +334,10 @@ function fetchAllAppData() {
           try {
             const parsedCd = typeof rawCollabDepts === 'string' ? JSON.parse(rawCollabDepts) : rawCollabDepts;
             if (Array.isArray(parsedCd)) {
-              obj.collabDepartments = parsedCd.map(x => String(x || '').trim()).filter(Boolean);
+              obj.collabDepartments = Array.from(new Set(parsedCd.map(x => normalizeDepartmentNameServer(x)).filter(Boolean)));
             }
           } catch(e) {
-            obj.collabDepartments = String(rawCollabDepts).split(',').map(x => x.trim()).filter(Boolean);
+            obj.collabDepartments = Array.from(new Set(String(rawCollabDepts).split(',').map(x => normalizeDepartmentNameServer(x)).filter(Boolean)));
           }
         }
 
@@ -471,22 +481,23 @@ function fetchAllAppData() {
             try {
               const parsedMd = typeof r[26] === 'string' ? JSON.parse(r[26]) : r[26];
               if (Array.isArray(parsedMd)) {
-                managedDepts = parsedMd.map(x => String(x || '').trim()).filter(Boolean);
+                managedDepts = Array.from(new Set(parsedMd.map(x => normalizeDepartmentNameServer(x)).filter(Boolean)));
               }
             } catch(e) {
-              managedDepts = String(r[26]).split(',').map(x => x.trim()).filter(Boolean);
+              managedDepts = Array.from(new Set(String(r[26]).split(',').map(x => normalizeDepartmentNameServer(x)).filter(Boolean)));
             }
           }
 
           // Cột AC (index 28): Quyền theo dõi toàn Trung tâm (Cấp 1) cho Chánh Văn phòng hoặc người được phân công
           const rawViewAll = r[28];
           const viewAllCenter = isCenterRole || String(rawViewAll || '').trim().toUpperCase() === 'TRUE' || rawViewAll === true;
+          const normStaffDept = normalizeDepartmentNameServer(r[3] || '') || (sRole === 'Chánh Văn phòng' ? 'Phòng Hành chính' : '');
 
           staff.push({
             id: String(r[0]),
             name: String(r[1]).trim(),
             role: sRole,
-            dept: String(r[3] || '').trim(),
+            dept: normStaffDept,
             username: String(r[4] || '').trim().toLowerCase(),
             password: String(r[5] !== undefined && r[5] !== null ? r[5] : '123').trim(),
             status: String(r[6] || 'Active').trim() === 'Inactive' ? 'Inactive' : 'Active',
@@ -498,7 +509,12 @@ function fetchAllAppData() {
             viewAllCenter: viewAllCenter
           });
         }
-        if (r[10] && String(r[10]).trim() !== '') departments.push({ id: i, name: String(r[10]).trim() }); // Cột K (10)
+        if (r[10] && String(r[10]).trim() !== '') {
+          const normDept = normalizeDepartmentNameServer(r[10]);
+          if (normDept && !departments.some(d => String(d.name || '').toLowerCase() === normDept.toLowerCase())) {
+            departments.push({ id: i, name: normDept }); // Cột K (10)
+          }
+        }
         if (r[12] && String(r[12]).trim() !== '') roles.push(String(r[12]).trim()); // Cột M (12)
         if (r[14] && String(r[14]).trim() !== '') workTypes.push(String(r[14]).trim()); // Cột O (14)
         if (r[16] && String(r[16]).trim() !== '') contractPartners.push(String(r[16]).trim()); // Cột Q (16)
@@ -516,7 +532,7 @@ function fetchAllAppData() {
         { id: '4', name: 'Nguyễn Mai Trang', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'trangnm', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'trangnm@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'], managedDepts: [], viewAllCenter: false },
         { id: '5', name: 'Nguyễn Anh Kinh', role: 'Chuyên viên', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'kinhna', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'kinhna@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'], managedDepts: [], viewAllCenter: false },
         { id: '6', name: 'Nguyễn Hoàng My', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'mynh', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'mynh@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'], managedDepts: [], viewAllCenter: false },
-        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính - Tổng hợp', username: 'huongnt', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'], managedDepts: [], viewAllCenter: false },
+        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính', username: 'huongnt', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'], managedDepts: [], viewAllCenter: false },
         { id: '8', name: 'Nguyễn Quốc Tuấn', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'tuannq', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'tuannq@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'], managedDepts: [], viewAllCenter: false }
       );
     }
@@ -527,7 +543,7 @@ function fetchAllAppData() {
       'Phòng Tư vấn & Chuyển giao công nghệ',
       'Phòng Cơ sở dữ liệu & Chuyển đổi số',
       'Phòng Kế hoạch - Tài chính',
-      'Phòng Hành chính - Tổng hợp'
+      'Phòng Hành chính'
     ];
     const defaultRoles = ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Chánh Văn phòng', 'Trưởng phòng', 'Phó phòng', 'Trưởng nhóm', 'Chuyên viên'];
     const defaultWorkTypes = ['Nhiệm vụ Cục', 'Nhiệm vụ Trung tâm', 'Theo kế hoạch', 'Thường xuyên', 'Đột xuất'];
