@@ -1,0 +1,1209 @@
+
+<!-- ======================= MODAL CẬP NHẬT TRẠNG THÁI HÀNG LOẠT (CHỌN 1 HOẶC NHIỀU DÒNG / TẤT CẢ) ======================= -->
+<div x-show="showTsBatchStatusModal" x-cloak @click.self="showTsBatchStatusModal = false" 
+     class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div @click.away="showTsBatchStatusModal = false" 
+         class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <!-- Header -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-700 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-check-double text-amber-300"></i>
+                <div>
+                    <div class="font-bold text-sm sm:text-base">CẬP NHẬT TRẠNG THÁI HÀNG LOẠT</div>
+                    <div class="text-[11px] text-emerald-200">
+                        Áp dụng đồng thời cho <strong class="text-white font-black" x-text="tsContractSelection.length"></strong> trường được chọn
+                    </div>
+                </div>
+            </div>
+            <button @click="showTsBatchStatusModal = false" class="text-white/70 hover:text-white p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form @submit.prevent="executeBatchUpdateTsContracts()" class="p-5 space-y-4 text-xs">
+            <!-- Danh sách trường đang chọn -->
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
+                <div class="flex justify-between items-center text-[11px] font-bold text-slate-600">
+                    <span>DANH SÁCH MÃ TRƯỜNG ĐÃ CHỌN (<span x-text="tsContractSelection.length"></span> TRƯỜNG):</span>
+                    <button type="button" @click="clearTsContractSelection(); showTsBatchStatusModal = false;" class="text-rose-600 hover:underline text-[10px]">Bỏ chọn tất cả</button>
+                </div>
+                <div class="max-h-20 overflow-y-auto custom-scroll flex flex-wrap gap-1 p-1 bg-white rounded-lg border border-slate-200">
+                    <template x-for="code in tsContractSelection" :key="code">
+                        <span class="inline-flex items-center gap-1 font-mono font-bold text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200 px-1.5 py-0.2 rounded">
+                            <span x-text="code"></span>
+                            <button type="button" @click.stop="toggleSelectTsContract(code)" class="text-slate-400 hover:text-rose-600 text-[10px] font-black">&times;</button>
+                        </span>
+                    </template>
+                </div>
+            </div>
+
+            <!-- Các mục cập nhật trạng thái -->
+            <div class="space-y-2.5">
+                <div class="text-[11px] font-bold text-slate-700 uppercase">
+                    Chọn các giai đoạn cần cập nhật <span class="text-slate-400 font-normal lowercase">(tích chọn mục bạn muốn thay đổi)</span>:
+                </div>
+
+                <!-- 1. Tiến độ Hợp đồng -->
+                <div class="p-2.5 rounded-xl border transition flex items-center justify-between gap-3"
+                     :class="tsBatchForm.updateHd ? 'bg-emerald-50/50 border-emerald-300' : 'bg-slate-50/50 border-slate-200'">
+                    <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                        <input type="checkbox" x-model="tsBatchForm.updateHd" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300">
+                        <span>1. Tiến Độ Hợp Đồng (HĐ)</span>
+                    </label>
+                    <select x-model="tsBatchForm.hdState" :disabled="!tsBatchForm.updateHd" 
+                            class="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold disabled:opacity-50 disabled:bg-slate-100">
+                        <option value="Đang dự thảo">⏳ Đang dự thảo</option>
+                        <option value="Đã gửi bản mềm">📨 Đã gửi bản mềm</option>
+                        <option value="Đã nhận bản cứng">✅ Đã nhận bản cứng</option>
+                    </select>
+                </div>
+
+                <!-- 2. Tiến độ Phụ lục HĐ -->
+                <div class="p-2.5 rounded-xl border transition flex items-center justify-between gap-3"
+                     :class="tsBatchForm.updatePl ? 'bg-purple-50/50 border-purple-300' : 'bg-slate-50/50 border-slate-200'">
+                    <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                        <input type="checkbox" x-model="tsBatchForm.updatePl" class="w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-slate-300">
+                        <span>2. Tiến Độ Phụ Lục HĐ</span>
+                    </label>
+                    <select x-model="tsBatchForm.plState" :disabled="!tsBatchForm.updatePl" 
+                            class="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold disabled:opacity-50 disabled:bg-slate-100">
+                        <option value="Không">⚪ Không có PL</option>
+                        <option value="Đang dự thảo">⏳ Đang dự thảo</option>
+                        <option value="Đã gửi bản mềm">📨 Đã gửi bản mềm</option>
+                        <option value="Đã nhận bản cứng">✅ Đã nhận bản cứng</option>
+                    </select>
+                </div>
+
+                <!-- 3. Biên bản NTTL -->
+                <div class="p-2.5 rounded-xl border transition flex items-center justify-between gap-3"
+                     :class="tsBatchForm.updateTl ? 'bg-blue-50/50 border-blue-300' : 'bg-slate-50/50 border-slate-200'">
+                    <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                        <input type="checkbox" x-model="tsBatchForm.updateTl" class="w-4 h-4 rounded text-blue-600 focus:ring-blue-500 border-slate-300">
+                        <span>3. Biên Bản NTTL (Thanh lý)</span>
+                    </label>
+                    <select x-model="tsBatchForm.tlState" :disabled="!tsBatchForm.updateTl" 
+                            class="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-bold disabled:opacity-50 disabled:bg-slate-100">
+                        <option value="Đang dự thảo">⏳ Đang dự thảo</option>
+                        <option value="Đã gửi bản mềm">📨 Đã gửi bản mềm</option>
+                        <option value="Đã nhận bản cứng">✅ Đã nhận bản cứng</option>
+                    </select>
+                </div>
+
+                <!-- 4. Bàn giao ĐHBK & Viettel -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div class="p-2.5 rounded-xl border transition flex items-center justify-between gap-2"
+                         :class="tsBatchForm.updateBk ? 'bg-sky-50/50 border-sky-300' : 'bg-slate-50/50 border-slate-200'">
+                        <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800 text-[11px]">
+                            <input type="checkbox" x-model="tsBatchForm.updateBk" class="w-4 h-4 rounded text-sky-600 focus:ring-sky-500 border-slate-300">
+                            <span>Bàn giao ĐHBK</span>
+                        </label>
+                        <select x-model="tsBatchForm.bkHanded" :disabled="!tsBatchForm.updateBk" 
+                                class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold disabled:opacity-50">
+                            <option :value="true">✅ Đã bàn giao</option>
+                            <option :value="false">⏳ Chưa bàn giao</option>
+                        </select>
+                    </div>
+
+                    <div class="p-2.5 rounded-xl border transition flex items-center justify-between gap-2"
+                         :class="tsBatchForm.updateVt ? 'bg-teal-50/50 border-teal-300' : 'bg-slate-50/50 border-slate-200'">
+                        <label class="flex items-center gap-2 cursor-pointer font-bold text-slate-800 text-[11px]">
+                            <input type="checkbox" x-model="tsBatchForm.updateVt" class="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 border-slate-300">
+                            <span>Bàn giao Viettel</span>
+                        </label>
+                        <select x-model="tsBatchForm.vtHanded" :disabled="!tsBatchForm.updateVt" 
+                                class="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold disabled:opacity-50">
+                            <option :value="true">✅ Đã bàn giao</option>
+                            <option :value="false">⏳ Chưa bàn giao</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Ghi chú chung -->
+                <div>
+                    <label class="block font-bold text-slate-700 text-[11px] mb-1">Ghi chú tiến độ chung (lưu vào lịch sử các trường)</label>
+                    <textarea x-model="tsBatchForm.note" rows="2" placeholder="Nhập ghi chú cập nhật hàng loạt..." 
+                              class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-emerald-500 focus:bg-white"></textarea>
+                </div>
+            </div>
+
+            <!-- Footer buttons -->
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" @click="showTsBatchStatusModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition">
+                    Hủy Bỏ
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold transition shadow-md shadow-emerald-200 flex items-center gap-1.5">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Lưu Cập Nhật Cho <span x-text="tsContractSelection.length"></span> Trường</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ======================= MODAL CẬP NHẬT TIẾN ĐỘ 1-CHẠM (3 TRẠNG THÁI) ======================= -->
+    <div x-show="showTsStagePopup" x-cloak @click.self="showTsStagePopup = false" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 cursor-pointer">
+        <div @click.away="showTsStagePopup = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <!-- Header -->
+            <div class="px-5 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-700 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-pen-nib text-amber-300"></i>
+                    <div class="font-bold text-sm">
+                        Cập Nhật Tiến Độ: 
+                        <span class="text-amber-200 font-semibold" x-text="tsStagePopupType === 'hd' ? '1. Hợp đồng (HĐ)' : (tsStagePopupType === 'pl' ? '2. Phụ lục HĐ' : '3. Biên bản NTTL')"></span>
+                    </div>
+                </div>
+                <button @click="showTsStagePopup = false" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 space-y-4 text-xs">
+                <!-- Thông tin trường -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 flex justify-between items-center">
+                    <div>
+                        <div class="font-black text-slate-800 text-sm font-mono text-emerald-800" x-text="tsStagePopupTarget?.schoolCode + ' - ' + tsStagePopupTarget?.schoolName"></div>
+                        <div class="text-[11px] text-slate-500 mt-0.5">
+                            <span x-text="tsStagePopupTarget?.groupType"></span> • 
+                            <strong class="text-emerald-700" x-text="formatNumber(tsStagePopupTarget?.paidWishes) + ' nguyện vọng'"></strong>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[10px] text-slate-400">Trạng thái hiện tại</div>
+                        <span class="px-2 py-0.5 rounded text-[11px] font-bold"
+                              :class="getStageBadgeClass(tsStagePopupType === 'hd' ? tsStagePopupTarget?.hdState : (tsStagePopupType === 'pl' ? tsStagePopupTarget?.plState : tsStagePopupTarget?.tlState))"
+                              x-text="(tsStagePopupType === 'hd' ? tsStagePopupTarget?.hdState : (tsStagePopupType === 'pl' ? tsStagePopupTarget?.plState : tsStagePopupTarget?.tlState)) || 'Chưa cập nhật'">
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Lựa chọn 3 trạng thái chuẩn hóa -->
+                <div>
+                    <label class="block text-slate-700 font-bold mb-2">Chọn trạng thái cập nhật mới <span class="text-rose-500">*</span></label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <!-- 1. Đang dự thảo -->
+                        <button type="button" @click="tsStagePopupState = 'Đang dự thảo'"
+                                class="p-3 rounded-xl border text-center transition flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                                :class="tsStagePopupState === 'Đang dự thảo' ? 'bg-amber-50 border-amber-400 ring-2 ring-amber-400 text-amber-900 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'">
+                            <i class="fa-solid fa-clock text-amber-500 text-base"></i>
+                            <span class="text-xs">Đang dự thảo</span>
+                        </button>
+
+                        <!-- 2. Đã gửi bản mềm -->
+                        <button type="button" @click="tsStagePopupState = 'Đã gửi bản mềm'"
+                                class="p-3 rounded-xl border text-center transition flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                                :class="tsStagePopupState === 'Đã gửi bản mềm' ? 'bg-blue-50 border-blue-400 ring-2 ring-blue-400 text-blue-900 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'">
+                            <i class="fa-solid fa-paper-plane text-blue-500 text-base"></i>
+                            <span class="text-xs">Đã gửi bản mềm</span>
+                        </button>
+
+                        <!-- 3. Đã nhận bản cứng -->
+                        <button type="button" @click="tsStagePopupState = 'Đã nhận bản cứng'"
+                                class="p-3 rounded-xl border text-center transition flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+                                :class="tsStagePopupState === 'Đã nhận bản cứng' ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-400 text-emerald-900 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'">
+                            <i class="fa-solid fa-circle-check text-emerald-500 text-base"></i>
+                            <span class="text-xs">Đã nhận bản cứng</span>
+                        </button>
+                    </div>
+
+                    <!-- Tùy chọn 'Không có PL' nếu type === 'pl' -->
+                    <template x-if="tsStagePopupType === 'pl'">
+                        <div class="mt-2 text-right">
+                            <button type="button" @click="tsStagePopupState = 'Không'"
+                                    class="text-xs font-semibold px-2.5 py-1 rounded border transition cursor-pointer"
+                                    :class="tsStagePopupState === 'Không' ? 'bg-slate-200 border-slate-400 text-slate-800 font-bold' : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'">
+                                <i class="fa-solid fa-ban text-[10px]"></i> Không (Không phát sinh Phụ lục cho trường này)
+                            </button>
+                        </div>
+                    </template>
+                </div>
+
+                <!-- Ghi chú tiến độ mới -->
+                <div>
+                    <label class="block text-slate-700 font-semibold mb-1">Ghi chú tiến độ (Tùy chọn)</label>
+                    <textarea x-model="tsStagePopupNote" rows="2.5" 
+                              placeholder="VD: Nhận bản cứng qua bưu điện EMS, người nhận: Cô Hoa ĐT, lưu hồ sơ CED..."
+                              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                    <div class="text-[11px] text-slate-400 mt-1 italic">* Cập nhật này sẽ tự động được lưu vào Lịch sử tiến độ của trường.</div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button @click="showTsStagePopup = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100">Đóng</button>
+                <button @click="saveTsStagePopup()" :disabled="!tsStagePopupState" 
+                        class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Lưu Trạng Thái</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL CẤU HÌNH ĐƠN GIÁ NGUYỆN VỌNG ======================= -->
+    <div x-show="showTsConfigModal" x-cloak @click.self="showTsConfigModal = false" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 cursor-pointer">
+        <div @click.away="showTsConfigModal = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-amber-700 to-amber-600 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2 font-bold text-sm">
+                    <i class="fa-solid fa-sliders text-amber-200"></i>
+                    <span>Cấu Hình Đơn Giá / Nguyện Vọng</span>
+                </div>
+                <button @click="showTsConfigModal = false" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 space-y-4 text-xs">
+                <div class="p-3 bg-amber-50 rounded-xl border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+                    <i class="fa-solid fa-circle-info mr-1 text-amber-600"></i>
+                    Khi cập nhật đơn giá mới, hệ thống sẽ <strong>tự động tính lại toàn bộ giá trị nghiệm thu</strong> của tất cả các trường và phân hiệu trên hệ thống.
+                </div>
+
+                <div>
+                    <label class="block text-slate-700 font-bold mb-1">Đơn Giá Nghiệm Thu Trung Tâm (đ/NV)</label>
+                    <input type="number" x-model.number="tsTempRateTT" 
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-black text-indigo-700 outline-none focus:ring-2 focus:ring-indigo-500">
+                    <div class="text-[10px] text-slate-400 mt-1">Đơn giá chuẩn hiện tại: <strong>3.100 đ/NV</strong></div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-700 font-bold mb-1">Đơn Giá Nghiệm Thu Viettel (đ/NV)</label>
+                    <input type="number" x-model.number="tsTempRateVT" 
+                           class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-black text-amber-700 outline-none focus:ring-2 focus:ring-amber-500">
+                    <div class="text-[10px] text-slate-400 mt-1">Đơn giá chuẩn hiện tại: <strong>1.025 đ/NV</strong></div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button @click="showTsConfigModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100">Đóng</button>
+                <button @click="saveTsRatesConfig()" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Áp Dụng & Tính Lại Toàn Bộ</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL GHI CHÚ NHANH TIẾN ĐỘ ======================= -->
+    <div x-show="showTsQuickNoteModal" x-cloak @click.self="showTsQuickNoteModal = false" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 cursor-pointer">
+        <div @click.away="showTsQuickNoteModal = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-700 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2 font-bold text-sm">
+                    <i class="fa-solid fa-comment-dots text-emerald-300"></i>
+                    <span>Ghi Chú Tiến Độ Nhanh: <span class="font-mono text-amber-200" x-text="tsQuickNoteTarget?.schoolCode"></span></span>
+                </div>
+                <button @click="showTsQuickNoteModal = false" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 space-y-3.5 text-xs">
+                <div>
+                    <div class="font-bold text-slate-800 text-sm" x-text="tsQuickNoteTarget?.schoolName"></div>
+                    <div class="text-[11px] text-slate-500 mt-0.5" x-text="tsQuickNoteTarget?.groupType"></div>
+                </div>
+
+                <div>
+                    <label class="block text-slate-700 font-semibold mb-1">Giai đoạn ghi chú</label>
+                    <select x-model="tsQuickNoteStage" class="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium">
+                        <option value="Hợp đồng">1. Hợp đồng (HĐ)</option>
+                        <option value="Phụ lục">2. Phụ lục HĐ</option>
+                        <option value="BBNTTL">3. Biên bản NTTL</option>
+                        <option value="Bàn giao BK">4. Bàn giao ĐH Bách Khoa</option>
+                        <option value="Bàn giao Viettel">5. Bàn giao Viettel</option>
+                        <option value="Chung">Ghi chú chung</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-slate-700 font-semibold mb-1">Nội dung ghi chú tiến độ mới</label>
+                    <textarea x-model="tsQuickNoteContent" rows="3" 
+                              placeholder="Nhập nội dung chi tiết (VD: Trường hẹn trả 6 bộ HĐ vào ngày 25/10, người nhận: cô Trang)..."
+                              class="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button @click="showTsQuickNoteModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100">Đóng</button>
+                <button @click="saveQuickNote()" :disabled="!tsQuickNoteContent || tsQuickNoteContent.trim() === ''" 
+                        class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-paper-plane"></i>
+                    <span>Lưu Vào Lịch Sử</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL THÊM TRƯỜNG TUYỂN SINH MỚI ======================= -->
+    <div x-show="showTsAddSchoolModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-700 text-white flex justify-between items-center shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-plus-circle text-emerald-300 text-lg"></i>
+                    <span class="font-bold text-sm">Thêm Trường Tuyển Sinh Mới</span>
+                </div>
+                <button @click="showTsAddSchoolModal = false" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                
+                <!-- Khối 1: Thông tin cơ bản -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                    <div class="font-bold text-slate-700 uppercase flex items-center gap-1.5 text-[11px]">
+                        <i class="fa-solid fa-school text-emerald-600"></i>
+                        <span>1. Thông Tin Trường & Số Nguyện Vọng</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block text-slate-600 font-semibold mb-1">Mã Trường <span class="text-rose-500">*</span></label>
+                            <input type="text" x-model="tsNewSchool.schoolCode" placeholder="VD: BKA, TLA..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg uppercase font-mono font-bold bg-white">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-slate-600 font-semibold mb-1">Tên Đầy Đủ Của Trường <span class="text-rose-500">*</span></label>
+                            <input type="text" x-model="tsNewSchool.schoolName" placeholder="Tên trường..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-slate-600 font-semibold mb-1">Khối</label>
+                            <select x-model="tsNewSchool.groupType" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white font-medium">
+                                <option value="Đại học">Khối Đại học (ĐH)</option>
+                                <option value="Cao đẳng GDNN">Khối Cao đẳng GDNN</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                        <div>
+                            <label class="block text-slate-600 font-semibold mb-1">Số NV Đã Nộp Phí</label>
+                            <input type="text" :value="formatNumber(tsNewSchool.paidWishes)" 
+                                   @input="tsNewSchool.paidWishes = parseNumber($event.target.value); tsNewSchool.amountTT = tsNewSchool.paidWishes * tsRateTT; tsNewSchool.amountVT = tsNewSchool.paidWishes * tsRateVT; $event.target.value = formatNumber(tsNewSchool.paidWishes);"
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-black text-emerald-700 text-sm bg-white font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-semibold mb-1" x-text="'Tiền Nghiệm Thu TT (' + formatNumber(tsRateTT) + ' đ/NV)'"></label>
+                            <input type="text" :value="formatNumber(tsNewSchool.amountTT)" 
+                                   @input="tsNewSchool.amountTT = parseNumber($event.target.value); $event.target.value = formatNumber(tsNewSchool.amountTT);"
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-indigo-700 bg-white font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-semibold mb-1" x-text="'Tiền Nghiệm Thu VT (' + formatNumber(tsRateVT) + ' đ/NV)'"></label>
+                            <input type="text" :value="formatNumber(tsNewSchool.amountVT)" 
+                                   @input="tsNewSchool.amountVT = parseNumber($event.target.value); $event.target.value = formatNumber(tsNewSchool.amountVT);"
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg font-bold text-amber-700 bg-white font-mono">
+                        </div>
+                    </div>
+
+                    <!-- Tích chọn ĐH Vùng / Có nhiều phân hiệu (CHỌN TỪ DANH SÁCH TRƯỜNG HIỆN CÓ) -->
+                    <div class="pt-2 border-t border-slate-200">
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox" x-model="tsNewSchool.isComposite" class="w-4 h-4 text-purple-600 rounded">
+                            <span class="font-bold text-xs text-purple-900">Là ĐH Vùng / Trường có nhiều phân hiệu (chỉ làm việc qua 1 đầu mối này)</span>
+                        </label>
+                        <template x-if="tsNewSchool.isComposite">
+                            <div class="mt-2 space-y-2 bg-purple-50/80 p-3 rounded-xl border border-purple-200">
+                                <div class="flex items-center justify-between">
+                                    <label class="block text-xs text-purple-900 font-bold">Chọn các trường con / phân hiệu trực thuộc:</label>
+                                    <span class="text-[11px] bg-purple-200/70 text-purple-900 px-2 py-0.5 rounded font-bold" x-text="(tsNewSchool.childSchoolCodes?.length || 0) + ' trường đã chọn'"></span>
+                                </div>
+
+                                <!-- Tags các trường đã chọn -->
+                                <div class="flex flex-wrap gap-1.5 min-h-[30px] p-2 bg-white rounded-lg border border-purple-200">
+                                    <template x-if="!tsNewSchool.childSchoolCodes || tsNewSchool.childSchoolCodes.length === 0">
+                                        <span class="text-[11px] text-slate-400 italic">Chưa chọn trường con nào. Hãy tìm và tích chọn bên dưới:</span>
+                                    </template>
+                                    <template x-for="cCode in (tsNewSchool.childSchoolCodes || [])" :key="'new_child_' + cCode">
+                                        <span class="inline-flex items-center gap-1.5 bg-purple-100 text-purple-900 border border-purple-300 px-2 py-0.5 rounded-full text-[11px] font-bold">
+                                            <span class="font-mono text-purple-800" x-text="cCode"></span>
+                                            <span class="font-normal text-purple-700 truncate max-w-[130px]" x-text="getSchoolNameByCode(cCode)"></span>
+                                            <button type="button" @click="removeChildSchool(tsNewSchool, cCode)" class="w-3.5 h-3.5 rounded-full bg-purple-200 hover:bg-rose-200 hover:text-rose-700 flex items-center justify-center text-[10px] leading-none transition">×</button>
+                                        </span>
+                                    </template>
+                                </div>
+
+                                <!-- Ô tìm kiếm và danh sách trường chọn -->
+                                <div class="space-y-1">
+                                    <div class="relative">
+                                        <i class="fa-solid fa-search absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+                                        <input type="text" x-model="tsChildSearch" placeholder="Gõ mã hoặc tên trường để tìm nhanh trong danh sách..." 
+                                               class="w-full pl-7 pr-7 py-1.5 border border-purple-200 rounded-lg text-xs bg-white outline-none focus:ring-1 focus:ring-purple-400">
+                                        <template x-if="tsChildSearch && tsChildSearch.trim() !== ''">
+                                            <button type="button" @click="tsChildSearch = ''" class="absolute right-2 top-2 text-slate-400 hover:text-slate-600">
+                                                <i class="fa-solid fa-circle-xmark text-xs"></i>
+                                            </button>
+                                        </template>
+                                    </div>
+                                    
+                                    <div class="max-h-36 overflow-y-auto bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+                                        <template x-for="item in getAvailableChildSchools(tsNewSchool.schoolCode)" :key="'picker_new_' + item.schoolCode">
+                                            <label class="flex items-center justify-between px-2.5 py-1.5 hover:bg-purple-50/50 cursor-pointer text-xs">
+                                                <div class="flex items-center gap-2 overflow-hidden">
+                                                    <input type="checkbox" :checked="isChildSchoolSelected(tsNewSchool, item.schoolCode)" 
+                                                           @change="toggleChildSchool(tsNewSchool, item.schoolCode)" 
+                                                           class="rounded text-purple-600 focus:ring-purple-400">
+                                                    <span class="font-mono font-bold text-purple-800" x-text="item.schoolCode"></span>
+                                                    <span class="text-slate-700 truncate" x-text="item.schoolName"></span>
+                                                </div>
+                                                <span class="text-[11px] font-bold text-emerald-600 shrink-0 ml-2" x-text="formatNumber(item.paidWishes) + ' NV'"></span>
+                                            </label>
+                                        </template>
+                                    </div>
+                                </div>
+
+                                <!-- Ghi chú phân hiệu / trường thành viên -->
+                                <div>
+                                    <label class="block text-[11px] text-purple-800 font-semibold mb-1">Ghi chú hiển thị</label>
+                                    <input type="text" x-model="tsNewSchool.compositeNote" placeholder="VD: ĐH Vùng gộp các trường thành viên..." class="w-full px-2.5 py-1.5 border border-purple-300 rounded-lg bg-white text-xs">
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Khối 2: Pháp lý & Liên hệ -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                    <div class="font-bold text-slate-700 uppercase flex items-center gap-1.5 text-[11px]">
+                        <i class="fa-solid fa-address-book text-slate-600"></i>
+                        <span>2. Pháp Lý & Nhân Sự Trường</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-slate-500 font-semibold mb-1">Địa Chỉ</label>
+                            <input type="text" x-model="tsNewSchool.address" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-semibold mb-1">MST</label>
+                            <input type="text" x-model="tsNewSchool.mst" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-semibold mb-1">STK</label>
+                            <input type="text" x-model="tsNewSchool.stk" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-1">
+                        <!-- 1. Hiệu trưởng -->
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                            <div class="font-bold text-indigo-800 text-[11px]">1. Hiệu Trưởng</div>
+                            <input type="text" x-model="tsNewSchool.htName" placeholder="Họ tên" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <input type="text" x-model="tsNewSchool.htPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <input type="text" x-model="tsNewSchool.htEmail" placeholder="Email" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                        </div>
+                        <!-- 2. Hiệu phó -->
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                            <div class="font-bold text-teal-800 text-[11px]">2. Hiệu Phó</div>
+                            <input type="text" x-model="tsNewSchool.hpName" placeholder="Họ tên" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <input type="text" x-model="tsNewSchool.hpPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <input type="text" x-model="tsNewSchool.hpEmail" placeholder="Email" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                        </div>
+                        <!-- 3. Trưởng/Phó ĐT -->
+                        <div class="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                            <div class="font-bold text-purple-800 text-[11px]">3. Trưởng/Phó ĐT</div>
+                            <input type="text" x-model="tsNewSchool.tpName" placeholder="Họ tên" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <input type="text" x-model="tsNewSchool.tpPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                            <input type="text" x-model="tsNewSchool.tpEmail" placeholder="Email" class="w-full px-2 py-1 border border-slate-200 rounded text-xs">
+                        </div>
+                        <!-- 4. CB Tuyển sinh -->
+                        <div class="bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-200 space-y-1">
+                            <div class="font-bold text-emerald-800 text-[11px]">4. CB Tuyển Sinh</div>
+                            <input type="text" x-model="tsNewSchool.cbName" placeholder="Họ tên" class="w-full px-2 py-1 border border-emerald-200 rounded text-xs font-semibold">
+                            <input type="text" x-model="tsNewSchool.cbPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-emerald-200 rounded text-xs font-bold text-emerald-700">
+                            <input type="text" x-model="tsNewSchool.cbEmail" placeholder="Email" class="w-full px-2 py-1 border border-emerald-200 rounded text-xs">
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0">
+                <button @click="showTsAddSchoolModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100">Đóng</button>
+                <button @click="saveNewTsSchool()" :disabled="!tsNewSchool.schoolCode || !tsNewSchool.schoolName || tsIsSaving" 
+                        class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Tạo Trường Mới</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL CHI TIẾT & CHỈNH SỬA HĐ TUYỂN SINH ======================= -->
+    <div x-show="showTsDetailModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            
+            <!-- Header Modal -->
+            <div class="px-5 py-3.5 bg-gradient-to-r from-emerald-800 to-teal-700 text-white flex justify-between items-center shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
+                        <i class="fa-solid fa-graduation-cap text-emerald-300"></i>
+                    </div>
+                    <div>
+                        <div class="text-sm font-bold flex items-center gap-2">
+                            <span>Chi Tiết Hợp Đồng:</span>
+                            <span class="bg-white/20 px-2 py-0.5 rounded font-mono text-amber-200" x-text="tsSelectedContract?.schoolCode"></span>
+                            <span class="text-slate-100" x-text="tsSelectedContract?.schoolName"></span>
+                        </div>
+                        <div class="text-[11px] text-emerald-200" x-text="(tsSelectedContract?.groupType || 'Đại học') + (tsSelectedContract?.compositeNote ? ' • ' + tsSelectedContract.compositeNote : '')"></div>
+                    </div>
+                </div>
+                <button @click="showTsDetailModal = false" class="text-white/70 hover:text-white p-1 rounded-lg hover:bg-white/10 transition">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <!-- Body Modal (Scrollable) -->
+            <div class="p-5 overflow-y-auto space-y-4 text-xs">
+                
+                <template x-if="tsSelectedContract">
+                    <div class="space-y-4">
+                        
+                        
+                        <!-- KHỐI 0: THÔNG TIN TRƯỜNG & ĐƠN VỊ (CHO PHÉP CHỈNH SỬA TÊN TRƯỜNG) -->
+                        <div class="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200 space-y-2">
+                            <div class="font-bold text-emerald-900 uppercase flex items-center justify-between text-[11px]">
+                                <div class="flex items-center gap-1.5">
+                                    <i class="fa-solid fa-school text-emerald-700"></i>
+                                    <span>Thông Tin Trường / Cơ Sở Đào Tạo</span>
+                                </div>
+                                <span class="text-[10px] text-emerald-700 font-semibold italic">* Có thể chỉnh sửa tên trường trực tiếp tại đây</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div class="sm:col-span-1">
+                                    <label class="block text-slate-500 font-semibold mb-1">Mã Trường</label>
+                                    <input type="text" x-model="tsSelectedContract.schoolCode" readonly 
+                                           class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg font-mono font-black text-slate-700 bg-slate-100 text-xs">
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-slate-700 font-bold mb-1">Tên Cơ Sở Đào Tạo <span class="text-rose-500">*</span></label>
+                                    <input type="text" x-model="tsSelectedContract.schoolName" placeholder="Nhập tên trường..." 
+                                           class="w-full px-2.5 py-1.5 border border-emerald-300 focus:border-emerald-500 rounded-lg font-bold text-slate-800 text-xs bg-white outline-none ring-1 ring-emerald-200">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- KHỐI 1: SỐ LIỆU NGHIỆM THU NGUYỆN VỌNG & TIỀN -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                            <div class="font-bold text-slate-700 uppercase mb-2 flex items-center gap-1.5 text-[11px]">
+                                <i class="fa-solid fa-coins text-amber-600"></i>
+                                <span>1. Số Liệu Nghiệm Thu & Giá Trị Hợp Đồng</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-slate-600 font-semibold mb-1">Số NV Đã Nộp Phí</label>
+                                    <input type="text" :value="formatNumber(tsSelectedContract.paidWishes)" 
+                                           @input="tsSelectedContract.paidWishes = parseNumber($event.target.value); tsSelectedContract.amountTT = tsSelectedContract.paidWishes * tsRateTT; tsSelectedContract.amountVT = tsSelectedContract.paidWishes * tsRateVT; $event.target.value = formatNumber(tsSelectedContract.paidWishes);"
+                                           class="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-black text-emerald-700 text-sm bg-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-slate-600 font-semibold mb-1" x-text="'Giá Trị Nghiệm Thu TT (' + formatNumber(tsRateTT) + ' đ/NV)'"></label>
+                                    <input type="text" :value="formatNumber(tsSelectedContract.amountTT)" 
+                                           @input="tsSelectedContract.amountTT = parseNumber($event.target.value); $event.target.value = formatNumber(tsSelectedContract.amountTT);"
+                                           class="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-black text-indigo-700 text-sm bg-white font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-slate-600 font-semibold mb-1" x-text="'Giá Trị Nghiệm Thu VT (' + formatNumber(tsRateVT) + ' đ/NV)'"></label>
+                                    <input type="text" :value="formatNumber(tsSelectedContract.amountVT)" 
+                                           @input="tsSelectedContract.amountVT = parseNumber($event.target.value); $event.target.value = formatNumber(tsSelectedContract.amountVT);"
+                                           class="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-bold text-amber-700 text-sm bg-white font-mono">
+                                </div>
+                            </div>
+                            
+                            <!-- Tùy chọn Phân loại Cơ chế Tuyển sinh (Độc lập / ĐH có phân hiệu / ĐH Vùng) -->
+                            <div class="mt-3 pt-2.5 border-t border-slate-200 space-y-2">
+                                <label class="block font-bold text-slate-700 text-xs uppercase tracking-wide">
+                                    <i class="fa-solid fa-sitemap mr-1 text-purple-600"></i> Cơ Chế Tuyển Sinh & Phân Cấp Trường:
+                                </label>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <label class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition select-none"
+                                           :class="(!tsSelectedContract.compositeType || tsSelectedContract.compositeType === 'INDEPENDENT') ? 'bg-slate-100 border-slate-400 font-bold shadow-2xs' : 'bg-white border-slate-200 hover:bg-slate-50'">
+                                        <input type="radio" name="compType" value="INDEPENDENT" 
+                                               x-model="tsSelectedContract.compositeType"
+                                               @change="setTsCompositeType('INDEPENDENT')" class="mt-0.5 text-indigo-600">
+                                        <div>
+                                            <div class="text-xs text-slate-800">1. Trường Độc Lập</div>
+                                            <div class="text-[10px] text-slate-500 font-normal">Không có phân hiệu, ký HĐ trực tiếp</div>
+                                        </div>
+                                    </label>
+
+                                    <label class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition select-none"
+                                           :class="tsSelectedContract.compositeType === 'BRANCH' ? 'bg-indigo-50 border-indigo-400 font-bold text-indigo-950 shadow-2xs' : 'bg-white border-slate-200 hover:bg-indigo-50/40'">
+                                        <input type="radio" name="compType" value="BRANCH" 
+                                               x-model="tsSelectedContract.compositeType"
+                                               @change="setTsCompositeType('BRANCH')" class="mt-0.5 text-indigo-600">
+                                        <div>
+                                            <div class="text-xs text-indigo-900">2. ĐH Có Phân Hiệu</div>
+                                            <div class="text-[10px] text-indigo-600 font-normal">Cơ sở chính + Các phân hiệu con</div>
+                                        </div>
+                                    </label>
+
+                                    <label class="p-2.5 rounded-xl border flex items-start gap-2 cursor-pointer transition select-none"
+                                           :class="tsSelectedContract.compositeType === 'REGION' ? 'bg-purple-50 border-purple-400 font-bold text-purple-950 shadow-2xs' : 'bg-white border-slate-200 hover:bg-purple-50/40'">
+                                        <input type="radio" name="compType" value="REGION" 
+                                               x-model="tsSelectedContract.compositeType"
+                                               @change="setTsCompositeType('REGION')" class="mt-0.5 text-purple-600">
+                                        <div>
+                                            <div class="text-xs text-purple-900">3. ĐH Vùng / ĐH Quốc Gia</div>
+                                            <div class="text-[10px] text-purple-600 font-normal">Đầu mối đại diện các trường thành viên</div>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <template x-if="tsSelectedContract.compositeType === 'BRANCH' || tsSelectedContract.compositeType === 'REGION'">
+                                    <div class="mt-2 space-y-2 bg-purple-50/80 p-3 rounded-xl border border-purple-200">
+                                        <div class="flex items-center justify-between">
+                                            <label class="block text-xs text-purple-900 font-bold"
+                                                   x-text="tsSelectedContract.compositeType === 'REGION' ? 'Chọn các trường/đơn vị thành viên ĐH Vùng:' : 'Chọn các phân hiệu trực thuộc cơ sở chính:'"></label>
+                                            <span class="text-[11px] bg-purple-200/70 text-purple-900 px-2 py-0.5 rounded font-bold" x-text="(tsSelectedContract.childSchoolCodes?.length || 0) + ' đơn vị đã chọn'"></span>
+                                        </div>
+
+                                        <!-- Tags các trường đã chọn -->
+                                        <div class="flex flex-wrap gap-1.5 min-h-[30px] p-2 bg-white rounded-lg border border-purple-200">
+                                            <template x-if="!tsSelectedContract.childSchoolCodes || tsSelectedContract.childSchoolCodes.length === 0">
+                                                <span class="text-[11px] text-slate-400 italic">Chưa chọn trường con nào. Hãy tìm và tích chọn bên dưới:</span>
+                                            </template>
+                                            <template x-for="cCode in (tsSelectedContract.childSchoolCodes || [])" :key="'edit_child_' + cCode">
+                                                <span class="inline-flex items-center gap-1.5 bg-purple-100 text-purple-900 border border-purple-300 px-2 py-0.5 rounded-full text-[11px] font-bold">
+                                                    <span class="font-mono text-purple-800" x-text="cCode"></span>
+                                                    <span class="font-normal text-purple-700 truncate max-w-[130px]" x-text="getSchoolNameByCode(cCode)"></span>
+                                                    <button type="button" @click="removeChildSchool(tsSelectedContract, cCode)" class="w-3.5 h-3.5 rounded-full bg-purple-200 hover:bg-rose-200 hover:text-rose-700 flex items-center justify-center text-[10px] leading-none transition">×</button>
+                                                </span>
+                                            </template>
+                                        </div>
+
+                                        <!-- Ô tìm kiếm và danh sách trường chọn -->
+                                        <div class="space-y-1">
+                                            <div class="relative">
+                                                <i class="fa-solid fa-search absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+                                                <input type="text" x-model="tsChildSearch" placeholder="Gõ mã hoặc tên trường để tìm nhanh trong danh sách..." 
+                                                       class="w-full pl-7 pr-3 py-1.5 border border-purple-200 rounded-lg text-xs bg-white outline-none focus:ring-1 focus:ring-purple-400">
+                                            </div>
+                                            
+                                            <div class="max-h-36 overflow-y-auto bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+                                                <template x-for="item in getAvailableChildSchools(tsSelectedContract.schoolCode)" :key="'picker_edit_' + item.schoolCode">
+                                                    <label class="flex items-center justify-between px-2.5 py-1.5 hover:bg-purple-50/50 cursor-pointer text-xs">
+                                                        <div class="flex items-center gap-2 overflow-hidden">
+                                                            <input type="checkbox" :checked="isChildSchoolSelected(tsSelectedContract, item.schoolCode)" 
+                                                                   @change="toggleChildSchool(tsSelectedContract, item.schoolCode)" 
+                                                                   class="rounded text-purple-600 focus:ring-purple-400">
+                                                            <span class="font-mono font-bold text-purple-800" x-text="item.schoolCode"></span>
+                                                            <span class="text-slate-700 truncate" x-text="item.schoolName"></span>
+                                                        </div>
+                                                        <span class="text-[11px] font-bold text-emerald-600 shrink-0 ml-2" x-text="formatNumber(item.paidWishes) + ' NV'"></span>
+                                                    </label>
+                                                </template>
+                                            </div>
+                                        </div>
+
+                                        <!-- Ghi chú phân hiệu / trường thành viên -->
+                                        <div>
+                                            <label class="block text-[11px] text-purple-800 font-semibold mb-1">Ghi chú hiển thị</label>
+                                            <input type="text" x-model="tsSelectedContract.compositeNote" placeholder="VD: ĐH Vùng gộp các trường thành viên..." class="w-full px-2.5 py-1.5 border border-purple-300 rounded-lg bg-white text-xs">
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                                                <!-- KHỐI 2: TIẾN ĐỘ 3 GIAI ĐOẠN HỒ SƠ (TINH GỌN & ĐỒNG NHẤT 100%) -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                            <div class="font-bold text-slate-700 uppercase flex items-center justify-between text-[11px]">
+                                <div class="flex items-center gap-1.5">
+                                    <i class="fa-solid fa-file-signature text-emerald-600"></i>
+                                    <span>2. Tiến Độ 3 Giai Đoạn Hồ Sơ</span>
+                                </div>
+                                <span class="text-[10px] text-slate-500 font-normal italic">* Chọn trạng thái và cập nhật ghi chú tương ứng</span>
+                            </div>
+
+                            <!-- 2.1. Hợp đồng -->
+                            <div class="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <div class="font-bold text-emerald-800 text-xs flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-contract text-emerald-600"></i>
+                                        <span>Giai đoạn 1: Tiến độ Hợp Đồng (HĐ)</span>
+                                    </div>
+                                    <span class="px-2.5 py-0.5 rounded text-[11px] font-bold" :class="getStageBadgeClass(tsSelectedContract.hdState)" x-text="tsSelectedContract.hdState || 'Đang dự thảo'"></span>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label class="block text-[11px] text-slate-600 font-bold mb-1">Trạng thái HĐ <span class="text-rose-500">*</span></label>
+                                        <select x-model="tsSelectedContract.hdState" 
+                                                class="w-full px-2.5 py-1.5 border border-emerald-300 rounded-lg text-xs bg-emerald-50/30 font-bold text-emerald-900 outline-none focus:ring-1 focus:ring-emerald-500">
+                                            <option value="Đang dự thảo">⏳ Đang dự thảo</option>
+                                            <option value="Đã gửi bản mềm">📤 Đã gửi bản mềm</option>
+                                            <option value="Đã nhận bản cứng">✅ Đã nhận bản cứng</option>
+                                        </select>
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] text-slate-600 font-semibold mb-1">Ghi chú tiến độ HĐ</label>
+                                        <input type="text" x-model="tsSelectedContract.hdNote" placeholder="Ghi chú chi tiết về tiến độ hợp đồng..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500 bg-white">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 2.2. Phụ lục HĐ -->
+                            <div class="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <div class="font-bold text-purple-800 text-xs flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-circle-plus text-purple-600"></i>
+                                        <span>Giai đoạn 2: Tiến độ Phụ Lục HĐ</span>
+                                    </div>
+                                    <span class="px-2.5 py-0.5 rounded text-[11px] font-bold" :class="getStageBadgeClass(tsSelectedContract.plState)" x-text="tsSelectedContract.plState || 'Không'"></span>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label class="block text-[11px] text-slate-600 font-bold mb-1">Trạng thái Phụ lục <span class="text-rose-500">*</span></label>
+                                        <select x-model="tsSelectedContract.plState" 
+                                                class="w-full px-2.5 py-1.5 border border-purple-300 rounded-lg text-xs bg-purple-50/30 font-bold text-purple-900 outline-none focus:ring-1 focus:ring-purple-500">
+                                            <option value="Không">➖ Không (Không có PL)</option>
+                                            <option value="Đang dự thảo">⏳ Đang dự thảo</option>
+                                            <option value="Đã gửi bản mềm">📤 Đã gửi bản mềm</option>
+                                            <option value="Đã nhận bản cứng">✅ Đã nhận bản cứng</option>
+                                        </select>
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] text-slate-600 font-semibold mb-1">Ghi chú tiến độ Phụ lục</label>
+                                        <input type="text" x-model="tsSelectedContract.hdFeedback" placeholder="Ghi chú chi tiết về phụ lục hợp đồng..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-purple-500 bg-white">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 2.3. Biên bản NTTL -->
+                            <div class="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
+                                <div class="flex items-center justify-between">
+                                    <div class="font-bold text-blue-800 text-xs flex items-center gap-1.5">
+                                        <i class="fa-solid fa-file-invoice-dollar text-blue-600"></i>
+                                        <span>Giai đoạn 3: Tiến độ Biên Bản NTTL & Thanh Lý</span>
+                                    </div>
+                                    <span class="px-2.5 py-0.5 rounded text-[11px] font-bold" :class="getStageBadgeClass(tsSelectedContract.tlState)" x-text="tsSelectedContract.tlState || 'Đang dự thảo'"></span>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label class="block text-[11px] text-slate-600 font-bold mb-1">Trạng thái BB NTTL <span class="text-rose-500">*</span></label>
+                                        <select x-model="tsSelectedContract.tlState" 
+                                                class="w-full px-2.5 py-1.5 border border-blue-300 rounded-lg text-xs bg-blue-50/30 font-bold text-blue-900 outline-none focus:ring-1 focus:ring-blue-500">
+                                            <option value="Đang dự thảo">⏳ Đang dự thảo</option>
+                                            <option value="Đã gửi bản mềm">📤 Đã gửi bản mềm</option>
+                                            <option value="Đã nhận bản cứng">✅ Đã nhận bản cứng</option>
+                                        </select>
+                                    </div>
+                                    <div class="sm:col-span-2">
+                                        <label class="block text-[11px] text-slate-600 font-semibold mb-1">Ghi chú tiến độ BB NTTL</label>
+                                        <input type="text" x-model="tsSelectedContract.tlStatus" placeholder="Ghi chú chi tiết về biên bản nghiệm thu & thanh lý..." class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs outline-none focus:ring-1 focus:ring-blue-500 bg-white">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- KHỐI 3: BÀN GIAO HỒ SƠ (BÁCH KHOA & VIETTEL) -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                            <div class="font-bold text-slate-700 uppercase flex items-center gap-1.5 text-[11px]">
+                                <i class="fa-solid fa-boxes-packing text-indigo-600"></i>
+                                <span>3. Tình Trạng Bàn Giao Hồ Sơ (Bách Khoa & Viettel)</span>
+                            </div>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <!-- 3.1. Bàn giao Bách Khoa -->
+                                <div class="p-3 bg-white rounded-lg border border-blue-200 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <div class="font-bold text-blue-900 text-xs flex items-center gap-1.5">
+                                            <i class="fa-solid fa-handshake text-blue-600"></i>
+                                            <span>Bàn Giao ĐH Bách Khoa</span>
+                                        </div>
+                                        <label class="flex items-center gap-2 cursor-pointer bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+                                            <input type="checkbox" x-model="tsSelectedContract.bkHanded" class="w-4 h-4 text-emerald-600 rounded">
+                                            <span class="font-bold text-[11px]" :class="tsSelectedContract.bkHanded ? 'text-emerald-700' : 'text-slate-500'" x-text="tsSelectedContract.bkHanded ? 'ĐÃ BÀN GIAO' : 'CHƯA GIAO'"></span>
+                                        </label>
+                                    </div>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <div class="col-span-1">
+                                            <label class="block text-[11px] text-slate-500 font-medium mb-1">Số Bộ</label>
+                                            <input type="text" x-model="tsSelectedContract.bkSets" placeholder="VD: 6 bộ..." class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white">
+                                        </div>
+                                        <div class="col-span-2">
+                                            <label class="block text-[11px] text-slate-500 font-medium mb-1">Ghi Chú Bàn Giao BK</label>
+                                            <input type="text" x-model="tsSelectedContract.bkNote" placeholder="Ghi chú đợt bàn giao..." class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 3.2. Bàn giao Viettel -->
+                                <div class="p-3 bg-white rounded-lg border border-teal-200 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <div class="font-bold text-teal-900 text-xs flex items-center gap-1.5">
+                                            <i class="fa-solid fa-tower-cell text-teal-600"></i>
+                                            <span>Bàn Giao Viettel</span>
+                                        </div>
+                                        <label class="flex items-center gap-2 cursor-pointer bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                                            <input type="checkbox" x-model="tsSelectedContract.vtHanded" class="w-4 h-4 text-teal-600 rounded">
+                                            <span class="font-bold text-[11px]" :class="tsSelectedContract.vtHanded ? 'text-teal-700' : 'text-slate-500'" x-text="tsSelectedContract.vtHanded ? 'ĐÃ BÀN GIAO' : 'CHƯA GIAO'"></span>
+                                        </label>
+                                    </div>
+                                    <div class="grid grid-cols-3 gap-2">
+                                        <div class="col-span-1">
+                                            <label class="block text-[11px] text-slate-500 font-medium mb-1">Số Bộ</label>
+                                            <input type="text" x-model="tsSelectedContract.vtSets" placeholder="VD: 6 bộ..." class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white">
+                                        </div>
+                                        <div class="col-span-2">
+                                            <label class="block text-[11px] text-slate-500 font-medium mb-1">Ghi Chú Bàn Giao VT</label>
+                                            <input type="text" x-model="tsSelectedContract.vtNote" placeholder="Ghi chú bàn giao Viettel..." class="w-full px-2 py-1 border border-slate-200 rounded text-xs bg-white">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- KHỐI 4: THÔNG TIN LIÊN HỆ & TÁCH BẠCH 4 NHÓM NHÂN SỰ -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                            <div class="font-bold text-slate-700 uppercase flex items-center gap-1.5 text-[11px]">
+                                <i class="fa-solid fa-address-book text-slate-600"></i>
+                                <span>4. Thông Tin Liên Hệ & Nhân Sự Trường</span>
+                            </div>
+                            
+                            <!-- Thông tin pháp lý -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-slate-500 font-semibold mb-1">Địa Chỉ</label>
+                                    <input type="text" x-model="tsSelectedContract.address" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                                </div>
+                                <div>
+                                    <label class="block text-slate-500 font-semibold mb-1">Mã Số Thuế (MST)</label>
+                                    <input type="text" x-model="tsSelectedContract.mst" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                                </div>
+                                <div>
+                                    <label class="block text-slate-500 font-semibold mb-1">Số Tài Khoản (STK)</label>
+                                    <input type="text" x-model="tsSelectedContract.stk" class="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white">
+                                </div>
+                            </div>
+
+                            <!-- 4 Nhóm nhân sự độc lập -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                
+                                <!-- 1. Hiệu trưởng -->
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                                    <div class="font-bold text-indigo-800 flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-user-tie"></i>
+                                        <span>1. Hiệu Trưởng</span>
+                                    </div>
+                                    <input type="text" x-model="tsSelectedContract.htName" placeholder="Họ tên" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-semibold">
+                                    <input type="text" x-model="tsSelectedContract.htPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-emerald-700 font-medium">
+                                    <input type="text" x-model="tsSelectedContract.htEmail" placeholder="Email" class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-blue-600">
+                                </div>
+
+                                <!-- 2. Hiệu phó -->
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                                    <div class="font-bold text-teal-800 flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-user-group"></i>
+                                        <span>2. Hiệu Phó</span>
+                                    </div>
+                                    <input type="text" x-model="tsSelectedContract.hpName" placeholder="Họ tên" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-semibold">
+                                    <input type="text" x-model="tsSelectedContract.hpPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-emerald-700 font-medium">
+                                    <input type="text" x-model="tsSelectedContract.hpEmail" placeholder="Email" class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-blue-600">
+                                </div>
+
+                                <!-- 3. Trưởng/Phó phòng ĐT (TÁCH RIÊNG) -->
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                                    <div class="font-bold text-purple-800 flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-briefcase"></i>
+                                        <span>3. Trưởng/Phó Phòng ĐT</span>
+                                    </div>
+                                    <input type="text" x-model="tsSelectedContract.tpName" placeholder="Họ tên" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-semibold">
+                                    <input type="text" x-model="tsSelectedContract.tpPhone" placeholder="SĐT" class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-emerald-700 font-medium">
+                                    <input type="text" x-model="tsSelectedContract.tpEmail" placeholder="Email" class="w-full px-2 py-1 border border-slate-200 rounded text-xs text-blue-600">
+                                </div>
+
+                                <!-- 4. Cán bộ tuyển sinh -->
+                                <div class="bg-emerald-50/50 p-2.5 rounded-lg border border-emerald-200 space-y-1">
+                                    <div class="font-bold text-emerald-800 flex items-center gap-1 text-[11px]">
+                                        <i class="fa-solid fa-user-check"></i>
+                                        <span>4. Cán Bộ Tuyển Sinh</span>
+                                    </div>
+                                    <input type="text" x-model="tsSelectedContract.cbName" placeholder="Họ tên cán bộ" class="w-full px-2 py-1 border border-emerald-200 rounded text-xs font-semibold">
+                                    <input type="text" x-model="tsSelectedContract.cbPhone" placeholder="SĐT cán bộ" class="w-full px-2 py-1 border border-emerald-200 rounded text-xs text-emerald-700 font-bold">
+                                    <input type="text" x-model="tsSelectedContract.cbEmail" placeholder="Email cán bộ" class="w-full px-2 py-1 border border-emerald-200 rounded text-xs text-blue-600">
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <!-- KHỐI 5: LỊCH SỬ CẬP NHẬT TIẾN ĐỘ (AUDIT LOG / TIMELINE) -->
+                        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                            <div class="font-bold text-slate-700 uppercase flex items-center justify-between text-[11px]">
+                                <div class="flex items-center gap-1.5">
+                                    <i class="fa-solid fa-clock-rotate-left text-indigo-600"></i>
+                                    <span>5. Lịch Sử Cập Nhật Tiến Độ & Ghi Chú</span>
+                                </div>
+                                <span class="text-[10px] text-slate-500 font-normal" x-text="(tsSelectedContract.progressHistory || []).length + ' lần cập nhật'"></span>
+                            </div>
+
+                            <!-- Form thêm ghi chú mới vào lịch sử -->
+                            <div class="p-3 bg-white rounded-lg border border-slate-200 space-y-2">
+                                <div class="font-bold text-slate-700 text-xs flex items-center gap-1">
+                                    <i class="fa-solid fa-plus-circle text-emerald-600"></i>
+                                    <span>Ghi nhận tiến độ / Lưu ý mới:</span>
+                                </div>
+                                <div class="flex gap-2 flex-wrap sm:flex-nowrap">
+                                    <select x-model="tsNewHistoryStage" class="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white font-medium outline-none shrink-0 w-36">
+                                        <option value="Hợp đồng">1. Hợp đồng</option>
+                                        <option value="Phụ lục">2. Phụ lục HĐ</option>
+                                        <option value="BBNTTL">3. Biên bản NTTL</option>
+                                        <option value="Bàn giao BK">4. Bàn giao BK</option>
+                                        <option value="Chung">Ghi chú chung</option>
+                                    </select>
+                                    <input type="text" x-model="tsNewHistoryNote" 
+                                           @keydown.enter="addTsHistoryEntry()"
+                                           placeholder="Nhập nội dung cập nhật tiến độ (VD: Trường hẹn trả 6 bộ HĐ vào ngày 25/10)..."
+                                           class="w-full px-3 py-1.5 border border-slate-200 rounded-lg text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <button @click="addTsHistoryEntry()" 
+                                            :disabled="!tsNewHistoryNote || tsNewHistoryNote.trim() === ''"
+                                            class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white rounded-lg text-xs font-bold shrink-0 flex items-center gap-1 transition">
+                                        <i class="fa-solid fa-paper-plane"></i>
+                                        <span>Thêm Ghi Chú</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Danh sách Timeline lịch sử -->
+                            <div class="space-y-2 max-h-52 overflow-y-auto pr-1">
+                                <template x-for="(h, hIdx) in (tsSelectedContract.progressHistory || [])" :key="hIdx">
+                                    <div class="p-2.5 bg-white rounded-lg border border-slate-200 text-xs flex items-start gap-2.5">
+                                        <div class="w-2 h-2 rounded-full bg-emerald-500 mt-1.5 shrink-0"></div>
+                                        <div class="flex-1 min-w-0">
+                                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                                <div class="flex items-center gap-1.5">
+                                                    <span class="px-1.5 py-0.2 rounded text-[10px] font-bold"
+                                                          :class="h.stage === 'Hợp đồng' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : (h.stage === 'Phụ lục' ? 'bg-purple-50 text-purple-800 border border-purple-200' : (h.stage === 'BBNTTL' ? 'bg-blue-50 text-blue-800 border border-blue-200' : 'bg-amber-50 text-amber-800 border border-amber-200'))"
+                                                          x-text="h.stage || 'Tiến độ'"></span>
+                                                    <span class="text-slate-700 font-semibold text-[11px]" x-text="h.note"></span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-400 flex items-center gap-1.5">
+                                                    <span x-text="h.timestamp"></span>
+                                                    <span x-text="'(' + (h.user || 'System') + ')'"></span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
+                                <template x-if="!tsSelectedContract.progressHistory || tsSelectedContract.progressHistory.length === 0">
+                                    <div class="text-center py-4 text-slate-400 italic text-xs">Chưa có lịch sử cập nhật tiến độ nào</div>
+                                </template>
+                            </div>
+                        </div>
+
+                    </div>
+                </template>
+
+            </div>
+
+            <!-- Footer Modal -->
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center shrink-0">
+                <button @click="showTsDetailModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100 transition">Đóng</button>
+                <button @click="saveTsContract()" :disabled="tsIsSaving" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition">
+                    <i class="fa-solid" :class="tsIsSaving ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+                    <span x-text="tsIsSaving ? 'Đang lưu...' : 'Lưu Toàn Bộ Thay Đổi'"></span>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ======================= MODAL SỬA SỐ LIỆU GỐC NGUYỆN VỌNG ======================= -->
+    <div x-show="showTsWishEditModal" x-cloak @click.self="showTsWishEditModal = false" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 cursor-pointer">
+        <div @click.away="showTsWishEditModal = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-teal-800 to-teal-600 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-teal-300"></i>
+                    <span class="font-bold text-sm">Chỉnh Sửa Số Liệu Gốc Nghiệm Thu</span>
+                </div>
+                <button @click="showTsWishEditModal = false" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 space-y-3.5 text-xs">
+                <template x-if="tsSelectedWish">
+                    <div class="space-y-3">
+                        <div>
+                            <span class="text-slate-500 font-semibold">Trường / Phân hiệu:</span>
+                            <input type="text" x-model="tsSelectedWish.schoolName" class="w-full px-2.5 py-1.5 border border-teal-300 rounded-lg text-xs font-bold text-slate-800 mt-1">
+                            <template x-if="tsSelectedWish.parentCode">
+                                <div class="text-[11px] text-purple-700 font-semibold mt-0.5" x-text="'Trực thuộc trường mẹ: ' + tsSelectedWish.parentCode"></div>
+                            </template>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-700 font-bold mb-1">Số Lượng NV Đã Nộp Phí (Đối Soát Thực Tế)</label>
+                            <input type="number" x-model.number="tsSelectedWish.paidWishes" 
+                                   @input="tsSelectedWish.amountTT = tsSelectedWish.paidWishes * (tsSelectedWish.rateTT || tsRateTT); tsSelectedWish.amountVT = tsSelectedWish.paidWishes * (tsSelectedWish.rateVT || tsRateVT);"
+                                   class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-black text-teal-700 outline-none focus:ring-2 focus:ring-teal-500">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-slate-700 font-semibold mb-1">Đơn Giá TT (VNĐ)</label>
+                                <input type="number" x-model.number="tsSelectedWish.rateTT" 
+                                       @input="tsSelectedWish.amountTT = tsSelectedWish.paidWishes * tsSelectedWish.rateTT"
+                                       class="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-bold">
+                            </div>
+                            <div>
+                                <label class="block text-slate-700 font-semibold mb-1">Đơn Giá VT (VNĐ)</label>
+                                <input type="number" x-model.number="tsSelectedWish.rateVT" 
+                                       @input="tsSelectedWish.amountVT = tsSelectedWish.paidWishes * tsSelectedWish.rateVT"
+                                       class="w-full px-3 py-1.5 border border-slate-300 rounded-lg font-bold">
+                            </div>
+                        </div>
+
+                        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                            <div class="flex justify-between items-center text-slate-600 mb-1">
+                                <span>Thành tiền nghiệm thu TT:</span>
+                                <strong class="text-emerald-700 font-black text-sm" x-text="formatCurrency(tsSelectedWish.amountTT)"></strong>
+                            </div>
+                            <div class="flex justify-between items-center text-slate-600">
+                                <span>Thành tiền nghiệm thu VT:</span>
+                                <strong class="text-amber-700 font-bold" x-text="formatCurrency(tsSelectedWish.amountVT)"></strong>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-700 font-semibold mb-1">Ghi Chú Điều Chỉnh / Sai Lệch</label>
+                            <textarea x-model="tsSelectedWish.note" rows="2" placeholder="Ghi chú nguyên nhân điều chỉnh..." class="w-full px-3 py-1.5 border border-slate-300 rounded-lg"></textarea>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button @click="showTsWishEditModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100">Đóng</button>
+                <button @click="saveTsWish()" :disabled="tsIsSaving" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-xl font-bold flex items-center gap-1.5">
+                    <i class="fa-solid" :class="tsIsSaving ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+                    <span x-text="tsIsSaving ? 'Đang lưu...' : 'Cập Nhật Số Liệu'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+    <!-- ==================== MODAL XÁC NHẬN CẬP NHẬT BÀN GIAO (BÁCH KHOA / VIETTEL) ==================== -->
+    <div x-show="showTsHandoverConfirmModal" x-cloak @click.self="showTsHandoverConfirmModal = false" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150 cursor-pointer">
+        <div @click.away="showTsHandoverConfirmModal = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-150">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-slate-900 to-indigo-950 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-handshake-simple text-amber-400"></i>
+                    <span class="font-bold text-sm">Xác Nhận Cập Nhật Bàn Giao</span>
+                </div>
+                <button @click="showTsHandoverConfirmModal = false" class="text-white/70 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 space-y-4 text-xs">
+                <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
+                    <div class="text-slate-500 font-semibold">Cơ sở đào tạo:</div>
+                    <div class="font-black text-slate-800 text-sm font-mono text-emerald-800" 
+                         x-text="tsHandoverTarget?.schoolCode + ' - ' + tsHandoverTarget?.schoolName"></div>
+                    <div class="text-[11px] text-slate-500">
+                        Đơn vị tiếp nhận bàn giao: <strong class="text-indigo-900" x-text="tsHandoverType === 'bk' ? 'ĐH Bách Khoa Hà Nội' : 'Tập đoàn Viettel'"></strong>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl border flex items-center justify-between"
+                     :class="(tsHandoverType === 'bk' ? !tsHandoverTarget?.bkHanded : !tsHandoverTarget?.vtHanded) ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-700'">
+                    <div>
+                        <div class="text-[11px] text-slate-500">Trạng thái mới sẽ áp dụng:</div>
+                        <div class="font-black text-sm flex items-center gap-1.5 mt-0.5">
+                            <i class="fa-solid" :class="(tsHandoverType === 'bk' ? !tsHandoverTarget?.bkHanded : !tsHandoverTarget?.vtHanded) ? 'fa-check text-emerald-600' : 'fa-hourglass-start text-slate-400'"></i>
+                            <span x-text="(tsHandoverType === 'bk' ? !tsHandoverTarget?.bkHanded : !tsHandoverTarget?.vtHanded) ? 'ĐÃ BÀN GIAO' : 'CHƯA BÀN GIAO'"></span>
+                        </div>
+                    </div>
+                    <span class="text-[10px] px-2 py-0.5 rounded font-bold"
+                          :class="(tsHandoverType === 'bk' ? !tsHandoverTarget?.bkHanded : !tsHandoverTarget?.vtHanded) ? 'bg-emerald-200 text-emerald-800' : 'bg-slate-200 text-slate-600'"
+                          x-text="(tsHandoverType === 'bk' ? !tsHandoverTarget?.bkHanded : !tsHandoverTarget?.vtHanded) ? 'Hoàn tất' : 'Chờ xử lý'"></span>
+                </div>
+
+                <div class="text-slate-500 text-[11px] italic">
+                    * Thao tác này giúp tránh việc bấm nhầm và sẽ được ghi vào nhật ký tiến độ của trường.
+                </div>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5 items-center">
+                <button @click="showTsHandoverConfirmModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100">Hủy</button>
+                <button @click="confirmTsHandover()" 
+                        class="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer">
+                    <i class="fa-solid fa-check"></i>
+                    <span>Đồng Ý Cập Nhật</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ======================= MODAL NHẬP DỮ LIỆU EXCEL ĐA NIÊN KHÓA ======================= -->
+    <div x-show="showTsImportModal" x-cloak @click.self="if (!isTsImporting) showTsImportModal = false" class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 cursor-pointer">
+        <div @click.away="if (!isTsImporting) showTsImportModal = false" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div class="px-5 py-3.5 bg-gradient-to-r from-indigo-800 to-indigo-600 text-white flex justify-between items-center">
+                <div class="flex items-center gap-2.5">
+                    <i class="fa-solid fa-file-excel text-emerald-300 text-lg"></i>
+                    <div>
+                        <div class="font-bold text-sm">Khởi Tạo & Nhập Dữ Liệu Excel - Năm <span class="text-amber-200 font-mono" x-text="tsActiveYear"></span></div>
+                        <div class="text-[11px] text-indigo-200">Đồng bộ danh sách hợp đồng, danh bạ trường và số liệu nguyện vọng</div>
+                    </div>
+                </div>
+                <button @click="if (!isTsImporting) showTsImportModal = false" class="text-white/70 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-5 space-y-4 text-xs">
+                <!-- Tải file mẫu chung -->
+                <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <i class="fa-solid fa-circle-info text-indigo-600 text-base shrink-0"></i>
+                        <div>
+                            <div class="font-bold text-indigo-950">Chưa có file dữ liệu đúng mẫu?</div>
+                            <div class="text-[11px] text-indigo-700">Tải file Excel mẫu gồm 2 Sheet (Danh sách hợp đồng & Số liệu nguyện vọng) để điền dữ liệu.</div>
+                        </div>
+                    </div>
+                    <button @click="downloadTsExcelTemplate()" class="px-3.5 py-1.5 bg-white hover:bg-slate-50 text-indigo-700 font-bold border border-indigo-300 rounded-lg text-xs flex items-center gap-1.5 shadow-2xs shrink-0 transition">
+                        <i class="fa-solid fa-file-arrow-down text-emerald-600"></i>
+                        <span>Tải File Mẫu Excel</span>
+                    </button>
+                </div>
+
+                <!-- Khu vực chọn file Excel -->
+                <div>
+                    <label class="block text-slate-700 font-bold mb-1.5">Chọn file Excel dữ liệu cần nạp (.xlsx, .xls)</label>
+                    <div class="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/50 hover:bg-indigo-50/20 rounded-xl p-5 text-center transition cursor-pointer relative">
+                        <input type="file" accept=".xlsx, .xls" @change="handleTsExcelFileSelect($event)" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full">
+                        <div class="space-y-1.5 pointer-events-none">
+                            <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-500"></i>
+                            <div class="font-bold text-slate-700">Kéo thả file vào đây hoặc bấm để chọn file từ máy tính</div>
+                            <div class="text-[11px] text-slate-400">Hỗ trợ các file .xlsx, .xls chuẩn</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Xem trước kết quả đọc file -->
+                <template x-if="tsImportSummary">
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 space-y-2">
+                        <div class="flex items-center gap-2 text-emerald-900 font-bold">
+                            <i class="fa-solid fa-circle-check text-emerald-600"></i>
+                            <span>Đã đọc thành công file: <strong class="font-mono text-emerald-950" x-text="tsImportSummary.fileName"></strong></span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-1 text-center">
+                            <div class="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
+                                <div class="text-[10px] text-slate-500 font-semibold uppercase">Số trường hợp đồng</div>
+                                <div class="text-base font-black text-emerald-700 mt-0.5" x-text="tsImportSummary.countContracts + ' trường'"></div>
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
+                                <div class="text-[10px] text-slate-500 font-semibold uppercase">Dòng nguyện vọng</div>
+                                <div class="text-base font-black text-indigo-700 mt-0.5" x-text="tsImportSummary.countWishes + ' dòng'"></div>
+                            </div>
+                            <div class="bg-white p-2 rounded-lg border border-emerald-100 shadow-2xs">
+                                <div class="text-[10px] text-slate-500 font-semibold uppercase">Tổng NV thu phí</div>
+                                <div class="text-base font-black text-teal-700 mt-0.5" x-text="formatNumber(tsImportSummary.totalWishes)"></div>
+                            </div>
+                        </div>
+                        <div class="text-[11px] text-emerald-700 italic mt-1">
+                            * Khi bấm xác nhận, dữ liệu trên sẽ được gắn vào Niên khóa <strong class="font-mono font-bold" x-text="tsActiveYear"></strong> và đồng bộ lên Google Sheets.
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center">
+                <button @click="if (!isTsImporting) showTsImportModal = false" class="px-4 py-2 border border-slate-300 rounded-xl text-slate-600 font-bold hover:bg-slate-100" :disabled="isTsImporting">Đóng</button>
+                <button @click="executeTsExcelImport()" :disabled="!tsImportParsedData || isTsImporting" 
+                        class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm cursor-pointer transition">
+                    <template x-if="isTsImporting">
+                        <i class="fa-solid fa-spinner fa-spin"></i>
+                    </template>
+                    <template x-if="!isTsImporting">
+                        <i class="fa-solid fa-file-circle-check"></i>
+                    </template>
+                    <span x-text="isTsImporting ? 'Đang Nạp Dữ Liệu...' : ('Xác Nhận Nạp Vào Năm ' + tsActiveYear)"></span>
+                </button>
+            </div>
+        </div>
+    </div>

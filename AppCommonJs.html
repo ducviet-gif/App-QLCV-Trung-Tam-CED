@@ -1,0 +1,861 @@
+<script>
+window.AppCommonModule = {
+isLoggedIn: false,
+                isLoading: false,
+                loginForm: { username: '', password: '', remember: true },
+                loginError: '',
+                currentUserId: 1,
+                boxAutoScrollEnabled: true,
+
+                // Định vị và highlight nhiệm vụ vừa chỉnh sửa
+                lastEditedTaskId: null,
+                highlightTimer: null,
+                toastMessage: '',
+                toastTimer: null,
+
+                
+                // Dữ liệu Module HĐ Tuyển sinh 2026
+                tsContracts: (typeof TS_SEED_DATA !== 'undefined' ? TS_SEED_DATA.contractProgress : []),
+                tsWishes: (typeof TS_SEED_DATA !== 'undefined' ? TS_SEED_DATA.rawWishes : []),
+                tsAuditSummary: (typeof TS_SEED_DATA !== 'undefined' ? TS_SEED_DATA.auditSummary : null),
+                tsSubTab: 'progress', // 'progress' | 'raw' | 'bk' | 'audit'
+                tsSearch: '',
+                tsGroupFilter: 'ALL', // 'ALL' | 'Đại học' | 'Cao đẳng GDNN' | 'COMPOSITE' | 'UNDER_1M'
+                tsStatusFilter: 'ALL', // 'ALL' | 'DONE_SOFT' | 'WAIT_HARD' | 'RECEIVED_HARD' | 'HANDED_BK' | 'NOT_HANDED_BK'
+                tsSortField: 'stt',
+                tsSortAsc: true,
+                tsSelectedContract: null,
+                showTsDetailModal: false,
+                tsSelectedWish: null,
+                showTsWishEditModal: false,
+                tsBkSelection: [],
+                tsIsSaving: false,
+                tsPagination: { currentPage: 1, pageSize: 25 },
+                tsWishPagination: { currentPage: 1, pageSize: 25 },
+                tsWishSearch: '',
+                tsWishGroupFilter: 'ALL',
+                tsWishValueFilter: 'ALL',
+
+                mainTab: 'work',
+                contractTabSub: 'OUT',
+                currentTheme: 'indigo',
+                currentMonth: 10,
+                currentWeek: 40,
+                currentYear: 2026,
+
+                showDirectionModal: false,
+                currentDirectionTask: null,
+                newDirectionText: '',
+                editingDirectionId: null,
+
+                showChecklistModal: false,
+                currentChecklistTask: null,
+                newChecklistItem: '',
+                editingChecklistIndex: null,
+                editingChecklistText: '',
+
+                showContractModal: false,
+                showInvoiceModal: false,
+                showPartnerModal: false,
+                newPartnerNameInTab: '',
+                contractForm: {},
+                contractsList: [],
+                contractSearchQuery: '',
+                contractManagerFilter: 'all',
+                invoiceForm: {},
+                invoicesList: [],
+                invoiceFilter: {
+                    search: '',
+                    io: 'all',
+                    contractId: 'all',
+                    status: 'all',
+                    vat: 'all'
+                },
+
+                themes: {
+                    indigo: { name: '1. Xanh Navy', headerBg: 'bg-indigo-900', subHeaderBg: 'bg-indigo-950', dotColor: 'bg-indigo-600', buttonPrimary: 'bg-indigo-600 hover:bg-indigo-700' },
+                    emerald: { name: '2. Xanh Lá Ngọc', headerBg: 'bg-emerald-900', subHeaderBg: 'bg-emerald-950', dotColor: 'bg-emerald-600', buttonPrimary: 'bg-emerald-600 hover:bg-emerald-700' },
+                    burgundy: { name: '3. Đỏ Rượu Vang', headerBg: 'bg-rose-950', subHeaderBg: 'bg-stone-900', dotColor: 'bg-rose-700', buttonPrimary: 'bg-rose-700 hover:bg-rose-800' },
+                    slate: { name: '4. Xám Đen Pro', headerBg: 'bg-slate-900', subHeaderBg: 'bg-slate-950', dotColor: 'bg-slate-700', buttonPrimary: 'bg-slate-800 hover:bg-slate-900' },
+                    ocean: { name: '5. Xanh Dương Ocean', headerBg: 'bg-sky-900', subHeaderBg: 'bg-sky-950', dotColor: 'bg-sky-600', buttonPrimary: 'bg-sky-600 hover:bg-sky-700' },
+                    purple: { name: '6. Tím Hoàng Gia', headerBg: 'bg-purple-950', subHeaderBg: 'bg-purple-900', dotColor: 'bg-purple-600', buttonPrimary: 'bg-purple-600 hover:bg-purple-700' },
+                    teal: { name: '7. Xanh Cổ Vịt', headerBg: 'bg-teal-900', subHeaderBg: 'bg-teal-950', dotColor: 'bg-teal-600', buttonPrimary: 'bg-teal-600 hover:bg-teal-700' },
+                    amber: { name: '8. Cam Năng Động', headerBg: 'bg-amber-950', subHeaderBg: 'bg-amber-900', dotColor: 'bg-amber-600', buttonPrimary: 'bg-amber-600 hover:bg-amber-700' },
+                    forest: { name: '9. Xanh Rừng', headerBg: 'bg-green-950', subHeaderBg: 'bg-green-900', dotColor: 'bg-green-700', buttonPrimary: 'bg-green-700 hover:bg-green-800' },
+                    rose: { name: '10. Hồng Tím Fuchsia', headerBg: 'bg-fuchsia-950', subHeaderBg: 'bg-fuchsia-900', dotColor: 'bg-fuchsia-600', buttonPrimary: 'bg-fuchsia-600 hover:bg-fuchsia-700' }
+                },
+
+                config: {
+                    roles: ['Admin', 'Trưởng phòng', 'Trưởng nhóm', 'Chuyên viên'],
+                    departments: [
+                        { id: 1, name: 'Phòng Tư vấn & Chuyển giao công nghệ' },
+                        { id: 2, name: 'Phòng Cơ sở dữ liệu & Chuyển đổi số' },
+                        { id: 3, name: 'Phòng Kế hoạch - Tài chính' },
+                        { id: 4, name: 'Phòng Hành chính - Tổng hợp' }
+                    ],
+                    workTypes: ['Nhiệm vụ Cục', 'Nhiệm vụ Trung tâm', 'Theo kế hoạch', 'Thường xuyên', 'Đột xuất'],
+                    contractPartners: ['Tập đoàn FPT', 'Tập đoàn Viettel', 'Tập đoàn VNPT', 'Công ty MISA', 'Trường Đại học Bách Khoa'],
+                    contractForms: ['Trọn gói', 'Dịch vụ thuê', 'Theo thời gian'],
+                    contractTypes: ['Xây dựng phần mềm', 'Tư vấn kỹ thuật số', 'Nâng cấp CSDL', 'Bảo trì hệ thống'],
+                    staff: [
+                        { id: '1', name: 'Quản Trị Viên', role: 'Admin', dept: 'Ban Quản Trị', username: 'admin', password: 'admin@123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'admin@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '2', name: 'Nguyễn Đức Việt', role: 'Trưởng phòng', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'vietnd', password: 'admin@123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'vietnd@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '3', name: 'Lê Phương Thảo', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'lepth', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'lepth@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '4', name: 'Nguyễn Mai Trang', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'trangnm', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'trangnm@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '5', name: 'Nguyễn Anh Kinh', role: 'Chuyên viên', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'kinhna', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'kinhna@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '6', name: 'Nguyễn Hoàng My', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'mynh', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'mynh@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính - Tổng hợp', username: 'huongnt', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '8', name: 'Nguyễn Quốc Tuấn', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'tuannq', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'tuannq@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] }
+                    ]
+                },
+
+                workTasks: [],
+                expandedTaskIds: [],
+                workFilter: { search: '', deadlineFilter: 'all', levelFilter: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' },
+                workPagination: { currentPage: 1, pageSize: 15 },
+                personalPagination: { currentPage: 1, pageSize: 15 },
+                personalFilter: {
+                    search: '',
+                    deadlineFilter: 'all',
+                    levelFilter: 'all',
+                    roleFilter: 'all',
+                    department: 'all',
+                    workType: 'all',
+                    weightFilter: 'all',
+                    year: 'all',
+                    month: 'all',
+                    week: 'all',
+                    status: 'all',
+                    hideCompleted: true,
+                    onlyWatched: false
+                },
+                personalStatusFilter: 'all',
+                personalSearchQuery: '',
+                parentTaskSearchQuery: '',
+                showWorkColDropdown: false,
+                showPersonalColDropdown: false,
+
+                // CẤU HÌNH ẨN / HIỆN CỘT BẢNG CÔNG VIỆC
+                workCols: {
+                    index: true,
+                    watched: true,
+                    level: true,
+                    dept: true,
+                    title: true,
+                    weight: true,
+                    checklist: true,
+                    workType: true,
+                    lead: true,
+                    collab: true,
+                    deadline: true,
+                    priority: true,
+                    status: true,
+                    result: true,
+                    product: true,
+                    issues: true,
+                    directions: true,
+                    actions: true
+                },
+                workColDefs: [
+                    { key: 'index', label: 'TT' },
+                    { key: 'watched', label: 'Dấu sao (Theo dõi)' },
+                    { key: 'level', label: 'Cấp nhiệm vụ' },
+                    { key: 'dept', label: 'Phòng ban thực hiện' },
+                    { key: 'title', label: 'Tên nhiệm vụ / công việc' },
+                    { key: 'weight', label: 'Trọng số KPI' },
+                    { key: 'checklist', label: 'Checklist việc con' },
+                    { key: 'workType', label: 'Loại nhiệm vụ' },
+                    { key: 'lead', label: 'Người chủ trì' },
+                    { key: 'collab', label: 'Người phối hợp' },
+                    { key: 'deadline', label: 'Hạn hoàn thành' },
+                    { key: 'priority', label: 'Ưu tiên' },
+                    { key: 'status', label: 'Trạng thái' },
+                    { key: 'result', label: 'Kết quả / Tiến độ' },
+                    { key: 'product', label: 'Sản phẩm đầu ra' },
+                    { key: 'issues', label: 'Khó khăn / Vướng mắc' },
+                    { key: 'directions', label: 'Ý kiến chỉ đạo' },
+                    { key: 'actions', label: 'Thao tác' }
+                ],
+
+                // CẤU HÌNH ẨN / HIỆN CỘT BẢNG VIỆC CỦA TÔI
+                personalCols: {
+                    index: true,
+                    level: true,
+                    dept: true,
+                    title: true,
+                    weight: true,
+                    checklist: true,
+                    role: true,
+                    deadline: true,
+                    status: true,
+                    result: true,
+                    product: true,
+                    issues: true,
+                    directions: true,
+                    actions: true
+                },
+                personalColDefs: [
+                    { key: 'index', label: 'TT' },
+                    { key: 'level', label: 'Cấp nhiệm vụ' },
+                    { key: 'dept', label: 'Phòng ban' },
+                    { key: 'title', label: 'Nhiệm vụ / Công việc' },
+                    { key: 'weight', label: 'Trọng số KPI' },
+                    { key: 'checklist', label: 'Checklist việc con' },
+                    { key: 'role', label: 'Vai trò (Chủ trì / Phối hợp)' },
+                    { key: 'deadline', label: 'Hạn hoàn thành' },
+                    { key: 'status', label: 'Trạng thái' },
+                    { key: 'result', label: 'Kết quả / Tiến độ' },
+                    { key: 'product', label: 'Sản phẩm đầu ra' },
+                    { key: 'issues', label: 'Khó khăn / Vướng mắc' },
+                    { key: 'directions', label: 'Ý kiến chỉ đạo' },
+                    { key: 'actions', label: 'Thao tác' }
+                ],
+
+                statsScope: 'general',
+                statsPeriodType: 'month',
+                statsSelectedYear: '2026',
+                statsSelectedMonth: 10,
+                statsSelectedQuarter: 4,
+                statsSelectedWeek: 41,
+                statsStaffDeptFilter: 'all',
+                selectedMetric: 'all',
+                statsSearchQuery: '',
+                chartMonthYearInstance: null,
+                chartStatusInstance: null,
+
+                configSubTab: 'staff',
+                showStaffEditModal: false,
+                staffEditForm: { isEdit: false, id: '', name: '', role: 'Chuyên viên', dept: '', username: '', password: '123', status: 'Active', email: '', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                newDeptName: '',
+                newRoleName: '',
+                newWorkTypeName: '',
+                newContractPartnerName: '',
+                newContractFormName: '',
+                newContractTypeName: '',
+
+                showEditModal: false,
+                editForm: {},
+                showHistoryModal: false,
+                currentHistoryTask: null,
+                currentHistoryTarget: null,
+                currentHistoryModule: 'ALL',
+                historyFilterModule: 'ALL',
+                historySearchText: '',
+                systemActionLogs: [],
+                showConfigModal: false,
+                showChangePasswordModal: false,
+                passwordForm: { newPass: '', confirmPass: '', error: '' },
+
+                formatExportNumber(val) {
+                    if (val === null || val === undefined || val === '') return '';
+                    const num = Number(val);
+                    if (isNaN(num)) return String(val);
+                    return num.toLocaleString('vi-VN').replace(/,/g, '.');
+                },
+
+                get filteredHistoryLogs() {
+                    let logs = [];
+                    if (this.currentHistoryTarget) {
+                        const tid = String(this.currentHistoryTarget.id || this.currentHistoryTarget.code || this.currentHistoryTarget.schoolCode || '').trim().toUpperCase();
+                        logs = (this.systemActionLogs || []).filter(l => {
+                            const lTid = String(l.targetId || l.taskId || '').trim().toUpperCase();
+                            return lTid === tid || (tid && lTid && (lTid.includes(tid) || tid.includes(lTid)));
+                        });
+                        if (logs.length === 0 && this.currentHistoryTarget.history && Array.isArray(this.currentHistoryTarget.history)) {
+                            logs = this.currentHistoryTarget.history;
+                        }
+                    } else {
+                        logs = this.systemActionLogs || [];
+                    }
+
+                    if (this.historyFilterModule && this.historyFilterModule !== 'ALL') {
+                        const mKey = this.historyFilterModule.toLowerCase();
+                        logs = logs.filter(l => (l.module || '').toLowerCase().includes(mKey));
+                    }
+
+                    if (this.historySearchText && this.historySearchText.trim() !== '') {
+                        const q = this.historySearchText.trim().toLowerCase();
+                        logs = logs.filter(l => 
+                            (l.author || '').toLowerCase().includes(q) ||
+                            (l.action || '').toLowerCase().includes(q) ||
+                            (l.details || '').toLowerCase().includes(q) ||
+                            (l.targetId || '').toLowerCase().includes(q) ||
+                            (l.module || '').toLowerCase().includes(q)
+                        );
+                    }
+                    return logs;
+                },
+
+                openHistoryModal(target, moduleName) {
+                    if (target) {
+                        this.currentHistoryTarget = target;
+                        this.currentHistoryTask = target;
+                        this.currentHistoryModule = moduleName || (target.title ? 'Quản lý nhiệm vụ' : (target.schoolCode ? 'Hợp đồng tuyển sinh' : 'Dự án CNTT'));
+                        this.historyFilterModule = 'ALL';
+                    } else {
+                        this.currentHistoryTarget = null;
+                        this.currentHistoryTask = null;
+                        this.currentHistoryModule = 'ALL';
+                        this.historyFilterModule = 'ALL';
+                    }
+                    this.historySearchText = '';
+                    this.showHistoryModal = true;
+                },
+
+                get currentUser() {
+                    return this.config.staff.find(s => String(s.id) === String(this.currentUserId)) || this.config.staff[0];
+                },
+
+                get operationalStaff() {
+                    return this.config.staff.filter(s => s.role !== 'Admin');
+                },
+
+                get runningWorkTasksCount() {
+                    return (this.workTasks || []).filter(t => t.status === 'Đang thực hiện').length;
+                },
+
+                get runningPersonalTasksCount() {
+                    return (this.currentUserTasks || []).filter(t => t.status === 'Đang thực hiện').length;
+                },
+
+                // ==================== CẤU HÌNH & QUẢN TRỊ 5 MODULE HỆ THỐNG ====================
+                systemModules: [
+                    { id: 'work', num: '1', name: 'Danh Sách Công Việc', icon: 'fa-solid fa-list-check', color: 'emerald', desc: 'Toàn bộ công việc cơ quan, phân công, báo cáo & tiến độ thực hiện' },
+                    { id: 'personal', num: '2', name: 'Việc Của Tôi', icon: 'fa-solid fa-user-tie', color: 'sky', desc: 'Nhiệm vụ cá nhân được giao, việc theo dõi và việc chủ trì thực hiện' },
+                    { id: 'stats', num: '3', name: 'Báo Cáo Thống Kê', icon: 'fa-solid fa-chart-pie', color: 'amber', desc: 'Biểu đồ KPI, phân tích tiến độ theo tuần/tháng/quý/năm và phòng ban' },
+                    { id: 'contracts', num: '4', name: 'Quản Lý Hợp Đồng', icon: 'fa-solid fa-file-contract', color: 'indigo', desc: 'Hợp đồng, phụ lục, biên bản nghiệm thu, hóa đơn & công nợ tài chính' },
+                    { id: 'enrollment', num: '5', name: 'HĐ Tuyển Sinh', icon: 'fa-solid fa-graduation-cap', color: 'teal', desc: 'Hồ sơ tuyển sinh, hợp đồng ĐHBK, Viettel, đối soát & số liệu gốc' },
+                    { id: 'projects', num: '6', name: 'Dự Án CNTT', icon: 'fa-solid fa-diagram-project', color: 'blue', desc: 'Tiến độ dự án CNTT, gói thầu & chuỗi thủ tục đấu thầu theo NĐ 349/2026' }
+                ],
+                permissionViewMode: 'cards', // 'cards' | 'matrix'
+                permissionDeptFilter: 'ALL',
+
+                isStaffAllowedModule(staff, moduleId) {
+                    if (!staff) return false;
+                    const uRole = String(staff.role || '').trim().toLowerCase();
+                    const uName = String(staff.username || '').trim().toLowerCase();
+                    if (uRole === 'admin' || uName === 'admin' || uName === 'vietnd') return true;
+
+                    const mId = String(moduleId).trim().toLowerCase();
+                    if (mId === 'projects') {
+                        if (!staff.allowedMenus || !Array.isArray(staff.allowedMenus)) return false;
+                        const menus = staff.allowedMenus.map(m => String(m).trim().toLowerCase());
+                        return menus.includes('projects');
+                    }
+                    if (!staff.allowedMenus || !Array.isArray(staff.allowedMenus)) return true;
+                    const menus = staff.allowedMenus.map(m => String(m).trim().toLowerCase());
+                    if (mId === 'contracts' && (menus.includes('contracts') || menus.includes('contract'))) return true;
+                    if (mId === 'enrollment' && (menus.includes('enrollment') || menus.includes('ts'))) return true;
+                    return menus.includes(mId);
+                },
+
+                toggleStaffModuleAccess(staffId, moduleId) {
+                    const st = (this.config.staff || []).find(s => String(s.id) === String(staffId));
+                    if (!st || st.role === 'Admin') return;
+                    if (!st.allowedMenus || !Array.isArray(st.allowedMenus)) {
+                        st.allowedMenus = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
+                    }
+                    const idx = st.allowedMenus.indexOf(moduleId);
+                    if (idx > -1) {
+                        st.allowedMenus.splice(idx, 1);
+                    } else {
+                        st.allowedMenus.push(moduleId);
+                    }
+                    if (this.currentUser && String(this.currentUser.id) === String(st.id)) {
+                        this.currentUser.allowedMenus = [...st.allowedMenus];
+                        this.validateAndFixMainTabAccess();
+                    }
+                },
+
+                setModuleAccessForAll(moduleId, isGranted) {
+                    (this.config.staff || []).forEach(st => {
+                        if (st.role === 'Admin') return;
+                        if (!st.allowedMenus || !Array.isArray(st.allowedMenus)) {
+                            st.allowedMenus = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
+                        }
+                        const idx = st.allowedMenus.indexOf(moduleId);
+                        if (isGranted) {
+                            if (idx === -1) st.allowedMenus.push(moduleId);
+                        } else {
+                            if (idx > -1) st.allowedMenus.splice(idx, 1);
+                        }
+                        if (this.currentUser && String(this.currentUser.id) === String(st.id)) {
+                            this.currentUser.allowedMenus = [...st.allowedMenus];
+                        }
+                    });
+                    this.validateAndFixMainTabAccess();
+                    const mod = this.systemModules.find(m => m.id === moduleId);
+                    const modName = mod ? mod.name : moduleId;
+                    this.triggerToast(isGranted ? `Đã cấp quyền xem [${modName}] cho tất cả nhân sự` : `Đã thu hồi quyền xem [${modName}] của nhân sự`);
+                },
+
+                setAllModulesForStaff(staffId, isGranted) {
+                    const st = (this.config.staff || []).find(s => String(s.id) === String(staffId));
+                    if (!st || st.role === 'Admin') return;
+                    if (isGranted) {
+                        st.allowedMenus = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
+                    } else {
+                        st.allowedMenus = [];
+                    }
+                    if (this.currentUser && String(this.currentUser.id) === String(st.id)) {
+                        this.currentUser.allowedMenus = [...st.allowedMenus];
+                        this.validateAndFixMainTabAccess();
+                    }
+                },
+
+                getStaffCountWithModule(moduleId) {
+                    return (this.config.staff || []).filter(s => this.isStaffAllowedModule(s, moduleId)).length;
+                },
+
+                isAllStaffAllowedModule(moduleId) {
+                    if (!this.config.staff || this.config.staff.length === 0) return false;
+                    return this.config.staff.every(s => this.isStaffAllowedModule(s, moduleId));
+                },
+
+                getFilteredStaffForPermissions() {
+                    const list = this.config.staff || [];
+                    if (!this.permissionDeptFilter || this.permissionDeptFilter === 'ALL') {
+                        return list;
+                    }
+                    return list.filter(s => s.dept === this.permissionDeptFilter);
+                },
+
+                validateAndFixMainTabAccess() {
+                    if (!this.hasMenuAccess(this.mainTab)) {
+                        const tabs = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'];
+                        const first = tabs.find(t => this.hasMenuAccess(t));
+                        if (first) {
+                            this.mainTab = first;
+                        }
+                    }
+                },
+
+                hasMenuAccess(menuKey) {
+                    if (!this.currentUser) return true;
+                    const uRole = String(this.currentUser.role || '').trim().toLowerCase();
+                    const uName = String(this.currentUser.username || '').trim().toLowerCase();
+
+                    // Quản trị viên (Admin) hoặc tài khoản quản trị Nguyễn Đức Việt (vietnd) luôn có toàn quyền xem mọi module
+                    if (uRole === 'admin' || uName === 'admin' || uName === 'vietnd') return true;
+
+                    const key = String(menuKey).trim().toLowerCase();
+                    if (key === 'contracts') {
+                        const uRealName = String(this.currentUser.name || '').trim().toLowerCase();
+                        if (uRealName && (this.contractsList || []).some(c => String(c.manager || '').trim().toLowerCase() === uRealName)) {
+                            return true;
+                        }
+                    }
+                    // Nếu tài khoản chưa cấu hình phân quyền giới hạn, mặc định mở toàn bộ các module hệ thống (bao gồm module 6 Dự án)
+                    if (!this.currentUser.allowedMenus || this.currentUser.allowedMenus.length === 0) return true;
+                    const menus = this.currentUser.allowedMenus.map(m => String(m).trim().toLowerCase());
+                    if (key === 'contracts' && (menus.includes('contracts') || menus.includes('contract'))) return true;
+                    if (key === 'enrollment' && (menus.includes('enrollment') || menus.includes('ts'))) return true;
+                    if (key === 'projects' && (menus.includes('projects') || menus.includes('project') || menus.includes('cntt') || menus.includes('da'))) return true;
+                    return menus.includes(key);
+                },
+
+                // THAY ĐỔI THEME & LƯU NHỚ THEO TÀI KHOẢN
+                selectUserTheme(themeKey) {
+                    if (!this.themes[themeKey]) return;
+                    this.currentTheme = themeKey;
+                    if (this.currentUser) {
+                        this.currentUser.theme = themeKey;
+                    }
+                    try {
+                        localStorage.setItem('WK_THEME_' + String(this.currentUserId || 'guest'), themeKey);
+                    } catch(e) {}
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.updateUserThemeInSheet(this.currentUserId, themeKey);
+                    }
+                },
+
+                applySavedTheme() {
+                    const uId = String(this.currentUserId || 'guest');
+                    let savedTheme = null;
+                    try {
+                        savedTheme = localStorage.getItem('WK_THEME_' + uId);
+                    } catch(e) {}
+                    if (!savedTheme && this.currentUser && this.currentUser.theme) {
+                        savedTheme = this.currentUser.theme;
+                    }
+                    if (savedTheme && this.themes[savedTheme]) {
+                        this.currentTheme = savedTheme;
+                    }
+                },
+
+                // QUẢN LÝ ẨN/HIỆN CỘT CHO BẢNG THEO TỪNG TÀI KHOẢN
+                toggleColVisible(table, colKey) {
+                    if (table === 'work') {
+                        this.workCols[colKey] = !this.workCols[colKey];
+                        this.saveColPreferences('work');
+                    } else if (table === 'personal') {
+                        this.personalCols[colKey] = !this.personalCols[colKey];
+                        this.saveColPreferences('personal');
+                    }
+                },
+
+                saveColPreferences(table) {
+                    const uId = String(this.currentUserId || 'guest');
+                    try {
+                        if (table === 'work') {
+                            localStorage.setItem('WK_COLS_work_' + uId, JSON.stringify(this.workCols));
+                        } else if (table === 'personal') {
+                            localStorage.setItem('WK_COLS_personal_' + uId, JSON.stringify(this.personalCols));
+                        }
+                    } catch(e) {}
+                },
+
+                loadColPreferences() {
+                    const uId = String(this.currentUserId || 'guest');
+                    try {
+                        const w = localStorage.getItem('WK_COLS_work_' + uId);
+                        if (w) {
+                            const parsed = JSON.parse(w);
+                            this.workCols = { ...this.workCols, ...parsed };
+                        }
+                        const p = localStorage.getItem('WK_COLS_personal_' + uId);
+                        if (p) {
+                            const parsed = JSON.parse(p);
+                            this.personalCols = { ...this.personalCols, ...parsed };
+                        }
+                    } catch(e) {}
+                },
+
+                showAllCols(table) {
+                    if (table === 'work') {
+                        Object.keys(this.workCols).forEach(k => this.workCols[k] = true);
+                        this.saveColPreferences('work');
+                    } else if (table === 'personal') {
+                        Object.keys(this.personalCols).forEach(k => this.personalCols[k] = true);
+                        this.saveColPreferences('personal');
+                    }
+                },
+
+                
+                parseNumber(val) {
+                    if (val === null || val === undefined || val === '') return 0;
+                    const clean = String(val).replace(/[^\d]/g, '');
+                    return Number(clean) || 0;
+                },
+
+                triggerToast(msg) {
+                    this.toastMessage = msg;
+                    if (this.toastTimer) clearTimeout(this.toastTimer);
+                    this.toastTimer = setTimeout(() => {
+                        this.toastMessage = '';
+                    }, 4000);
+                },
+
+                showToast(msg) {
+                    this.triggerToast(msg);
+                },
+
+                initApp() {
+                    // 1. Kiểm tra thông tin lưu mật khẩu & tự động đăng nhập từ localStorage
+                    let autoLogged = false;
+                    const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
+                    if (savedAuthStr) {
+                        try {
+                            const saved = JSON.parse(savedAuthStr);
+                            if (saved && saved.username) {
+                                this.loginForm.username = saved.username;
+                                this.loginForm.password = saved.password || '';
+                                this.loginForm.remember = !!saved.remember;
+                                if (saved.remember && saved.password) {
+                                    const u = String(saved.username).trim().toLowerCase();
+                                    const p = String(saved.password).trim();
+                                    const found = this.config.staff.find(s => 
+                                        String(s.username || '').trim().toLowerCase() === u && 
+                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p
+                                    );
+                                    if (found) {
+                                        this.currentUserId = found.id;
+                                        this.isLoggedIn = true;
+                                        autoLogged = true;
+                                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
+                                    }
+                                }
+                            }
+                        } catch(e) {}
+                    }
+
+                    if (!autoLogged) {
+                        const loggedId = sessionStorage.getItem('WK_LOGGED_USER_ID') || localStorage.getItem('WK_REMEMBER_USER_ID');
+                        if (loggedId) {
+                            const exists = this.config.staff.some(s => String(s.id) === String(loggedId));
+                            if (exists) {
+                                this.currentUserId = loggedId;
+                                this.isLoggedIn = true;
+                            }
+                        }
+                    }
+
+                    this.loadColPreferences();
+                    this.applySavedTheme();
+                    this.loadDataFromSheets();
+                    if (typeof this.initProjectsModule === 'function') {
+                        this.initProjectsModule();
+                    }
+                    if (typeof this.initTsDataAutoSync === 'function') {
+                        this.initTsDataAutoSync();
+                    }
+
+                    this.$watch('mainTab', (tab) => {
+                        if (tab === 'stats') {
+                            this.$nextTick(() => { setTimeout(() => { this.renderCharts(); }, 150); });
+                        }
+                    });
+                    this.$watch('statsSelectedYear', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('statsSelectedMonth', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('statsSelectedQuarter', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('statsSelectedWeek', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('statsScope', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('statsPeriodType', () => {
+                        if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
+                    });
+                    this.$watch('personalFilter', () => {
+                        this.personalPagination.currentPage = 1;
+                    }, { deep: true });
+                    this.$watch('workFilter', () => {
+                        this.workPagination.currentPage = 1;
+                    }, { deep: true });
+                },
+
+                // THÔNG BÁO: CHỈ HIỂN THỊ VIỆC LIÊN QUAN TỚI MÌNH (CHỦ TRÌ / PHỐI HỢP)
+                get recentNotifications() {
+                    const list = [];
+                    const myName = (this.currentUser?.name || '').toLowerCase();
+                    const readList = this.currentUser?.readNotifs || [];
+
+                    this.workTasks.forEach(t => {
+                        const isRelated = String(t.lead || '').toLowerCase().includes(myName) || String(t.collab || '').toLowerCase().includes(myName);
+                        if (!isRelated && this.currentUser.role !== 'Admin') return;
+
+                        if (t.directionsList && t.directionsList.length > 0) {
+                            t.directionsList.forEach((d, idx) => {
+                                const notifId = 'DIR_' + t.id + '_' + (d.id || idx);
+                                list.push({
+                                    id: notifId,
+                                    taskId: t.id,
+                                    type: 'direction',
+                                    title: 'Chỉ đạo: ' + t.title,
+                                    content: d.author + ': ' + d.text,
+                                    time: d.timestamp || '',
+                                    author: d.author,
+                                    read: readList.includes(notifId)
+                                });
+                            });
+                        }
+                    });
+                    return list.slice(0, 30);
+                },
+
+                get unreadNotificationsCount() {
+                    return this.recentNotifications.filter(n => !n.read).length;
+                },
+
+                handleNotificationClick(notif) {
+                    if (!this.currentUser.readNotifs) this.currentUser.readNotifs = [];
+                    if (!this.currentUser.readNotifs.includes(notif.id)) {
+                        this.currentUser.readNotifs.push(notif.id);
+                        if (typeof google !== 'undefined' && google.script && google.script.run) {
+                            google.script.run.updateReadNotificationsInSheet(this.currentUserId, this.currentUser.readNotifs);
+                        }
+                    }
+                    const task = this.workTasks.find(t => String(t.id) === String(notif.taskId));
+                    if (task) this.openDirectionModal(task);
+                },
+
+                markAllNotificationsAsRead() {
+                    this.currentUser.readNotifs = this.recentNotifications.map(n => n.id);
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.updateReadNotificationsInSheet(this.currentUserId, this.currentUser.readNotifs);
+                    }
+                },
+
+                loadDataFromSheets(callback) {
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    self.workTasks = res.tasks || [];
+                                    self.contractsList = res.contracts || [];
+                                    self.invoicesList = res.invoices || [];
+                                    if (res.tsContracts && res.tsContracts.length > 0) self.tsContracts = res.tsContracts;
+                                    if (res.tsWishes && res.tsWishes.length > 0) self.tsWishes = res.tsWishes;
+                                    if (res.tsAuditSummary) self.tsAuditSummary = res.tsAuditSummary;
+                                    if (res.config) {
+                                        if (res.config.departments && res.config.departments.length > 0) self.config.departments = res.config.departments;
+                                        if (res.config.roles && res.config.roles.length > 0) self.config.roles = res.config.roles;
+                                        if (res.config.workTypes && res.config.workTypes.length > 0) self.config.workTypes = res.config.workTypes;
+                                        if (res.config.contractPartners && res.config.contractPartners.length > 0) self.config.contractPartners = res.config.contractPartners;
+                                        if (res.config.contractForms && res.config.contractForms.length > 0) self.config.contractForms = res.config.contractForms;
+                                        if (res.config.contractTypes && res.config.contractTypes.length > 0) self.config.contractTypes = res.config.contractTypes;
+                                        if (res.config.staff && res.config.staff.length > 0) self.config.staff = res.config.staff;
+                                    }
+                                    // Bổ sung phòng ban hoặc loại việc thực tế nếu chưa có trong cấu hình
+                                    if (self.workTasks && self.workTasks.length > 0) {
+                                        const currentDeptNames = self.config.departments.map(d => (typeof d === 'object' ? d.name : d).trim());
+                                        const currentWorkTypes = self.config.workTypes.map(w => (typeof w === 'object' ? w.name : w).trim());
+                                        self.workTasks.forEach(t => {
+                                            if (t.department && t.department.trim() && !currentDeptNames.includes(t.department.trim())) {
+                                                self.config.departments.push({ id: self.config.departments.length + 1, name: t.department.trim() });
+                                                currentDeptNames.push(t.department.trim());
+                                            }
+                                            if (t.workType && t.workType.trim() && !currentWorkTypes.includes(t.workType.trim())) {
+                                                self.config.workTypes.push(t.workType.trim());
+                                                currentWorkTypes.push(t.workType.trim());
+                                            }
+                                        });
+                                    }
+
+                                    // Nếu chưa đăng nhập nhưng có lưu tài khoản trong thiết bị, tự động đăng nhập khi data mới về
+                                    if (!self.isLoggedIn) {
+                                        const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
+                                        if (savedAuthStr) {
+                                            try {
+                                                const saved = JSON.parse(savedAuthStr);
+                                                if (saved && saved.remember && saved.username && saved.password) {
+                                                    const u = String(saved.username).trim().toLowerCase();
+                                                    const p = String(saved.password).trim();
+                                                    const found = self.config.staff.find(s => 
+                                                        String(s.username || '').trim().toLowerCase() === u && 
+                                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p
+                                                    );
+                                                    if (found) {
+                                                        self.currentUserId = found.id;
+                                                        self.isLoggedIn = true;
+                                                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
+                                                        self.loadColPreferences();
+                                                        self.applySavedTheme();
+                                                    }
+                                                }
+                                            } catch(e) {}
+                                        }
+                                    }
+
+                                    self.expandAllTasks();
+                                    if (self.mainTab === 'stats') self.renderCharts();
+                                }
+                                if (typeof callback === 'function') {
+                                    callback();
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                if (typeof callback === 'function') {
+                                    callback();
+                                }
+                            })
+                            .fetchAllAppData();
+                    } else {
+                        if (typeof callback === 'function') {
+                            callback();
+                        }
+                    }
+                },
+
+                // ==================== TỐI ƯU BỘ ĐỆM CLIENT (STALE-WHILE-REVALIDATE) ====================
+                init() {
+                    // 1. Tải tức thì từ LocalStorage (<0.2 giây)
+                    try {
+                        const cached = localStorage.getItem('CED_APP_CACHE_V2');
+                        if (cached) {
+                            const data = JSON.parse(cached);
+                            this.applyFetchedData(data);
+                            this.isLoading = false;
+                        }
+                    } catch(e) {
+                        console.warn('Local cache read error:', e);
+                    }
+
+                    // 2. Tự động kiểm tra phiên đăng nhập đã lưu
+                    try {
+                        const savedUser = localStorage.getItem('CED_CURRENT_USER');
+                        if (savedUser) {
+                            this.currentUser = JSON.parse(savedUser);
+                            this.isLoggedIn = true;
+                        }
+                    } catch(e) {}
+
+                    // 3. Tải dữ liệu tươi mới từ Server chạy ngầm
+                    this.fetchDataFromServer();
+                },
+
+                applyFetchedData(data) {
+                    if (!data) return;
+                    if (data.tasks) this.tasks = data.tasks;
+                    if (data.departments) this.departments = data.departments;
+                    if (data.staff) this.staff = data.staff;
+                    if (data.roles) this.roles = data.roles;
+                    if (data.workTypes) this.workTypes = data.workTypes;
+                    if (data.systemActionLogs && Array.isArray(data.systemActionLogs)) this.systemActionLogs = data.systemActionLogs;
+                    if (data.contracts) this.contracts = data.contracts;
+                    if (data.invoices) this.invoices = data.invoices;
+                    if (data.contractPartners) this.contractPartners = data.contractPartners;
+                    if (data.contractForms) this.contractForms = data.contractForms;
+                    if (data.contractTypes) this.contractTypes = data.contractTypes;
+                    if (data.tsContracts) this.tsContracts = data.tsContracts;
+                    if (data.tsWishes) this.tsWishes = data.tsWishes;
+                    if (data.tsRateTT) { this.tsRateTT = data.tsRateTT; this.tsTempRateTT = data.tsRateTT; }
+                    if (data.tsRateVT) { this.tsRateVT = data.tsRateVT; this.tsTempRateVT = data.tsRateVT; }
+                    if (data.projectsData) {
+                        if (data.projectsData.projects && data.projectsData.projects.length > 0) this.projectList = data.projectsData.projects;
+                        if (data.projectsData.packages && data.projectsData.packages.length > 0) this.packageList = data.projectsData.packages;
+                        if (data.projectsData.checklist && data.projectsData.checklist.length > 0) {
+                            this.checklistData = data.projectsData.checklist;
+                            this.checklistData.forEach(c => { if (c.isApplied === undefined) c.isApplied = true; });
+                        }
+                        if (data.projectsData.masterWorkflows && data.projectsData.masterWorkflows.length > 0) {
+                            this.templateWorkflows = data.projectsData.masterWorkflows;
+                            this.templateWorkflows.forEach(w => { if (w.isApplied === undefined) w.isApplied = true; });
+                        }
+                        if (data.projectsData.categories) this.projectCategories = data.projectsData.categories;
+                    }
+                    if (typeof this.initTsDataAutoSync === 'function') {
+                        this.initTsDataAutoSync();
+                    }
+                },
+
+                fetchDataFromServer() {
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res) {
+                                    self.applyFetchedData(res);
+                                    try {
+                                        localStorage.setItem('CED_APP_CACHE_V2', JSON.stringify(res));
+                                    } catch(e) {}
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                console.error('Fetch error:', err);
+                            })
+                            .fetchAllAppData();
+                    } else if (typeof TS_SEED_DATA !== 'undefined') {
+                        self.isLoading = false;
+                        self.tsContracts = TS_SEED_DATA.contractProgress || [];
+                        self.tsWishes = TS_SEED_DATA.rawWishes || [];
+                        if (typeof self.initTsDataAutoSync === 'function') {
+                            self.initTsDataAutoSync();
+                        }
+                    }
+                },
+};
+</script>

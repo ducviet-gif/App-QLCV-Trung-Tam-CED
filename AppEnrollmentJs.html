@@ -1,0 +1,3420 @@
+<script>
+window.AppEnrollmentModule = {
+// ==================== CẤU HÌNH & STATE CHO MODULE TUYỂN SINH ====================
+                tsActiveYear: 2026,
+                tsAvailableYears: [2026, 2027],
+                showTsImportModal: false,
+                isTsImporting: false,
+                tsImportSummary: null,
+                tsImportFile: null,
+                tsImportParsedData: null,
+                tsWishSearch: '',
+                tsWishGroupFilter: 'ALL',
+                tsWishValueFilter: 'ALL',
+
+                get allAvailableYears() {
+                    const set = new Set([2026, 2027]);
+                    (this.tsAvailableYears || []).forEach(y => set.add(Number(y)));
+                    (this.tsContracts || []).forEach(c => { if (c.year) set.add(Number(c.year)); });
+                    (this.tsWishes || []).forEach(w => { if (w.year) set.add(Number(w.year)); });
+                    return Array.from(set).sort((a, b) => a - b);
+                },
+
+                switchTsYear(year) {
+                    if (year === 'NEW_YEAR') {
+                        const maxYear = Math.max(...this.allAvailableYears, 2026);
+                        const val = prompt('Nhập năm dữ liệu mới (ví dụ 2027, 2028):', String(maxYear + 1));
+                        if (!val) return;
+                        const yNum = parseInt(val, 10);
+                        if (!yNum || yNum < 2020 || yNum > 2100) {
+                            alert('Năm nhập vào không hợp lệ!');
+                            return;
+                        }
+                        if (!this.tsAvailableYears.includes(yNum)) {
+                            this.tsAvailableYears.push(yNum);
+                            this.tsAvailableYears.sort((a, b) => a - b);
+                        }
+                        this.tsActiveYear = yNum;
+                    } else {
+                        this.tsActiveYear = Number(year) || 2026;
+                    }
+                    this.rebuildTsDataCache();
+                    if (this.tsPagination) this.tsPagination.currentPage = 1;
+                    if (this.tsWishPagination) this.tsWishPagination.currentPage = 1;
+                    if (this.tsHandoverPagination) this.tsHandoverPagination.currentPage = 1;
+                },
+
+                _tsCacheYear: null,
+                _cachedActiveContracts: null,
+                _cachedActiveWishes: null,
+                _parentToChildrenMap: null,
+                _compositeParentCodes: null,
+
+                rebuildTsDataCache() {
+                    const yr = Number(this.tsActiveYear) || 2026;
+                    const allContracts = this.tsContracts || [];
+                    const allWishes = this.tsWishes || [];
+
+                    const activeContracts = allContracts.filter(c => (Number(c.year) || 2026) === yr);
+                    const activeWishes = allWishes.filter(w => (Number(w.year) || 2026) === yr);
+
+                    const contractMap = {};
+                    activeContracts.forEach(c => {
+                        if (c.schoolCode) contractMap[c.schoolCode] = c;
+                    });
+
+                    const wishMap = {};
+                    activeWishes.forEach(w => {
+                        if (w.schoolCode) wishMap[w.schoolCode] = w;
+                    });
+
+                    const parentToChildrenMap = {};
+                    const compositeParentCodes = new Set();
+                    const allUniqueCodes = new Set();
+
+                    // 1. Tập hợp các mã trường đầu mối từ hợp đồng
+                    activeContracts.forEach(c => {
+                        if (c.schoolCode) allUniqueCodes.add(String(c.schoolCode).trim().toUpperCase());
+                    });
+
+                    // 2. Chuẩn hóa phân loại cơ chế (INDEPENDENT, BRANCH, REGION) và danh sách trường con
+                    activeContracts.forEach(c => {
+                        if (!c.schoolCode) return;
+                        const code = String(c.schoolCode).trim().toUpperCase();
+
+                        const REGION_CODES = ['DT', 'DH', 'DD'];
+                        const BRANCH_CODES = ['XDA', 'SPS', 'DTT', 'LPS', 'NLS', 'DKS', 'HCP', 'GTA', 'HTC', 'NHH', 'DMS'];
+
+                        if (REGION_CODES.includes(code)) {
+                            c.compositeType = 'REGION';
+                        } else if ((c.childSchoolCodes && c.childSchoolCodes.length > 0) || BRANCH_CODES.includes(code)) {
+                            c.compositeType = 'BRANCH';
+                        } else if (!c.compositeType) {
+                            c.compositeType = 'INDEPENDENT';
+                        }
+
+                        const rawChildCodes = (c.childSchoolCodes && Array.isArray(c.childSchoolCodes)) ? c.childSchoolCodes : [];
+                        // Lọc bỏ mã chính trường mẹ để không tự làm con của chính mình
+                        const childCodes = rawChildCodes.map(x => String(x).trim().toUpperCase()).filter(ch => ch && ch !== code);
+
+                        if (c.compositeType !== 'INDEPENDENT' && childCodes.length > 0) {
+                            compositeParentCodes.add(code);
+                            const list = [];
+                            childCodes.forEach(chCode => {
+                                allUniqueCodes.add(chCode);
+                                const w = wishMap[chCode];
+                                const cont = contractMap[chCode];
+                                const wishes = (w && w.paidWishes) ? Number(w.paidWishes) : (cont && cont.paidWishes ? Number(cont.paidWishes) : 0);
+                                list.push({
+                                    schoolCode: chCode,
+                                    schoolName: (w && w.schoolName) || (cont && cont.schoolName) || chCode,
+                                    paidWishes: wishes,
+                                    amountTT: wishes * this.tsRateTT,
+                                    amountVT: wishes * this.tsRateVT,
+                                    parentCode: code,
+                                    compositeType: c.compositeType,
+                                    address: cont ? (cont.address || '') : '',
+                                    mst: cont ? (cont.mst || '') : '',
+                                    stk: cont ? (cont.stk || '') : '',
+                                    htName: cont ? (cont.htName || '') : '',
+                                    htPhone: cont ? (cont.htPhone || '') : '',
+                                    htEmail: cont ? (cont.htEmail || '') : '',
+                                    hpName: cont ? (cont.hpName || '') : '',
+                                    hpPhone: cont ? (cont.hpPhone || '') : '',
+                                    hpEmail: cont ? (cont.hpEmail || '') : '',
+                                    tpName: cont ? (cont.tpName || '') : '',
+                                    tpPhone: cont ? (cont.tpPhone || '') : '',
+                                    tpEmail: cont ? (cont.tpEmail || '') : '',
+                                    cbName: cont ? (cont.cbName || '') : '',
+                                    cbPhone: cont ? (cont.cbPhone || '') : '',
+                                    cbEmail: cont ? (cont.cbEmail || '') : ''
+                                });
+                            });
+                            parentToChildrenMap[code] = list;
+                        }
+                    });
+
+                    // 3. Đồng bộ thêm từ activeWishes có parentCode (nếu có)
+                    activeWishes.forEach(w => {
+                        if (w.parentCode && String(w.parentCode).trim() !== '') {
+                            const pCode = String(w.parentCode).trim().toUpperCase();
+                            const wCode = String(w.schoolCode).trim().toUpperCase();
+                            if (pCode !== wCode) {
+                                compositeParentCodes.add(pCode);
+                                allUniqueCodes.add(wCode);
+                                if (!parentToChildrenMap[pCode]) {
+                                    parentToChildrenMap[pCode] = [];
+                                }
+                                if (!parentToChildrenMap[pCode].some(item => item.schoolCode === wCode)) {
+                                    const wishes = Number(w.paidWishes) || 0;
+                                    const cont = contractMap[wCode];
+                                    const parentCont = contractMap[pCode] || {};
+                                    parentToChildrenMap[pCode].push({
+                                        schoolCode: wCode,
+                                        schoolName: w.schoolName || (cont && cont.schoolName) || wCode,
+                                        paidWishes: wishes,
+                                        amountTT: wishes * this.tsRateTT,
+                                        amountVT: wishes * this.tsRateVT,
+                                        parentCode: pCode,
+                                        compositeType: parentCont.compositeType || 'BRANCH',
+                                        address: cont ? (cont.address || '') : '',
+                                        mst: cont ? (cont.mst || '') : '',
+                                        stk: cont ? (cont.stk || '') : '',
+                                        htName: cont ? (cont.htName || '') : '',
+                                        htPhone: cont ? (cont.htPhone || '') : '',
+                                        htEmail: cont ? (cont.htEmail || '') : '',
+                                        hpName: cont ? (cont.hpName || '') : '',
+                                        hpPhone: cont ? (cont.hpPhone || '') : '',
+                                        hpEmail: cont ? (cont.hpEmail || '') : '',
+                                        tpName: cont ? (cont.tpName || '') : '',
+                                        tpPhone: cont ? (cont.tpPhone || '') : '',
+                                        tpEmail: cont ? (cont.tpEmail || '') : '',
+                                        cbName: cont ? (cont.cbName || '') : '',
+                                        cbPhone: cont ? (cont.cbPhone || '') : '',
+                                        cbEmail: cont ? (cont.cbEmail || '') : ''
+                                    });
+                                }
+                            }
+                        }
+                    });
+
+                    this._tsCacheYear = yr;
+                    this._cachedActiveContracts = activeContracts;
+                    this._cachedActiveWishes = activeWishes;
+                    this._parentToChildrenMap = parentToChildrenMap;
+                    this._compositeParentCodes = compositeParentCodes;
+                    this._uniqueSchoolCodes = allUniqueCodes;
+                },
+
+                get activeTsContracts() {
+                    if (!this._cachedActiveContracts || this._tsCacheYear !== this.tsActiveYear) {
+                        this.rebuildTsDataCache();
+                    }
+                    return this._cachedActiveContracts || [];
+                },
+
+                get activeTsWishes() {
+                    if (!this._cachedActiveWishes || this._tsCacheYear !== this.tsActiveYear) {
+                        this.rebuildTsDataCache();
+                    }
+                    return this._cachedActiveWishes || [];
+                },
+
+                tsRateTT: 3100,
+                tsRateVT: 1025,
+                tsTempRateTT: 3100,
+                tsTempRateVT: 1025,
+                showTsConfigModal: false,
+                showTsAddSchoolModal: false,
+                showTsQuickNoteModal: false,
+                tsQuickNoteTarget: null,
+                tsQuickNoteStage: 'Hợp đồng',
+                tsQuickNoteContent: '',
+                tsNewHistoryNote: '',
+                tsNewHistoryStage: 'Hợp đồng',
+                tsWishGroupFilter: 'ALL',
+                tsWishValueFilter: 'ALL',
+                tsVtSearch: '',
+                tsVtSelection: [],
+                tsExpandedComposites: [],
+                tsExpandAll: false,
+                toggleExpandAll() {
+                    this.tsExpandAll = !this.tsExpandAll;
+                    if (this.tsExpandAll) {
+                        if (!this._compositeParentCodes || this._tsCacheYear !== this.tsActiveYear) {
+                            this.rebuildTsDataCache();
+                        }
+                        this.tsExpandedComposites = Array.from(this._compositeParentCodes || []);
+                    } else {
+                        this.tsExpandedComposites = [];
+                    }
+                },
+                getTsDirParentSchools() {
+                    return (this.filteredTsContracts || []).length;
+                },
+                getTsDirChildSchools() {
+                    let total = 0;
+                    const map = this._parentToChildrenMap || {};
+                    (this.filteredTsContracts || []).forEach(c => {
+                        if (this.hasChildSchools(c)) {
+                            total += (map[c.schoolCode] ? map[c.schoolCode].length : 0);
+                        }
+                    });
+                    return total;
+                },
+                getTsDirTotalSchools() {
+                    if (!this._uniqueSchoolCodes || this._tsCacheYear !== this.tsActiveYear) {
+                        this.rebuildTsDataCache();
+                    }
+                    return (this._uniqueSchoolCodes && this._uniqueSchoolCodes.size > 0) ? this._uniqueSchoolCodes.size : (this.getTsDirParentSchools() + this.getTsDirChildSchools());
+                },
+                getTsDirCompositeBreakdown() {
+                    let regionCount = 0;
+                    let branchCount = 0;
+                    (this.filteredTsContracts || []).forEach(c => {
+                        if (this.hasChildSchools(c)) {
+                            if (c.compositeType === 'REGION' || ['DT', 'DH', 'DD'].includes(c.schoolCode)) {
+                                regionCount++;
+                            } else {
+                                branchCount++;
+                            }
+                        }
+                    });
+                    return { regionCount, branchCount, total: regionCount + branchCount };
+                },
+                getTsDirCompositeCount() {
+                    return this.getTsDirCompositeBreakdown().total;
+                },
+                tsChildSearch: '',
+                showTsStagePopup: false,
+                // Quản lý chọn 1 hoặc nhiều / tất cả hợp đồng để cập nhật trạng thái
+                tsContractSelection: [],
+                showTsBatchStatusModal: false,
+                tsBatchForm: {
+                    updateHd: true,
+                    hdState: 'Đã nhận bản cứng',
+                    updatePl: false,
+                    plState: 'Đã nhận bản cứng',
+                    updateTl: false,
+                    tlState: 'Đã nhận bản cứng',
+                    updateBk: false,
+                    bkHanded: true,
+                    updateVt: false,
+                    vtHanded: true,
+                    note: ''
+                },
+
+                showTsHandoverConfirmModal: false,
+                tsHandoverTarget: null,
+                tsHandoverType: 'bk',
+                tsStagePopupTarget: null,
+                tsStagePopupType: 'hd',
+                tsStagePopupState: '',
+                tsStagePopupNote: '',
+
+                tsNewSchool: {
+                    schoolCode: '',
+                    schoolName: '',
+                    groupType: 'Đại học',
+                    paidWishes: 0,
+                    amountTT: 0,
+                    amountVT: 0,
+                    isComposite: false,
+                    compositeNote: '',
+                    childSchoolCodes: [],
+                    hdState: 'Đã gửi bản mềm',
+                    plState: 'Không',
+                    tlState: 'Đang dự thảo',
+                    address: '',
+                    mst: '',
+                    stk: '',
+                    htName: '',
+                    htPhone: '',
+                    htEmail: '',
+                    hpName: '',
+                    hpPhone: '',
+                    hpEmail: '',
+                    tpName: '',
+                    tpPhone: '',
+                    tpEmail: '',
+                    cbName: '',
+                    cbPhone: '',
+                    cbEmail: '',
+                    hdStatus: 'xong hoàn thiện file mềm',
+                    hdHardReceived: '',
+                    plStatus: '',
+                    tlStatus: '',
+                    tlHardReceived: '',
+                    bkHanded: false,
+                    bkSets: '',
+                    bkNote: ''
+                },
+
+                get filteredTsContracts() {
+                    let list = this.activeTsContracts;
+                    const s = (this.tsSearch || '').trim().toLowerCase();
+                    if (s) {
+                        list = list.filter(c => {
+                            const matchSelf = 
+                                String(c.schoolCode || '').toLowerCase().includes(s) ||
+                                String(c.schoolName || '').toLowerCase().includes(s) ||
+                                String(c.cbName || '').toLowerCase().includes(s) ||
+                                String(c.cbPhone || '').toLowerCase().includes(s) ||
+                                String(c.tpName || '').toLowerCase().includes(s) ||
+                                String(c.hpName || '').toLowerCase().includes(s) ||
+                                String(c.htName || '').toLowerCase().includes(s) ||
+                                String(c.address || '').toLowerCase().includes(s) ||
+                                String(c.mst || '').toLowerCase().includes(s) ||
+                                String(c.stk || '').toLowerCase().includes(s) ||
+                                String(c.hdStatus || '').toLowerCase().includes(s) ||
+                                String(c.hdNote || '').toLowerCase().includes(s) ||
+                                String(c.plNote || '').toLowerCase().includes(s) ||
+                                String(c.tlNote || '').toLowerCase().includes(s) ||
+                                String(c.bkNote || '').toLowerCase().includes(s) ||
+                                String(c.vtNote || '').toLowerCase().includes(s);
+                            if (matchSelf) return true;
+
+                            const children = this.getChildSchools(c.schoolCode) || [];
+                            return children.some(ch => 
+                                String(ch.schoolCode || '').toLowerCase().includes(s) ||
+                                String(ch.schoolName || '').toLowerCase().includes(s) ||
+                                String(ch.cbName || '').toLowerCase().includes(s) ||
+                                String(ch.cbPhone || '').toLowerCase().includes(s) ||
+                                String(ch.address || '').toLowerCase().includes(s)
+                            );
+                        });
+                    }
+
+                    // Lọc theo Khối
+                    const gFilter = (this.tsGroupFilter || 'ALL').trim();
+                    if (gFilter === 'Đại học') {
+                        list = list.filter(c => String(c.groupType || '').trim().toLowerCase() === 'đại học');
+                    } else if (gFilter === 'Cao đẳng GDNN') {
+                        list = list.filter(c => String(c.groupType || '').trim().toLowerCase() === 'cao đẳng gdnn');
+                    } else if (gFilter === 'COMPOSITE') {
+                        list = list.filter(c => this.hasChildSchools(c));
+                    } else if (gFilter === 'UNDER_1M') {
+                        list = list.filter(c => c.isUnder1M || Number(c.amountTT || 0) < 1000000);
+                    }
+
+                    // Lọc theo Tiến độ chi tiết từng giai đoạn
+                    const stFilter = (this.tsStatusFilter || 'ALL').trim();
+                    if (stFilter === 'HD_HARD' || stFilter === 'HARD_RECEIVED') {
+                        list = list.filter(c => c.hdState === 'Đã nhận bản cứng');
+                    } else if (stFilter === 'HD_SOFT' || stFilter === 'DONE_SOFT') {
+                        list = list.filter(c => c.hdState === 'Đã gửi bản mềm');
+                    } else if (stFilter === 'HD_DRAFT' || stFilter === 'DRAFT') {
+                        list = list.filter(c => c.hdState === 'Đang dự thảo');
+                    } else if (stFilter === 'PL_HARD') {
+                        list = list.filter(c => c.plState === 'Đã nhận bản cứng');
+                    } else if (stFilter === 'PL_SOFT') {
+                        list = list.filter(c => c.plState === 'Đã gửi bản mềm');
+                    } else if (stFilter === 'PL_DRAFT') {
+                        list = list.filter(c => c.plState === 'Đang dự thảo');
+                    } else if (stFilter === 'PL_NONE') {
+                        list = list.filter(c => c.plState === 'Không' || !c.plState);
+                    } else if (stFilter === 'TL_HARD') {
+                        list = list.filter(c => c.tlState === 'Đã nhận bản cứng');
+                    } else if (stFilter === 'TL_SOFT') {
+                        list = list.filter(c => c.tlState === 'Đã gửi bản mềm');
+                    } else if (stFilter === 'TL_DRAFT') {
+                        list = list.filter(c => c.tlState === 'Đang dự thảo');
+                    } else if (stFilter === 'BK_HANDED' || stFilter === 'HANDED_BK') {
+                        list = list.filter(c => !!c.bkHanded);
+                    } else if (stFilter === 'BK_NOT_HANDED' || stFilter === 'NOT_HANDED_BK') {
+                        list = list.filter(c => !c.bkHanded);
+                    } else if (stFilter === 'VT_HANDED') {
+                        list = list.filter(c => !!c.vtHanded);
+                    } else if (stFilter === 'VT_NOT_HANDED') {
+                        list = list.filter(c => !c.vtHanded);
+                    }
+
+                    return list;
+                },
+
+                // Danh sách dòng hiển thị phân cấp phẳng cho bảng tiến độ (hỗ trợ xổ dòng con mượt mà)
+                get displayTsContracts() {
+                    const result = [];
+                    const list = this.paginatedTsContracts || [];
+                    const startIdx = ((this.tsPagination.currentPage || 1) - 1) * (parseInt(this.tsPagination.pageSize) || 25);
+                    const s = (this.tsSearch || '').trim().toLowerCase();
+
+                    list.forEach((c, idx) => {
+                        const parentIndex = startIdx + idx + 1;
+                        result.push({
+                            isChild: false,
+                            contract: c,
+                            displayIndex: parentIndex
+                        });
+
+                        const children = this.getChildSchools(c.schoolCode) || [];
+                        const childMatchesSearch = s && children.some(ch => 
+                            String(ch.schoolCode || '').toLowerCase().includes(s) ||
+                            String(ch.schoolName || '').toLowerCase().includes(s) ||
+                            String(ch.cbName || '').toLowerCase().includes(s) ||
+                            String(ch.cbPhone || '').toLowerCase().includes(s)
+                        );
+
+                        // Nếu đang mở rộng trường con HOẶC từ khóa tìm kiếm khớp trường con thì tự bung ra
+                        if (this.isExpanded(c.schoolCode) || childMatchesSearch) {
+                            children.forEach((child, chIdx) => {
+                                result.push({
+                                    isChild: true,
+                                    parentContract: c,
+                                    childSchool: child,
+                                    displayIndex: parentIndex + '.' + (chIdx + 1)
+                                });
+                            });
+                        }
+                    });
+
+                    return result;
+                },
+
+                get paginatedTsContracts() {
+                    const list = this.filteredTsContracts;
+                    const page = this.tsPagination.currentPage || 1;
+                    const size = parseInt(this.tsPagination.pageSize) || 25;
+                    if (size >= 999) return list;
+                    const start = (page - 1) * size;
+                    return list.slice(start, start + size);
+                },
+
+                get filteredTsWishes() {
+                    let list = this.activeTsWishes;
+                    const s = (this.tsWishSearch || '').trim().toLowerCase();
+                    if (s) {
+                        list = list.filter(w => 
+                            String(w.schoolCode || '').toLowerCase().includes(s) ||
+                            String(w.schoolName || '').toLowerCase().includes(s) ||
+                            String(w.parentCode || '').toLowerCase().includes(s)
+                        );
+                    }
+
+                    // Lọc theo Khối
+                    if (this.tsWishGroupFilter === 'Đại học') {
+                        list = list.filter(w => String(w.groupType || '').trim().toLowerCase() === 'đại học');
+                    } else if (this.tsWishGroupFilter === 'Cao đẳng GDNN') {
+                        list = list.filter(w => String(w.groupType || '').trim().toLowerCase() === 'cao đẳng gdnn');
+                    } else if (this.tsWishGroupFilter === 'Phân hiệu') {
+                        list = list.filter(w => w.parentCode && String(w.parentCode).trim() !== '');
+                    }
+
+                    // Lọc theo Giá trị HĐ (Trên/Dưới 1M)
+                    if (this.tsWishValueFilter === 'OVER_1M') {
+                        list = list.filter(w => Number(w.amountTT || 0) >= 1000000);
+                    } else if (this.tsWishValueFilter === 'UNDER_1M') {
+                        list = list.filter(w => Number(w.amountTT || 0) < 1000000);
+                    }
+
+                    return list;
+                },
+
+                get paginatedTsWishes() {
+                    const list = this.filteredTsWishes;
+                    const page = this.tsWishPagination.currentPage || 1;
+                    const size = parseInt(this.tsWishPagination.pageSize) || 25;
+                    const start = (page - 1) * size;
+                    return list.slice(start, start + size);
+                },
+
+                
+                
+                // ==================== ĐỊNH DẠNG SỐ CHUẨN VIỆT NAM (DẤU CHẤM .) ====================
+                                parseNumber(val) {
+                    if (val === null || val === undefined || val === '') return 0;
+                    const clean = String(val).replace(/[^\d]/g, '');
+                    return Number(clean) || 0;
+                },
+formatNumber(val) {
+                    if (val === null || val === undefined || val === '') return '0';
+                    const num = Math.round(Number(val) || 0);
+                    return String(num).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                },
+
+                formatCurrency(val) {
+                    if (val === null || val === undefined || val === '') return '0 đ';
+                    return this.formatNumber(val) + ' đ';
+                },
+
+                getAvailableChildSchools(currentSchoolCode) {
+                    const q = (this.tsChildSearch || '').trim().toLowerCase();
+                    const map = new Map();
+
+                    // 1. Quét từ tsWishes trước (ưu tiên các trường có parentCode trùng với trường hiện tại)
+                    (this.tsWishes || []).forEach(w => {
+                        if (w.schoolCode && w.schoolCode !== currentSchoolCode) {
+                            if (!map.has(w.schoolCode)) {
+                                map.set(w.schoolCode, {
+                                    schoolCode: w.schoolCode,
+                                    schoolName: w.schoolName || w.schoolCode,
+                                    paidWishes: Number(w.paidWishes) || 0,
+                                    parentCode: w.parentCode || '',
+                                    isDirectChild: w.parentCode === currentSchoolCode
+                                });
+                            }
+                        }
+                    });
+
+                    // 2. Bổ sung từ tsContracts nếu chưa có
+                    (this.tsContracts || []).forEach(c => {
+                        if (c.schoolCode && c.schoolCode !== currentSchoolCode) {
+                            if (!map.has(c.schoolCode)) {
+                                map.set(c.schoolCode, {
+                                    schoolCode: c.schoolCode,
+                                    schoolName: c.schoolName || c.schoolCode,
+                                    paidWishes: Number(c.paidWishes) || 0,
+                                    parentCode: '',
+                                    isDirectChild: false
+                                });
+                            }
+                        }
+                    });
+
+                    let list = Array.from(map.values());
+
+                    // Đưa các trường trực thuộc trường này lên đầu danh sách
+                    list.sort((a, b) => {
+                        if (a.isDirectChild && !b.isDirectChild) return -1;
+                        if (!a.isDirectChild && b.isDirectChild) return 1;
+                        return (b.paidWishes || 0) - (a.paidWishes || 0);
+                    });
+
+                    if (q) {
+                        list = list.filter(item => 
+                            item.schoolCode.toLowerCase().includes(q) || 
+                            item.schoolName.toLowerCase().includes(q)
+                        );
+                    }
+
+                    return list.slice(0, 50);
+                },
+
+                setTsCompositeType(type) {
+                    if (!this.tsSelectedContract) return;
+                    this.tsSelectedContract.compositeType = type;
+                    const sCode = String(this.tsSelectedContract.schoolCode || '').trim().toUpperCase();
+
+                    if (type === 'INDEPENDENT') {
+                        this.tsSelectedContract.isComposite = false;
+                        this.tsSelectedContract.childSchoolCodes = [];
+                        this.tsSelectedContract.compositeNote = '';
+                    } else if (type === 'BRANCH') {
+                        this.tsSelectedContract.isComposite = true;
+                        if (!Array.isArray(this.tsSelectedContract.childSchoolCodes)) this.tsSelectedContract.childSchoolCodes = [];
+                        // Lọc bỏ chính mã trường mẹ
+                        this.tsSelectedContract.childSchoolCodes = this.tsSelectedContract.childSchoolCodes.filter(c => String(c).trim().toUpperCase() !== sCode);
+                        if (this.tsSelectedContract.childSchoolCodes.length > 0) {
+                            this.tsSelectedContract.compositeNote = `ĐH có phân hiệu gồm ${this.tsSelectedContract.childSchoolCodes.length} phân hiệu: ${this.tsSelectedContract.childSchoolCodes.join(', ')}`;
+                        } else {
+                            this.tsSelectedContract.compositeNote = 'ĐH có phân hiệu';
+                        }
+                    } else if (type === 'REGION') {
+                        this.tsSelectedContract.isComposite = true;
+                        if (!Array.isArray(this.tsSelectedContract.childSchoolCodes)) this.tsSelectedContract.childSchoolCodes = [];
+                        this.tsSelectedContract.childSchoolCodes = this.tsSelectedContract.childSchoolCodes.filter(c => String(c).trim().toUpperCase() !== sCode);
+                        if (this.tsSelectedContract.childSchoolCodes.length > 0) {
+                            this.tsSelectedContract.compositeNote = `ĐH Vùng gồm ${this.tsSelectedContract.childSchoolCodes.length} trường thành viên: ${this.tsSelectedContract.childSchoolCodes.join(', ')}`;
+                        } else {
+                            this.tsSelectedContract.compositeNote = 'ĐH Vùng đại diện';
+                        }
+                    }
+                },
+
+                isChildSchoolSelected(target, code) {
+                    if (!target || !target.childSchoolCodes || !Array.isArray(target.childSchoolCodes)) return false;
+                    const cUpper = String(code).trim().toUpperCase();
+                    return target.childSchoolCodes.some(c => String(c).trim().toUpperCase() === cUpper);
+                },
+
+                toggleChildSchool(target, code) {
+                    if (!target) return;
+                    if (!target.childSchoolCodes || !Array.isArray(target.childSchoolCodes)) target.childSchoolCodes = [];
+                    const cUpper = String(code).trim().toUpperCase();
+                    const idx = target.childSchoolCodes.findIndex(c => String(c).trim().toUpperCase() === cUpper);
+                    if (idx > -1) {
+                        target.childSchoolCodes.splice(idx, 1);
+                    } else {
+                        target.childSchoolCodes.push(code);
+                    }
+                    target.childSchoolCodes = [...target.childSchoolCodes];
+                    if (target.childSchoolCodes.length > 0) {
+                        target.isComposite = true;
+                        if (target.compositeType === 'REGION' || ['DT', 'DH', 'DD'].includes(target.schoolCode)) {
+                            target.compositeType = 'REGION';
+                            target.compositeNote = `ĐH Vùng gồm ${target.childSchoolCodes.length} trường thành viên: ${target.childSchoolCodes.join(', ')}`;
+                        } else {
+                            target.compositeType = 'BRANCH';
+                            target.compositeNote = `ĐH có phân hiệu gồm ${target.childSchoolCodes.length} phân hiệu: ${target.childSchoolCodes.join(', ')}`;
+                        }
+                    } else {
+                        target.compositeNote = target.compositeType === 'REGION' ? 'ĐH Vùng đại diện' : (target.compositeType === 'BRANCH' ? 'ĐH có phân hiệu' : '');
+                    }
+                },
+
+                removeChildSchool(target, code) {
+                    if (!target || !target.childSchoolCodes || !Array.isArray(target.childSchoolCodes)) return;
+                    const cUpper = String(code).trim().toUpperCase();
+                    const idx = target.childSchoolCodes.findIndex(c => String(c).trim().toUpperCase() === cUpper);
+                    if (idx > -1) {
+                        target.childSchoolCodes.splice(idx, 1);
+                        target.childSchoolCodes = [...target.childSchoolCodes];
+                        if (target.childSchoolCodes.length > 0) {
+                            if (target.compositeType === 'REGION' || ['DT', 'DH', 'DD'].includes(target.schoolCode)) {
+                                target.compositeNote = `ĐH Vùng gồm ${target.childSchoolCodes.length} trường thành viên: ${target.childSchoolCodes.join(', ')}`;
+                            } else {
+                                target.compositeNote = `ĐH có phân hiệu gồm ${target.childSchoolCodes.length} phân hiệu: ${target.childSchoolCodes.join(', ')}`;
+                            }
+                        } else {
+                            target.compositeNote = target.compositeType === 'REGION' ? 'ĐH Vùng đại diện' : (target.compositeType === 'BRANCH' ? 'ĐH có phân hiệu' : '');
+                        }
+                    }
+                },
+
+                getSchoolNameByCode(code) {
+                    const c = (this.tsContracts || []).find(item => item.schoolCode === code);
+                    if (c) return c.schoolName;
+                    const w = (this.tsWishes || []).find(item => item.schoolCode === code);
+                    if (w) return w.schoolName;
+                    return code;
+                },
+
+                toggleExpandComposite(code) {
+                    if (!code) return;
+                    const idx = this.tsExpandedComposites.indexOf(code);
+                    if (idx > -1) {
+                        this.tsExpandedComposites.splice(idx, 1);
+                    } else {
+                        this.tsExpandedComposites.push(code);
+                    }
+                },
+
+                isExpanded(code) {
+                    return this.tsExpandedComposites.includes(code);
+                },
+
+                
+                hasChildSchools(c) {
+                    if (!c) return false;
+                    const code = typeof c === 'string' ? c : (c.schoolCode || '');
+                    if (!code) return false;
+                    if (!this._compositeParentCodes || this._tsCacheYear !== this.tsActiveYear) {
+                        this.rebuildTsDataCache();
+                    }
+                    return this._compositeParentCodes ? this._compositeParentCodes.has(code) : false;
+                },
+
+                getChildSchools(parentCode) {
+                    if (!parentCode) return [];
+                    if (!this._parentToChildrenMap || this._tsCacheYear !== this.tsActiveYear) {
+                        this.rebuildTsDataCache();
+                    }
+                    return (this._parentToChildrenMap && this._parentToChildrenMap[parentCode]) || [];
+                },
+
+                
+                // Chuẩn hóa 3 trạng thái cho 3 giai đoạn: Đang dự thảo, Đã gửi bản mềm, Đã nhận bản cứng (PL thêm 'Không')
+                normalizeStageStatus(rawStatus, stageType, contract) {
+                    const s = String(rawStatus || '').trim().toLowerCase();
+                    const c = contract || {};
+
+                    if (stageType === 'hd') {
+                        const hr = String(c.hdHardReceived || '').toLowerCase();
+                        if (hr.includes('nhận') || hr.includes('đủ') || hr.includes('rồi') || hr.includes('ký') || hr.includes('cứng')) return 'Đã nhận bản cứng';
+                        if (s.includes('nhận') || s.includes('cứng')) return 'Đã nhận bản cứng';
+                        const hs = String(c.hdStatus || '').toLowerCase();
+                        if (hs.includes('mềm') || hs.includes('xong') || hs.includes('gửi') || hs.includes('hoàn thiện') || hs.includes('file')) return 'Đã gửi bản mềm';
+                        if (s.includes('mềm') || s.includes('gửi')) return 'Đã gửi bản mềm';
+                        return 'Đang dự thảo';
+                    }
+
+                    if (stageType === 'pl') {
+                        const ps = String(c.plStatus || s).toLowerCase();
+                        if (ps.includes('nhận') || ps.includes('đủ') || ps.includes('cứng')) return 'Đã nhận bản cứng';
+                        if (ps.includes('gửi') || ps.includes('xong') || ps.includes('mềm') || ps.includes('file')) return 'Đã gửi bản mềm';
+                        if (ps.includes('dự thảo') || ps.includes('làm') || ps.includes('đang')) return 'Đang dự thảo';
+                        return 'Không';
+                    }
+
+                    if (stageType === 'tl') {
+                        const tr = String(c.tlHardReceived || '').toLowerCase();
+                        if (tr.includes('nhận') || tr.includes('đủ') || tr.includes('rồi') || tr.includes('cứng')) return 'Đã nhận bản cứng';
+                        if (s.includes('nhận') || s.includes('cứng')) return 'Đã nhận bản cứng';
+                        const ts = String(c.tlStatus || '').toLowerCase();
+                        if (ts.includes('mềm') || ts.includes('xong') || ts.includes('gửi') || ts.includes('file')) return 'Đã gửi bản mềm';
+                        if (s.includes('mềm') || s.includes('gửi')) return 'Đã gửi bản mềm';
+                        return 'Đang dự thảo';
+                    }
+
+                    return 'Đang dự thảo';
+                },
+
+                // Tự động nhận diện ĐH vùng / trường trực thuộc và chuẩn hóa dữ liệu
+                initTsDataAutoSync() {
+                    const self = this;
+                    if (!this.tsContracts || this.tsContracts.length === 0) return;
+
+                    this.tsContracts.forEach(c => {
+                        // Chuẩn hóa mã trường Cao đẳng Y tế Thanh Hóa E27
+                        if (c.schoolCode === 'D83') {
+                            c.schoolCode = 'E27';
+                            c.schoolName = 'TRƯỜNG CAO ĐẲNG Y TẾ THANH HÓA';
+                            c.compositeNote = '';
+                        }
+                        if (c.compositeNote && (c.compositeNote.includes('triệu') || c.compositeNote.includes('1M') || c.compositeNote.includes('E27'))) {
+                            c.compositeNote = '';
+                        }
+                        // 1. Chuẩn hóa 3 trạng thái
+                        c.hdState = self.normalizeStageStatus(c.hdState, 'hd', c);
+                        c.plState = self.normalizeStageStatus(c.plState, 'pl', c);
+                        c.tlState = self.normalizeStageStatus(c.tlState, 'tl', c);
+
+                        // 2. Tự động điền Bàn giao Viettel từ dữ liệu gốc
+                        if (c.vtHanded === undefined || c.vtHanded === null || c.vtHanded === '') {
+                            c.vtHanded = !!c.bkHanded;
+                        } else {
+                            c.vtHanded = c.vtHanded === true || c.vtHanded === 'true' || String(c.vtHanded).toLowerCase().includes('giao');
+                        }
+
+                        // 3. Tự động liên kết trường trực thuộc
+                        if (self.tsWishes && self.tsWishes.length > 0) {
+                            const childWishes = self.tsWishes.filter(w => w.parentCode === c.schoolCode);
+                            if (childWishes.length > 0) {
+                                c.isComposite = true;
+                                if (!c.childSchoolCodes || c.childSchoolCodes.length === 0) {
+                                    c.childSchoolCodes = childWishes.map(w => w.schoolCode);
+                                }
+                                if (!c.compositeNote) {
+                                    c.compositeNote = `ĐH Vùng gồm ${c.childSchoolCodes.length} trường trực thuộc`;
+                                }
+                            }
+                        }
+                    });
+
+                    // Tái tạo cache dữ liệu tăng tốc độ xử lý và lọc
+                    this.rebuildTsDataCache();
+                },
+
+                getStageBadgeClass(state) {
+                    const s = String(state || '').trim();
+                    if (s === 'Đã nhận bản cứng') {
+                        return 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200';
+                    } else if (s === 'Đã gửi bản mềm') {
+                        return 'bg-blue-100 text-blue-800 border-blue-300 hover:bg-blue-200';
+                    } else if (s === 'Đang dự thảo') {
+                        return 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200';
+                    } else if (s === 'Không' || s === 'Không có PL') {
+                        return 'bg-slate-100 text-slate-500 border-slate-300 hover:bg-slate-200';
+                    }
+                    return 'bg-slate-100 text-slate-700 border-slate-300 hover:bg-slate-200';
+                },
+
+                getStageIcon(state) {
+                    const s = String(state || '').trim();
+                    if (s === 'Đã nhận bản cứng') {
+                        return 'fa-circle-check text-emerald-600';
+                    } else if (s === 'Đã gửi bản mềm') {
+                        return 'fa-paper-plane text-blue-600';
+                    } else if (s === 'Đang dự thảo') {
+                        return 'fa-clock text-amber-600';
+                    } else if (s === 'Không có PL') {
+                        return 'fa-minus text-slate-400';
+                    }
+                    return 'fa-clock text-slate-400';
+                },
+
+                openTsStagePopup(contract, type) {
+                    this.tsStagePopupTarget = contract;
+                    this.tsStagePopupType = type;
+                    if (type === 'hd') {
+                        this.tsStagePopupState = contract.hdState || 'Đang dự thảo';
+                    } else if (type === 'pl') {
+                        this.tsStagePopupState = contract.plState || 'Không';
+                    } else if (type === 'tl') {
+                        this.tsStagePopupState = contract.tlState || 'Đang dự thảo';
+                    }
+                    this.tsStagePopupNote = '';
+                    this.showTsStagePopup = true;
+                },
+
+                
+                // ==================== CHỌN VÀ CẬP NHẬT TRẠNG THÁI HÀNG LOẠT (MODULE 5) ====================
+                isTsContractSelected(schoolCode) {
+                    if (!schoolCode) return false;
+                    return (this.tsContractSelection || []).includes(schoolCode);
+                },
+
+                toggleSelectTsContract(schoolCode) {
+                    if (!schoolCode) return;
+                    if (!this.tsContractSelection) this.tsContractSelection = [];
+                    const idx = this.tsContractSelection.indexOf(schoolCode);
+                    if (idx > -1) {
+                        this.tsContractSelection.splice(idx, 1);
+                    } else {
+                        this.tsContractSelection.push(schoolCode);
+                    }
+                },
+
+                get isAllTsContractsSelected() {
+                    const list = this.filteredTsContracts || [];
+                    if (!list || list.length === 0) return false;
+                    const codes = list.map(c => c.schoolCode);
+                    return codes.length > 0 && codes.every(code => (this.tsContractSelection || []).includes(code));
+                },
+
+                toggleSelectAllTsContracts(checked) {
+                    if (!this.tsContractSelection) this.tsContractSelection = [];
+                    const list = this.filteredTsContracts || [];
+                    const codes = list.map(c => c.schoolCode);
+                    const shouldSelect = typeof checked === 'boolean' ? checked : !this.isAllTsContractsSelected;
+                    if (shouldSelect) {
+                        codes.forEach(code => {
+                            if (!this.tsContractSelection.includes(code)) {
+                                this.tsContractSelection.push(code);
+                            }
+                        });
+                    } else {
+                        this.tsContractSelection = this.tsContractSelection.filter(code => !codes.includes(code));
+                    }
+                },
+
+                selectAllFilteredTsContracts() {
+                    if (!this.tsContractSelection) this.tsContractSelection = [];
+                    const list = this.filteredTsContracts || [];
+                    list.forEach(c => {
+                        if (!this.tsContractSelection.includes(c.schoolCode)) {
+                            this.tsContractSelection.push(c.schoolCode);
+                        }
+                    });
+                },
+
+                clearTsContractSelection() {
+                    this.tsContractSelection = [];
+                },
+
+                openTsBatchStatusModal() {
+                    if (!this.tsContractSelection || this.tsContractSelection.length === 0) {
+                        alert('Vui lòng tích chọn ít nhất 1 trường để cập nhật trạng thái!');
+                        return;
+                    }
+                    this.tsBatchForm = {
+                        updateHd: true,
+                        hdState: 'Đã nhận bản cứng',
+                        updatePl: false,
+                        plState: 'Đã nhận bản cứng',
+                        updateTl: false,
+                        tlState: 'Đã nhận bản cứng',
+                        updateBk: false,
+                        bkHanded: true,
+                        updateVt: false,
+                        vtHanded: true,
+                        note: ''
+                    };
+                    this.showTsBatchStatusModal = true;
+                },
+
+                // Cập nhật nhanh 1 trường trạng thái cho toàn bộ các trường đang chọn
+                quickBatchUpdateTsProgress(field, value) {
+                    if (!this.tsContractSelection || this.tsContractSelection.length === 0) {
+                        alert('Vui lòng tích chọn ít nhất 1 trường để cập nhật!');
+                        return;
+                    }
+                    const count = this.tsContractSelection.length;
+                    let label = '';
+                    if (field === 'hdState') label = 'Tiến độ HĐ: "' + value + '"';
+                    else if (field === 'plState') label = 'Tiến độ Phụ lục: "' + value + '"';
+                    else if (field === 'tlState') label = 'Tiến độ NTTL: "' + value + '"';
+                    else if (field === 'bkHanded') label = value ? 'Đã bàn giao ĐHBK' : 'Chưa bàn giao ĐHBK';
+                    else if (field === 'vtHanded') label = value ? 'Đã bàn giao Viettel' : 'Chưa bàn giao Viettel';
+
+                    if (!confirm('Bạn có chắc chắn muốn cập nhật hàng loạt cho ' + count + ' trường:\n→ ' + label + '?')) {
+                        return;
+                    }
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    const updatedContracts = [];
+                    this.tsContractSelection.forEach(code => {
+                        const c = (this.tsContracts || []).find(item => item.schoolCode === code);
+                        if (!c) return;
+
+                        if (field === 'hdState') {
+                            c.hdState = value;
+                            if (value === 'Đã nhận bản cứng') {
+                                c.hdHardReceived = 'Đã nhận đủ bản cứng';
+                                c.hdStatus = 'xong hoàn thiện file mềm';
+                            } else if (value === 'Đã gửi bản mềm') {
+                                c.hdStatus = 'đã gửi file mềm';
+                            } else {
+                                c.hdStatus = 'đang làm';
+                            }
+                        } else if (field === 'plState') {
+                            c.plState = value;
+                            if (value === 'Đã nhận bản cứng') {
+                                c.plStatus = 'nhận đủ';
+                            } else if (value === 'Đã gửi bản mềm') {
+                                c.plStatus = 'đã gửi file';
+                            } else if (value === 'Không' || value === 'Không có PL') {
+                                c.plStatus = '';
+                            } else {
+                                c.plStatus = 'đang dự thảo';
+                            }
+                        } else if (field === 'tlState') {
+                            c.tlState = value;
+                            if (value === 'Đã nhận bản cứng') {
+                                c.tlHardReceived = 'Đã nhận đủ bản cứng';
+                                c.tlStatus = 'xong file';
+                            } else if (value === 'Đã gửi bản mềm') {
+                                c.tlStatus = 'đã gửi file';
+                            } else {
+                                c.tlStatus = 'đang dự thảo';
+                            }
+                        } else if (field === 'bkHanded') {
+                            c.bkHanded = !!value;
+                        } else if (field === 'vtHanded') {
+                            c.vtHanded = !!value;
+                        }
+
+                        if (!c.progressHistory) c.progressHistory = [];
+                        c.progressHistory.unshift({
+                            timestamp: timeStr,
+                            user: uName,
+                            stage: 'Cập nhật hàng loạt',
+                            note: label
+                        });
+
+                        updatedContracts.push(c);
+                    });
+
+                    this.rebuildTsDataCache();
+                    this.triggerToast('Đã cập nhật thành công ' + label + ' cho ' + updatedContracts.length + ' trường!');
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.batchSaveTsContractsToSheet(updatedContracts, this.currentUser);
+                    }
+                },
+
+                executeBatchUpdateTsContracts() {
+                    if (!this.tsContractSelection || this.tsContractSelection.length === 0) return;
+                    const f = this.tsBatchForm;
+                    if (!f.updateHd && !f.updatePl && !f.updateTl && !f.updateBk && !f.updateVt && !f.note) {
+                        alert('Vui lòng tích chọn ít nhất 1 mục cần cập nhật!');
+                        return;
+                    }
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = now.getFullYear() + '-' + pad(now.getMonth()+1) + '-' + pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    const updatedContracts = [];
+                    this.tsContractSelection.forEach(code => {
+                        const c = (this.tsContracts || []).find(item => item.schoolCode === code);
+                        if (!c) return;
+
+                        const changes = [];
+                        if (f.updateHd) {
+                            c.hdState = f.hdState;
+                            if (f.hdState === 'Đã nhận bản cứng') {
+                                c.hdHardReceived = 'Đã nhận đủ bản cứng';
+                                c.hdStatus = 'xong hoàn thiện file mềm';
+                            } else if (f.hdState === 'Đã gửi bản mềm') {
+                                c.hdStatus = 'đã gửi file mềm';
+                            } else {
+                                c.hdStatus = 'đang làm';
+                            }
+                            changes.push('HĐ: ' + f.hdState);
+                        }
+
+                        if (f.updatePl) {
+                            c.plState = f.plState;
+                            if (f.plState === 'Đã nhận bản cứng') {
+                                c.plStatus = 'nhận đủ';
+                            } else if (f.plState === 'Đã gửi bản mềm') {
+                                c.plStatus = 'đã gửi file';
+                            } else if (f.plState === 'Không' || f.plState === 'Không có PL') {
+                                c.plStatus = '';
+                            } else {
+                                c.plStatus = 'đang dự thảo';
+                            }
+                            changes.push('Phụ lục: ' + f.plState);
+                        }
+
+                        if (f.updateTl) {
+                            c.tlState = f.tlState;
+                            if (f.tlState === 'Đã nhận bản cứng') {
+                                c.tlHardReceived = 'Đã nhận đủ bản cứng';
+                                c.tlStatus = 'xong file';
+                            } else if (f.tlState === 'Đã gửi bản mềm') {
+                                c.tlStatus = 'đã gửi file';
+                            } else {
+                                c.tlStatus = 'đang dự thảo';
+                            }
+                            changes.push('NTTL: ' + f.tlState);
+                        }
+
+                        if (f.updateBk) {
+                            c.bkHanded = !!f.bkHanded;
+                            changes.push('ĐHBK: ' + (f.bkHanded ? 'Đã giao' : 'Chưa giao'));
+                        }
+
+                        if (f.updateVt) {
+                            c.vtHanded = !!f.vtHanded;
+                            changes.push('Viettel: ' + (f.vtHanded ? 'Đã giao' : 'Chưa giao'));
+                        }
+
+                        if (f.note && f.note.trim()) {
+                            c.hdFeedback = f.note.trim();
+                            changes.push('Ghi chú: ' + f.note.trim());
+                        }
+
+                        if (!c.progressHistory) c.progressHistory = [];
+                        c.progressHistory.unshift({
+                            timestamp: timeStr,
+                            user: uName,
+                            stage: 'Cập nhật hàng loạt',
+                            note: changes.join(' • ')
+                        });
+
+                        updatedContracts.push(c);
+                    });
+
+                    this.rebuildTsDataCache();
+                    this.showTsBatchStatusModal = false;
+                    this.triggerToast('Đã cập nhật trạng thái hàng loạt cho ' + updatedContracts.length + ' trường thành công!');
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.batchSaveTsContractsToSheet(updatedContracts, this.currentUser);
+                    }
+                },
+
+                saveTsStagePopup() {
+                    if (!this.tsStagePopupTarget || !this.tsStagePopupState) return;
+                    const c = this.tsStagePopupTarget;
+                    const type = this.tsStagePopupType;
+                    const newState = this.tsStagePopupState;
+                    const note = (this.tsStagePopupNote || '').trim();
+
+                    let stageLabel = 'Hợp đồng';
+                    if (type === 'hd') {
+                        c.hdState = newState;
+                        stageLabel = 'Hợp đồng';
+                        if (newState === 'Đã nhận bản cứng') {
+                            c.hdHardReceived = 'Đã nhận đủ bản cứng';
+                            c.hdStatus = 'xong hoàn thiện file mềm';
+                        } else if (newState === 'Đã gửi bản mềm') {
+                            c.hdStatus = 'đã gửi file mềm';
+                        } else {
+                            c.hdStatus = 'đang làm';
+                        }
+                        if (note) c.hdNote = note;
+                    } else if (type === 'pl') {
+                        c.plState = newState;
+                        stageLabel = 'Phụ lục HĐ';
+                        if (newState === 'Đã nhận bản cứng') {
+                            c.plStatus = 'nhận đủ';
+                        } else if (newState === 'Đã gửi bản mềm') {
+                            c.plStatus = 'đã gửi file';
+                        } else if (newState === 'Không' || newState === 'Không có PL') {
+                            c.plStatus = '';
+                        } else {
+                            c.plStatus = 'đang dự thảo';
+                        }
+                        if (note) c.hdFeedback = note;
+                    } else if (type === 'tl') {
+                        c.tlState = newState;
+                        stageLabel = 'Biên bản NTTL';
+                        if (newState === 'Đã nhận bản cứng') {
+                            c.tlHardReceived = 'Đã nhận đủ bản cứng';
+                            c.tlStatus = 'xong file';
+                        } else if (newState === 'Đã gửi bản mềm') {
+                            c.tlStatus = 'đã gửi file';
+                        } else {
+                            c.tlStatus = 'đang dự thảo';
+                        }
+                    }
+
+                    if (!c.progressHistory) c.progressHistory = [];
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    c.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: uName,
+                        stage: stageLabel,
+                        note: `Chuyển trạng thái sang "${newState}"${note ? ' (' + note + ')' : ''}`
+                    });
+
+                    const idx = (this.tsContracts || []).findIndex(item => item.id === c.id || item.schoolCode === c.schoolCode);
+                    if (idx !== -1) {
+                        this.tsContracts[idx] = { ...c };
+                    }
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.saveTsContractToSheet(c, self.currentUser);
+                    }
+
+                    this.showTsStagePopup = false;
+                    this.triggerToast(`Đã cập nhật ${stageLabel} trường ${c.schoolCode}: "${newState}"!`);
+                },
+
+                // Thống kê số lượng & tiền
+                
+                // Thống kê tổng số liệu gốc nghiệm thu
+                getTsRawTotalWishes() {
+                    return (this.filteredTsWishes || []).reduce((sum, w) => sum + (Number(w.paidWishes) || 0), 0);
+                },
+                getTsRawTotalAmountTT() {
+                    return (this.filteredTsWishes || []).reduce((sum, w) => sum + (Number(w.amountTT) || 0), 0);
+                },
+                getTsRawTotalAmountVT() {
+                    return (this.filteredTsWishes || []).reduce((sum, w) => sum + (Number(w.amountVT) || 0), 0);
+                },
+                getTsRawGrandTotal() {
+                    return this.getTsRawTotalAmountTT() + this.getTsRawTotalAmountVT();
+                },
+
+                getTsTotalPaidWishes() {
+                    return this.activeTsContracts.reduce((sum, c) => sum + (Number(c.paidWishes) || 0), 0);
+                },
+
+                getTsTotalAmountTT() {
+                    return this.activeTsContracts.reduce((sum, c) => sum + (Number(c.amountTT) || 0), 0);
+                },
+
+                getTsTotalAmountVT() {
+                    return this.activeTsContracts.reduce((sum, c) => sum + (Number(c.amountVT) || 0), 0);
+                },
+
+                getTsCountByGroup(groupName) {
+                    return this.activeTsContracts.filter(c => String(c.groupType || '').trim().toLowerCase() === String(groupName).trim().toLowerCase()).length;
+                },
+
+                getTsBkHandedCount() {
+                    return this.activeTsContracts.filter(c => c.bkHanded).length;
+                },
+
+                // Thống kê tiến độ 3 giai đoạn (theo năm được chọn)
+                getTsHdDoneCount() {
+                    return this.activeTsContracts.filter(c => String(c.hdStatus || '').toLowerCase().includes('xong') || String(c.hdStatus || '').toLowerCase().includes('hoàn thiện') || c.hdState === 'Đã gửi bản mềm' || c.hdState === 'Đã nhận bản cứng').length;
+                },
+
+                getTsHdReceivedCount() {
+                    return this.activeTsContracts.filter(c => c.hdState === 'Đã nhận bản cứng' || (c.hdHardReceived && String(c.hdHardReceived).trim() !== '')).length;
+                },
+
+                getTsPlCount() {
+                    return this.activeTsContracts.filter(c => c.plState && c.plState !== 'Không' && c.plState !== 'Không có PL').length;
+                },
+
+                getTsPlDoneCount() {
+                    return this.activeTsContracts.filter(c => c.plState === 'Đã nhận bản cứng').length;
+                },
+
+                getTsTlCount() {
+                    return this.activeTsContracts.filter(c => c.tlState === 'Đã gửi bản mềm' || c.tlState === 'Đã nhận bản cứng').length;
+                },
+
+                getTsTlReceivedCount() {
+                    return this.activeTsContracts.filter(c => c.tlState === 'Đã nhận bản cứng' || (c.tlHardReceived && String(c.tlHardReceived).trim() !== '')).length;
+                },
+
+                // ==================== CẤU HÌNH ĐƠN GIÁ NGUYỆN VỌNG ====================
+                saveTsRatesConfig() {
+                    const rTT = Number(this.tsTempRateTT) || 3100;
+                    const rVT = Number(this.tsTempRateVT) || 1025;
+                    this.tsRateTT = rTT;
+                    this.tsRateVT = rVT;
+
+                    // Tự động tính lại toàn bộ giá trị nghiệm thu
+                    (this.tsContracts || []).forEach(c => {
+                        const nv = Number(c.paidWishes) || 0;
+                        c.amountTT = nv * rTT;
+                        c.amountVT = nv * rVT;
+                        c.isUnder1M = c.amountTT < 1000000;
+                    });
+
+                    (this.tsWishes || []).forEach(w => {
+                        const nv = Number(w.paidWishes) || 0;
+                        w.rateTT = rTT;
+                        w.rateVT = rVT;
+                        w.amountTT = nv * rTT;
+                        w.amountVT = nv * rVT;
+                        w.isUnder1M = w.amountTT < 1000000;
+                    });
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.batchUpdateTsContractsInSheet(self.tsContracts, self.currentUser);
+                    }
+
+                    this.showTsConfigModal = false;
+                    this.triggerToast(`Đã áp dụng đơn giá mới: TT ${this.formatNumber(rTT)} đ, VT ${this.formatNumber(rVT)} đ và tính lại toàn bộ hệ thống!`);
+                },
+
+                // ==================== CẬP NHẬT TRẠNG THÁI TIẾN ĐỘ TRỰC TIẾP TRÊN BẢNG ====================
+                quickUpdateTsProgress(contract, field, value) {
+                    contract[field] = value;
+                    if (!contract.progressHistory) contract.progressHistory = [];
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    let stage = 'Hợp đồng';
+                    if (field === 'plStatus') stage = 'Phụ lục';
+                    else if (field === 'tlStatus' || field === 'tlHardReceived') stage = 'BBNTTL';
+
+                    contract.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: uName,
+                        stage: stage,
+                        note: `Cập nhật nhanh: ${value || 'Chưa thực hiện'}`
+                    });
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.saveTsContractToSheet(contract, self.currentUser);
+                    }
+                    self.triggerToast(`Đã cập nhật ${contract.schoolCode}: ${value || 'Chưa thực hiện'}`);
+                },
+
+                openQuickNoteModal(contract) {
+                    this.tsQuickNoteTarget = contract;
+                    this.tsQuickNoteContent = '';
+                    this.tsQuickNoteStage = 'Hợp đồng';
+                    this.showTsQuickNoteModal = true;
+                },
+
+                
+                openTsHandoverConfirmModal(contract, type) {
+                    this.tsHandoverTarget = contract;
+                    this.tsHandoverType = type || 'bk';
+                    this.showTsHandoverConfirmModal = true;
+                },
+
+                confirmTsHandover() {
+                    if (!this.tsHandoverTarget) return;
+                    const isBk = this.tsHandoverType === 'bk';
+                    if (isBk) {
+                        this.tsHandoverTarget.bkHanded = !this.tsHandoverTarget.bkHanded;
+                    } else {
+                        this.tsHandoverTarget.vtHanded = !this.tsHandoverTarget.vtHanded;
+                    }
+
+                    if (!this.tsHandoverTarget.progressHistory) this.tsHandoverTarget.progressHistory = [];
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+                    const isDone = isBk ? this.tsHandoverTarget.bkHanded : this.tsHandoverTarget.vtHanded;
+                    const handedStatus = isDone ? 'ĐÃ GIAO' : 'CHƯA GIAO';
+                    const unitName = isBk ? 'ĐH Bách Khoa Hà Nội' : 'Tập đoàn Viettel';
+
+                    this.tsHandoverTarget.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: uName,
+                        stage: 'Bàn giao',
+                        note: `Cập nhật bàn giao ${unitName}: ${handedStatus}`
+                    });
+
+                    this.saveTsContractQuietly(this.tsHandoverTarget);
+                    this.showTsHandoverConfirmModal = false;
+                    this.triggerToast(`Đã chuyển bàn giao ${unitName} (${this.tsHandoverTarget.schoolCode}) sang [${handedStatus}]`);
+                },
+
+                saveTsContractQuietly(contract) {
+                    if (!contract) return;
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withFailureHandler(function(err) {
+                                console.error('Lỗi lưu bàn giao ngầm:', err);
+                            })
+                            .saveTsContractToSheet(contract, self.currentUser);
+                    }
+                },
+
+                openTsQuickNoteModal(contract) {
+                    this.openQuickNoteModal(contract);
+                },
+
+                saveQuickNote() {
+                    if (!this.tsQuickNoteTarget || !this.tsQuickNoteContent || this.tsQuickNoteContent.trim() === '') return;
+                    const c = this.tsQuickNoteTarget;
+                    if (!c.progressHistory) c.progressHistory = [];
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    c.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: uName,
+                        stage: this.tsQuickNoteStage || 'Hợp đồng',
+                        note: this.tsQuickNoteContent.trim()
+                    });
+
+                    if (this.tsQuickNoteStage === 'Hợp đồng') {
+                        c.hdNote = this.tsQuickNoteContent.trim();
+                    } else if (this.tsQuickNoteStage === 'Phụ lục') {
+                        c.plNote = this.tsQuickNoteContent.trim();
+                    } else if (this.tsQuickNoteStage === 'BBNTTL') {
+                        c.tlNote = this.tsQuickNoteContent.trim();
+                        c.tlStatus = this.tsQuickNoteContent.trim();
+                    } else if (this.tsQuickNoteStage === 'Bàn giao BK') {
+                        c.bkNote = this.tsQuickNoteContent.trim();
+                    } else if (this.tsQuickNoteStage === 'Bàn giao Viettel') {
+                        c.vtNote = this.tsQuickNoteContent.trim();
+                    }
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.saveTsContractToSheet(c, self.currentUser);
+                    }
+
+                    this.showTsQuickNoteModal = false;
+                    this.triggerToast(`Đã ghi nhận tiến độ cho ${c.schoolCode}!`);
+                },
+
+                // ==================== THÊM TRƯỜNG MỚI ====================
+                openTsAddSchoolModal() {
+                    this.tsChildSearch = '';
+                    this.tsNewSchool = {
+                        schoolCode: '',
+                        schoolName: '',
+                        groupType: 'Đại học',
+                        paidWishes: 0,
+                        amountTT: 0,
+                        amountVT: 0,
+                        isComposite: false,
+                        compositeNote: '',
+                    childSchoolCodes: [],
+                    hdState: 'Đã gửi bản mềm',
+                    plState: 'Không',
+                    tlState: 'Đang dự thảo',
+                        address: '',
+                        mst: '',
+                        stk: '',
+                        htName: '',
+                        htPhone: '',
+                        htEmail: '',
+                        hpName: '',
+                        hpPhone: '',
+                        hpEmail: '',
+                        tpName: '',
+                        tpPhone: '',
+                        tpEmail: '',
+                        cbName: '',
+                        cbPhone: '',
+                        cbEmail: '',
+                        hdStatus: 'xong hoàn thiện file mềm',
+                        hdHardReceived: '',
+                        plStatus: '',
+                        tlStatus: '',
+                        tlHardReceived: '',
+                        bkHanded: false,
+                        bkSets: '',
+                        bkNote: '',
+                        progressHistory: []
+                    };
+                    this.showTsAddSchoolModal = true;
+                },
+
+                saveNewTsSchool() {
+                    const s = this.tsNewSchool;
+                    if (!s.schoolCode || !s.schoolName) {
+                        return alert('Vui lòng nhập Mã trường và Tên trường!');
+                    }
+                    const code = s.schoolCode.trim().toUpperCase();
+                    if ((this.tsContracts || []).some(c => String(c.schoolCode).toUpperCase() === code)) {
+                        return alert(`Mã trường ${code} đã tồn tại trong danh mục!`);
+                    }
+
+                    const nv = Number(s.paidWishes) || 0;
+                    const rTT = this.tsRateTT || 3100;
+                    const rVT = this.tsRateVT || 1025;
+
+                    const newContract = {
+                        id: 'HD_' + code + '_' + this.tsActiveYear,
+                        year: this.tsActiveYear,
+                        stt: this.activeTsContracts.length + 1,
+                        schoolCode: code,
+                        schoolName: s.schoolName.trim(),
+                        groupType: s.groupType || 'Đại học',
+                        isComposite: !!s.isComposite,
+                        childSchoolCodes: s.isComposite ? (s.childSchoolCodes || []) : [],
+                        compositeNote: s.isComposite ? (s.compositeNote || 'ĐH Vùng / Gộp phân hiệu') : '',
+                        hdState: s.hdState || 'Đã gửi bản mềm',
+                        plState: s.plState || 'Không',
+                        tlState: s.tlState || 'Đang dự thảo',
+                        paidWishes: nv,
+                        amountTT: nv * rTT,
+                        amountVT: nv * rVT,
+                        isUnder1M: (nv * rTT) < 1000000,
+                        address: s.address || '',
+                        mst: s.mst || '',
+                        stk: s.stk || '',
+                        htName: s.htName || '',
+                        htPhone: s.htPhone || '',
+                        htEmail: s.htEmail || '',
+                        hpName: s.hpName || '',
+                        hpPhone: s.hpPhone || '',
+                        hpEmail: s.hpEmail || '',
+                        tpName: s.tpName || '',
+                        tpPhone: s.tpPhone || '',
+                        tpEmail: s.tpEmail || '',
+                        cbName: s.cbName || '',
+                        cbPhone: s.cbPhone || '',
+                        cbEmail: s.cbEmail || '',
+                        hdSendDate: '2026-06-19',
+                        hdStatus: s.hdStatus || 'xong hoàn thiện file mềm',
+                        hdHardSent: '',
+                        hdHardReceived: s.hdHardReceived || '',
+                        hdFeedback: '',
+                        plStatus: s.plStatus || '',
+                        tlSendDate: '',
+                        tlStatus: s.tlStatus || '',
+                        tlHardReceived: s.tlHardReceived || '',
+                        bkHanded: s.bkHanded || false,
+                        bkSets: s.bkSets || '',
+                        bkNote: s.bkNote || '',
+                        progressHistory: [
+                            {
+                                timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19),
+                                user: (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng',
+                                stage: 'Khởi tạo',
+                                note: 'Tạo mới trường trong hệ thống'
+                            }
+                        ]
+                    };
+
+                    this.tsContracts.unshift(newContract);
+
+                    // Thêm vào số liệu gốc
+                    this.tsWishes.unshift({
+                        id: 'W_' + code,
+                        schoolCode: code,
+                        schoolName: s.schoolName.trim(),
+                        groupType: s.groupType || 'Đại học',
+                        parentCode: '',
+                        paidWishes: nv,
+                        rateTT: rTT,
+                        rateVT: rVT,
+                        amountTT: nv * rTT,
+                        amountVT: nv * rVT,
+                        isUnder1M: (nv * rTT) < 1000000,
+                        note: 'Thêm mới'
+                    });
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.saveTsContractToSheet(newContract, self.currentUser);
+                    }
+
+                    this.showTsAddSchoolModal = false;
+                    this.triggerToast(`Đã thêm thành công trường ${code} vào hệ thống!`);
+                },
+
+                deleteTsContract(contract) {
+                    if (!confirm(`Bạn có chắc chắn muốn XÓA trường "${contract.schoolCode} - ${contract.schoolName}" khỏi hệ thống không?`)) {
+                        return;
+                    }
+
+                    const code = contract.schoolCode;
+                    this.tsContracts = (this.tsContracts || []).filter(c => c.id !== contract.id && c.schoolCode !== code);
+                    this.tsWishes = (this.tsWishes || []).filter(w => w.schoolCode !== code && w.parentCode !== code);
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.deleteTsContractFromSheet(contract.id || code, self.currentUser);
+                    }
+
+                    this.triggerToast(`Đã xóa trường ${code} khỏi danh mục!`);
+                },
+
+                // ==================== CẬP NHẬT CHI TIẾT TRƯỜNG & SỐ LIỆU GỐC ====================
+                openTsDetail(contract) {
+                    this.tsChildSearch = '';
+                    this.tsSelectedContract = JSON.parse(JSON.stringify(contract));
+                    if (!this.tsSelectedContract.progressHistory) {
+                        this.tsSelectedContract.progressHistory = [];
+                    }
+                    if (typeof this.tsSelectedContract.childSchoolCodes === 'string') {
+                        try {
+                            this.tsSelectedContract.childSchoolCodes = JSON.parse(this.tsSelectedContract.childSchoolCodes);
+                        } catch(e) {
+                            this.tsSelectedContract.childSchoolCodes = this.tsSelectedContract.childSchoolCodes.split(',').map(s => s.trim()).filter(Boolean);
+                        }
+                    }
+                    if (!Array.isArray(this.tsSelectedContract.childSchoolCodes)) {
+                        this.tsSelectedContract.childSchoolCodes = [];
+                    }
+
+                    // Tự động nhận diện và tích sẵn trường con từ số liệu gốc nếu chưa có
+                    if (this.tsSelectedContract.childSchoolCodes.length === 0 && this.tsWishes) {
+                        const pCode = String(this.tsSelectedContract.schoolCode || '').trim().toUpperCase();
+                        const directChildren = this.tsWishes
+                            .filter(w => String(w.parentCode || '').trim().toUpperCase() === pCode)
+                            .map(w => w.schoolCode);
+                        if (directChildren.length > 0) {
+                            this.tsSelectedContract.isComposite = true;
+                            this.tsSelectedContract.childSchoolCodes = directChildren;
+                            if (!this.tsSelectedContract.compositeNote) {
+                                this.tsSelectedContract.compositeNote = `ĐH Vùng gồm ${directChildren.length} đơn vị: ${directChildren.join(', ')}`;
+                            }
+                        }
+                    }
+
+                    const curSc = String(this.tsSelectedContract.schoolCode || '').trim().toUpperCase();
+                    const REGION_CODES = ['DT', 'DH', 'DD'];
+                    const BRANCH_CODES = ['XDA', 'SPS', 'DTT', 'LPS', 'NLS', 'DKS', 'HCP', 'GTA', 'HTC', 'NHH', 'DMS'];
+
+                    // 1. Lọc bỏ chính mã trường mẹ khỏi childSchoolCodes
+                    if (Array.isArray(this.tsSelectedContract.childSchoolCodes)) {
+                        this.tsSelectedContract.childSchoolCodes = this.tsSelectedContract.childSchoolCodes
+                            .map(x => String(x).trim().toUpperCase())
+                            .filter(c => c && c !== curSc);
+                    } else {
+                        this.tsSelectedContract.childSchoolCodes = [];
+                    }
+
+                    // 2. Bổ sung từ tsWishes nếu childSchoolCodes rỗng
+                    if (this.tsSelectedContract.childSchoolCodes.length === 0 && this.tsWishes) {
+                        const directChildren = this.tsWishes
+                            .filter(w => String(w.parentCode || '').trim().toUpperCase() === curSc && String(w.schoolCode || '').trim().toUpperCase() !== curSc)
+                            .map(w => w.schoolCode);
+                        if (directChildren.length > 0) {
+                            this.tsSelectedContract.childSchoolCodes = directChildren;
+                        }
+                    }
+
+                    // 3. Chuẩn hóa compositeType chuẩn xác tuyệt đối
+                    if (REGION_CODES.includes(curSc)) {
+                        this.tsSelectedContract.compositeType = 'REGION';
+                        this.tsSelectedContract.isComposite = true;
+                    } else if (this.tsSelectedContract.childSchoolCodes.length > 0 || BRANCH_CODES.includes(curSc)) {
+                        this.tsSelectedContract.compositeType = 'BRANCH';
+                        this.tsSelectedContract.isComposite = true;
+                    } else {
+                        this.tsSelectedContract.compositeType = 'INDEPENDENT';
+                        this.tsSelectedContract.isComposite = false;
+                    }
+
+                    // Chuẩn hóa 3 trạng thái
+                    this.tsSelectedContract.hdState = this.normalizeStageStatus(this.tsSelectedContract.hdState || this.tsSelectedContract.hdStatus, 'hd');
+                    this.tsSelectedContract.plState = this.normalizeStageStatus(this.tsSelectedContract.plState || this.tsSelectedContract.plStatus, 'pl');
+                    this.tsSelectedContract.tlState = this.normalizeStageStatus(this.tsSelectedContract.tlState || this.tsSelectedContract.tlStatus, 'tl');
+
+                    this.tsNewHistoryNote = '';
+                    this.tsNewHistoryStage = 'Hợp đồng';
+                    this.showTsDetailModal = true;
+                },
+
+                addTsHistoryEntry() {
+                    if (!this.tsNewHistoryNote || this.tsNewHistoryNote.trim() === '') return;
+                    if (!this.tsSelectedContract) return;
+                    if (!this.tsSelectedContract.progressHistory) {
+                        this.tsSelectedContract.progressHistory = [];
+                    }
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    this.tsSelectedContract.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: uName,
+                        stage: this.tsNewHistoryStage || 'Tiến độ',
+                        note: this.tsNewHistoryNote.trim()
+                    });
+
+                    if (this.tsNewHistoryStage === 'Hợp đồng') {
+                        this.tsSelectedContract.hdNote = this.tsNewHistoryNote.trim();
+                    } else if (this.tsNewHistoryStage === 'BBNTTL') {
+                        this.tsSelectedContract.tlStatus = this.tsNewHistoryNote.trim();
+                    }
+
+                    this.tsNewHistoryNote = '';
+                    this.triggerToast('Đã thêm ghi nhận vào lịch sử tiến độ!');
+                },
+
+                saveTsContract() {
+                    if (!this.tsSelectedContract) return;
+                    this.tsIsSaving = true;
+                    const updated = JSON.parse(JSON.stringify(this.tsSelectedContract));
+                    const newName = (updated.schoolName || '').trim();
+                    const self = this;
+
+                    // Chuẩn hóa trường con và ĐH Vùng
+                    if (!updated.childSchoolCodes || !Array.isArray(updated.childSchoolCodes)) {
+                        updated.childSchoolCodes = [];
+                    }
+                    updated.isComposite = !!(updated.isComposite && updated.childSchoolCodes.length > 0);
+
+                    const idx = (self.tsContracts || []).findIndex(c => String(c.id) === String(updated.id) || String(c.schoolCode) === String(updated.schoolCode));
+                    if (idx !== -1) {
+                        self.tsContracts[idx] = updated;
+                    }
+
+                    // Đồng bộ tên trường vào bảng số liệu gốc tsWishes
+                    if (newName && self.tsWishes) {
+                        self.tsWishes.forEach(w => {
+                            if (w.schoolCode === updated.schoolCode) {
+                                w.schoolName = newName;
+                            }
+                        });
+                    }
+
+                    // Đồng bộ quan hệ trường con trực thuộc vào tsWishes cục bộ
+                    if (self.tsWishes) {
+                        const pCode = String(updated.schoolCode || '').trim().toUpperCase();
+                        const childSet = new Set(updated.isComposite 
+                            ? updated.childSchoolCodes.map(c => String(c).trim().toUpperCase()) 
+                            : []);
+
+                        self.tsWishes.forEach(w => {
+                            const wCode = String(w.schoolCode || '').trim().toUpperCase();
+                            if (childSet.has(wCode)) {
+                                w.parentCode = updated.schoolCode;
+                            } else if (String(w.parentCode || '').trim().toUpperCase() === pCode) {
+                                w.parentCode = '';
+                            }
+                        });
+                    }
+
+                    // Tái tạo lại cache quan hệ ĐH Vùng và trường con ngay lập tức
+                    if (typeof self.rebuildTsDataCache === 'function') {
+                        self.rebuildTsDataCache();
+                    }
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.tsIsSaving = false;
+                                self.showTsDetailModal = false;
+                                if (typeof self.rebuildTsDataCache === 'function') {
+                                    self.rebuildTsDataCache();
+                                }
+                                self.triggerToast('Đã lưu thông tin hợp đồng trường ' + updated.schoolCode + ' thành công!');
+                            })
+                            .withFailureHandler(function(err) {
+                                self.tsIsSaving = false;
+                                alert('Lỗi lưu: ' + err);
+                            })
+                            .saveTsContractToSheet(updated, self.currentUser);
+                    } else {
+                        self.tsIsSaving = false;
+                        self.showTsDetailModal = false;
+                        self.triggerToast('Đã lưu thông tin hợp đồng trường ' + updated.schoolCode + ' (cục bộ)!');
+                    }
+                },
+
+                openTsWishEdit(wish) {
+                    this.tsSelectedWish = JSON.parse(JSON.stringify(wish));
+                    this.showTsWishEditModal = true;
+                },
+
+                saveTsWish() {
+                    if (!this.tsSelectedWish) return;
+                    this.tsIsSaving = true;
+                    const updated = JSON.parse(JSON.stringify(this.tsSelectedWish));
+                    const self = this;
+
+                    const idx = (self.tsWishes || []).findIndex(w => String(w.id) === String(updated.id));
+                    if (idx !== -1) {
+                        self.tsWishes[idx] = updated;
+                    }
+
+                    if (updated.parentCode) {
+                        const parentContract = (self.tsContracts || []).find(c => String(c.schoolCode).toUpperCase() === String(updated.parentCode).toUpperCase());
+                        if (parentContract) {
+                            const siblingWishes = (self.tsWishes || []).filter(w => String(w.parentCode).toUpperCase() === String(updated.parentCode).toUpperCase());
+                            parentContract.paidWishes = siblingWishes.reduce((sum, w) => sum + (Number(w.paidWishes) || 0), 0);
+                            parentContract.amountTT = siblingWishes.reduce((sum, w) => sum + (Number(w.amountTT) || 0), 0);
+                            parentContract.amountVT = siblingWishes.reduce((sum, w) => sum + (Number(w.amountVT) || 0), 0);
+                        }
+                    } else {
+                        const directContract = (self.tsContracts || []).find(c => String(c.schoolCode).toUpperCase() === String(updated.schoolCode).toUpperCase());
+                        if (directContract) {
+                            directContract.paidWishes = updated.paidWishes;
+                            directContract.amountTT = updated.amountTT;
+                            directContract.amountVT = updated.amountVT;
+                        }
+                    }
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.tsIsSaving = false;
+                                self.showTsWishEditModal = false;
+                                self.triggerToast('Đã cập nhật số liệu gốc trường ' + updated.schoolCode + ' thành công!');
+                            })
+                            .withFailureHandler(function(err) {
+                                self.tsIsSaving = false;
+                                alert('Lỗi: ' + err);
+                            })
+                            .saveTsWishToSheet(updated, self.currentUser);
+                    } else {
+                        self.tsIsSaving = false;
+                        self.showTsWishEditModal = false;
+                        self.triggerToast('Đã cập nhật số liệu gốc trường ' + updated.schoolCode + ' (cục bộ)!');
+                    }
+                },
+
+                toggleTsBkHanded(contract) {
+                    contract.bkHanded = !contract.bkHanded;
+                    if (contract.bkHanded && !contract.bkSets) {
+                        contract.bkSets = '6';
+                    }
+                    if (!contract.progressHistory) contract.progressHistory = [];
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    contract.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng',
+                        stage: 'Bàn giao BK',
+                        note: contract.bkHanded ? `Đã bàn giao cho ĐHBK (${contract.bkSets || 6} bộ)` : 'Hủy đánh dấu bàn giao BK'
+                    });
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.saveTsContractToSheet(contract, self.currentUser);
+                    }
+                    self.triggerToast((contract.bkHanded ? 'Đã bàn giao BK: ' : 'Đã bỏ bàn giao BK: ') + contract.schoolCode);
+                },
+
+                toggleTsBkSelection(id) {
+                    const idx = this.tsBkSelection.indexOf(id);
+                    if (idx !== -1) {
+                        this.tsBkSelection.splice(idx, 1);
+                    } else {
+                        this.tsBkSelection.push(id);
+                    }
+                },
+
+                selectAllTsBk(checked) {
+                    if (checked) {
+                        this.tsBkSelection = (this.filteredTsContracts || []).map(c => c.id);
+                    } else {
+                        this.tsBkSelection = [];
+                    }
+                },
+
+                bulkUpdateBkHandover(isHanded) {
+                    if (this.tsBkSelection.length === 0) return;
+                    const self = this;
+                    const updatedList = [];
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    const uName = (self.currentUser && self.currentUser.name) ? self.currentUser.name : 'Người dùng';
+
+                    (self.tsContracts || []).forEach(c => {
+                        if (self.tsBkSelection.includes(c.id)) {
+                            c.bkHanded = isHanded;
+                            if (isHanded && !c.bkSets) c.bkSets = '6';
+                            if (!c.progressHistory) c.progressHistory = [];
+                            c.progressHistory.unshift({
+                                timestamp: timeStr,
+                                user: uName,
+                                stage: 'Bàn giao BK',
+                                note: isHanded ? `Đã bàn giao cho ĐHBK (${c.bkSets || 6} bộ) qua thao tác hàng loạt` : 'Hủy bàn giao BK qua thao tác hàng loạt'
+                            });
+                            updatedList.push(c);
+                        }
+                    });
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.batchUpdateTsContractsInSheet(updatedList, self.currentUser);
+                    }
+                    self.triggerToast('Đã cập nhật trạng thái bàn giao BK cho ' + updatedList.length + ' trường!');
+                    self.tsBkSelection = [];
+                },
+
+                
+                // ==================== TẢI FILE MẪU & NHẬP EXCEL ĐA NIÊN KHÓA ====================
+                downloadTsExcelTemplate() {
+                    if (typeof XLSX === 'undefined') {
+                        return alert('Thư viện Excel (XLSX) chưa sẵn sàng trên trình duyệt!');
+                    }
+                    const wb = XLSX.utils.book_new();
+
+                    // Sheet 1: Danh_Sach_Hop_Dong
+                    const contractsData = [
+                        {
+                            'Mã trường': 'BKA',
+                            'Tên trường': 'Đại học Bách Khoa Hà Nội',
+                            'Khối': 'Đại học',
+                            'Địa chỉ': 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội',
+                            'Mã số thuế': '0101536915',
+                            'Số tài khoản': '112000000000 - Vietinbank',
+                            'Hiệu trưởng': 'Nguyễn Phong Điền',
+                            'SĐT Hiệu trưởng': '0912345678',
+                            'Email Hiệu trưởng': 'hieutruong@hust.edu.vn',
+                            'Hiệu phó': 'Trần Văn Nam',
+                            'SĐT Hiệu phó': '0912345679',
+                            'Email Hiệu phó': 'hieupho@hust.edu.vn',
+                            'Trưởng phòng ĐT': 'Lê Minh Quân',
+                            'SĐT Trưởng phòng ĐT': '0912345680',
+                            'Email Trưởng phòng ĐT': 'daotao@hust.edu.vn',
+                            'Cán bộ tuyển sinh': 'Hoàng Thị Dung',
+                            'SĐT Cán bộ': '0987654321',
+                            'Email Cán bộ': 'tuyensinh@hust.edu.vn',
+                            'Số NV thu phí': 8520,
+                            'Mã trường mẹ': '',
+                            'Tiến độ HĐ': 'Đã gửi bản mềm',
+                            'Tiến độ Phụ lục': 'Không',
+                            'Tiến độ BB NTTL': 'Đang dự thảo',
+                            'Bàn giao Bưu điện': 'Chưa',
+                            'Bàn giao Viettel': 'Chưa'
+                        },
+                        {
+                            'Mã trường': 'DDP',
+                            'Tên trường': 'ĐH Đà Nẵng - Phân hiệu Kon Tum',
+                            'Khối': 'Đại học',
+                            'Địa chỉ': '704 Phan Đình Phùng, TP Kon Tum',
+                            'Mã số thuế': '0400101536',
+                            'Số tài khoản': '560100000000 - BIDV',
+                            'Hiệu trưởng': '',
+                            'SĐT Hiệu trưởng': '',
+                            'Email Hiệu trưởng': '',
+                            'Hiệu phó': '',
+                            'SĐT Hiệu phó': '',
+                            'Email Hiệu phó': '',
+                            'Trưởng phòng ĐT': '',
+                            'SĐT Trưởng phòng ĐT': '',
+                            'Email Trưởng phòng ĐT': '',
+                            'Cán bộ tuyển sinh': 'Trần Văn Cường',
+                            'SĐT Cán bộ': '0905123456',
+                            'Email Cán bộ': 'cuongtv@kontum.udn.vn',
+                            'Số NV thu phí': 1200,
+                            'Mã trường mẹ': 'DADN',
+                            'Tiến độ HĐ': 'Đang dự thảo',
+                            'Tiến độ Phụ lục': 'Không',
+                            'Tiến độ BB NTTL': 'Đang dự thảo',
+                            'Bàn giao Bưu điện': 'Chưa',
+                            'Bàn giao Viettel': 'Chưa'
+                        }
+                    ];
+                    const wsContracts = XLSX.utils.json_to_sheet(contractsData);
+                    XLSX.utils.book_append_sheet(wb, wsContracts, 'Danh_Sach_Hop_Dong');
+
+                    // Sheet 2: So_Lieu_Nguyen_Vong
+                    const wishesData = [
+                        {
+                            'Mã trường': 'BKA',
+                            'Tên trường': 'Đại học Bách Khoa Hà Nội',
+                            'Mã ĐH vùng/Trực thuộc': '',
+                            'Khối': 'Đại học',
+                            'Số NV nộp phí': 8520,
+                            'Đơn giá TT': 3100,
+                            'Đơn giá VT': 1025
+                        },
+                        {
+                            'Mã trường': 'DDP',
+                            'Tên trường': 'ĐH Đà Nẵng - Phân hiệu Kon Tum',
+                            'Mã ĐH vùng/Trực thuộc': 'DADN',
+                            'Khối': 'Phân hiệu',
+                            'Số NV nộp phí': 1200,
+                            'Đơn giá TT': 3100,
+                            'Đơn giá VT': 1025
+                        }
+                    ];
+                    const wsWishes = XLSX.utils.json_to_sheet(wishesData);
+                    XLSX.utils.book_append_sheet(wb, wsWishes, 'So_Lieu_Nguyen_Vong');
+
+                    XLSX.writeFile(wb, `Mau_Nhap_Lieu_Tuyen_Sinh_${this.tsActiveYear || 2027}.xlsx`);
+                },
+
+                handleTsExcelFileSelect(event) {
+                    const file = event.target.files && event.target.files[0];
+                    if (!file) return;
+                    this.tsImportFile = file;
+                    const reader = new FileReader();
+                    const self = this;
+                    reader.onload = function(e) {
+                        try {
+                            const data = new Uint8Array(e.target.result);
+                            const wb = XLSX.read(data, {type: 'array'});
+                            const sheetNames = wb.SheetNames;
+                            
+                            // 1. Đọc sheet hợp đồng (sheet đầu hoặc tên chứa hop_dong / contracts / danhba)
+                            let cSheetName = sheetNames.find(n => /hop_?dong|contract|danh_?ba/i.test(n)) || sheetNames[0];
+                            const cRawRows = XLSX.utils.sheet_to_json(wb.Sheets[cSheetName]) || [];
+                            
+                            // 2. Đọc sheet nguyện vọng
+                            let wSheetName = sheetNames.find(n => /nguyen_?vong|wish|so_?lieu/i.test(n));
+                            if (!wSheetName && sheetNames.length > 1) {
+                                wSheetName = sheetNames[1];
+                            }
+                            const wRawRows = wSheetName ? (XLSX.utils.sheet_to_json(wb.Sheets[wSheetName]) || []) : [];
+
+                            const contracts = [];
+                            cRawRows.forEach((r, idx) => {
+                                const code = String(r['Mã trường'] || r['schoolCode'] || r['Ma_truong'] || r['Mã'] || '').trim().toUpperCase();
+                                if (!code) return;
+                                const name = String(r['Tên trường'] || r['schoolName'] || r['Ten_truong'] || code).trim();
+                                const group = String(r['Khối'] || r['groupType'] || 'Đại học').trim();
+                                const nv = Number(r['Số NV thu phí'] || r['paidWishes'] || r['Số NV nộp phí'] || 0);
+                                const parent = String(r['Mã trường mẹ'] || r['parentCode'] || '').trim().toUpperCase();
+
+                                contracts.push({
+                                    id: 'HD_' + code + '_' + self.tsActiveYear,
+                                    stt: idx + 1,
+                                    schoolCode: code,
+                                    schoolName: name,
+                                    groupType: group,
+                                    paidWishes: nv,
+                                    amountTT: nv * self.tsRateTT,
+                                    amountVT: nv * self.tsRateVT,
+                                    isUnder1M: (nv * self.tsRateTT) < 1000000,
+                                    address: String(r['Địa chỉ'] || r['address'] || '').trim(),
+                                    mst: String(r['Mã số thuế'] || r['mst'] || '').trim(),
+                                    stk: String(r['Số tài khoản'] || r['stk'] || '').trim(),
+                                    htName: String(r['Hiệu trưởng'] || r['htName'] || '').trim(),
+                                    htPhone: String(r['SĐT Hiệu trưởng'] || r['htPhone'] || '').trim(),
+                                    htEmail: String(r['Email Hiệu trưởng'] || r['htEmail'] || '').trim(),
+                                    hpName: String(r['Hiệu phó'] || r['hpName'] || '').trim(),
+                                    hpPhone: String(r['SĐT Hiệu phó'] || r['hpPhone'] || '').trim(),
+                                    hpEmail: String(r['Email Hiệu phó'] || r['hpEmail'] || '').trim(),
+                                    tpName: String(r['Trưởng phòng ĐT'] || r['tpName'] || '').trim(),
+                                    tpPhone: String(r['SĐT Trưởng phòng ĐT'] || r['tpPhone'] || '').trim(),
+                                    tpEmail: String(r['Email Trưởng phòng ĐT'] || r['tpEmail'] || '').trim(),
+                                    cbName: String(r['Cán bộ tuyển sinh'] || r['cbName'] || '').trim(),
+                                    cbPhone: String(r['SĐT Cán bộ'] || r['cbPhone'] || '').trim(),
+                                    cbEmail: String(r['Email Cán bộ'] || r['cbEmail'] || '').trim(),
+                                    hdState: String(r['Tiến độ HĐ'] || r['hdState'] || 'Đã gửi bản mềm').trim(),
+                                    plState: String(r['Tiến độ Phụ lục'] || r['plState'] || 'Không').trim(),
+                                    tlState: String(r['Tiến độ BB NTTL'] || r['tlState'] || 'Đang dự thảo').trim(),
+                                    bkHanded: String(r['Bàn giao Bưu điện'] || r['bkHanded'] || '').toLowerCase().includes('đã') || r['bkHanded'] === true,
+                                    vtHanded: String(r['Bàn giao Viettel'] || r['vtHanded'] || '').toLowerCase().includes('đã') || r['vtHanded'] === true,
+                                    isComposite: !!parent || false,
+                                    childSchoolCodes: [],
+                                    year: self.tsActiveYear
+                                });
+                            });
+
+                            const wishes = [];
+                            wRawRows.forEach((r, idx) => {
+                                const code = String(r['Mã trường'] || r['schoolCode'] || r['Ma_truong'] || '').trim().toUpperCase();
+                                if (!code) return;
+                                const name = String(r['Tên trường'] || r['schoolName'] || code).trim();
+                                const parent = String(r['Mã ĐH vùng/Trực thuộc'] || r['parentCode'] || r['Mã trường mẹ'] || '').trim().toUpperCase();
+                                const nv = Number(r['Số NV nộp phí'] || r['paidWishes'] || 0);
+                                const rTT = Number(r['Đơn giá TT'] || r['rateTT'] || self.tsRateTT);
+                                const rVT = Number(r['Đơn giá VT'] || r['rateVT'] || self.tsRateVT);
+
+                                wishes.push({
+                                    id: 'NV_' + code + '_' + self.tsActiveYear,
+                                    schoolCode: code,
+                                    schoolName: name,
+                                    parentCode: parent,
+                                    groupType: parent ? 'Phân hiệu' : (r['Khối'] || 'Đại học'),
+                                    paidWishes: nv,
+                                    rateTT: rTT,
+                                    rateVT: rVT,
+                                    amountTT: nv * rTT,
+                                    amountVT: nv * rVT,
+                                    isUnder1M: (nv * rTT) < 1000000,
+                                    year: self.tsActiveYear
+                                });
+                            });
+
+                            if (wishes.length === 0 && contracts.length > 0) {
+                                contracts.forEach(c => {
+                                    wishes.push({
+                                        id: 'NV_' + c.schoolCode + '_' + self.tsActiveYear,
+                                        schoolCode: c.schoolCode,
+                                        schoolName: c.schoolName,
+                                        parentCode: '',
+                                        groupType: c.groupType,
+                                        paidWishes: c.paidWishes,
+                                        rateTT: self.tsRateTT,
+                                        rateVT: self.tsRateVT,
+                                        amountTT: c.amountTT,
+                                        amountVT: c.amountVT,
+                                        isUnder1M: c.isUnder1M,
+                                        year: self.tsActiveYear
+                                    });
+                                });
+                            }
+
+                            self.tsImportParsedData = { contracts, wishes };
+                            self.tsImportSummary = {
+                                fileName: file.name,
+                                countContracts: contracts.length,
+                                countWishes: wishes.length,
+                                totalWishes: contracts.reduce((sum, c) => sum + (c.paidWishes || 0), 0)
+                            };
+                        } catch (err) {
+                            alert('Lỗi đọc file Excel: ' + err.message);
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                },
+
+                executeTsExcelImport() {
+                    if (!this.tsImportParsedData) return;
+                    const { contracts, wishes } = this.tsImportParsedData;
+                    const self = this;
+                    this.isTsImporting = true;
+
+                    // 1. Cập nhật state client: thay thế dữ liệu của active year
+                    this.tsContracts = (this.tsContracts || []).filter(c => (Number(c.year) || 2026) !== this.tsActiveYear).concat(contracts);
+                    this.tsWishes = (this.tsWishes || []).filter(w => (Number(w.year) || 2026) !== this.tsActiveYear).concat(wishes);
+                    this.initTsDataAutoSync();
+
+                    // 2. Gửi lưu lên Google Sheets
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withSuccessHandler(res => {
+                                self.isTsImporting = false;
+                                self.showTsImportModal = false;
+                                self.tsImportSummary = null;
+                                self.tsImportParsedData = null;
+                                alert(`Đã nạp thành công ${contracts.length} trường và ${wishes.length} nguyện vọng cho Năm ${self.tsActiveYear}!`);
+                            })
+                            .withFailureHandler(err => {
+                                self.isTsImporting = false;
+                                alert('Đã nạp vào giao diện nhưng lưu Sheets báo lỗi: ' + (err.message || err));
+                            })
+                            .batchImportTsYearData(self.tsActiveYear, contracts, wishes, self.currentUser);
+                    } else {
+                        self.isTsImporting = false;
+                        self.showTsImportModal = false;
+                        self.tsImportSummary = null;
+                        self.tsImportParsedData = null;
+                        alert(`Đã nạp thành công ${contracts.length} trường và ${wishes.length} nguyện vọng cho Năm ${self.tsActiveYear}!`);
+                    }
+                },
+
+                // ==================== XUẤT EXCEL ====================
+                
+                // Danh sách dòng hiển thị phân cấp cho Danh bạ trường (Sub-tab 2)
+                get displayTsDirectoryContracts() {
+                    const result = [];
+                    const list = this.paginatedTsContracts || [];
+                    const startIdx = ((this.tsPagination.currentPage || 1) - 1) * (parseInt(this.tsPagination.pageSize) || 25);
+                    const s = (this.tsSearch || '').trim().toLowerCase();
+
+                    list.forEach((c, idx) => {
+                        const parentIndex = startIdx + idx + 1;
+                        result.push({
+                            isChild: false,
+                            contract: c,
+                            displayIndex: parentIndex
+                        });
+
+                        const children = this.getChildSchools(c.schoolCode) || [];
+                        const childMatchesSearch = s && children.some(ch => 
+                            String(ch.schoolCode || '').toLowerCase().includes(s) ||
+                            String(ch.schoolName || '').toLowerCase().includes(s) ||
+                            String(ch.cbName || '').toLowerCase().includes(s) ||
+                            String(ch.cbPhone || '').toLowerCase().includes(s) ||
+                            String(ch.address || '').toLowerCase().includes(s)
+                        );
+
+                        if (this.isExpanded(c.schoolCode) || childMatchesSearch) {
+                            children.forEach((child, chIdx) => {
+                                result.push({
+                                    isChild: true,
+                                    parentContract: c,
+                                    childSchool: child,
+                                    displayIndex: parentIndex + '.' + (chIdx + 1)
+                                });
+                            });
+                        }
+                    });
+
+                    return result;
+                },
+
+
+                hasChildWishes(schoolCode) {
+                    if (!schoolCode) return false;
+                    const inWishes = this.activeTsWishes.some(w => w.parentCode === schoolCode);
+                    if (inWishes) return true;
+                    const contract = this.activeTsContracts.find(c => c.schoolCode === schoolCode);
+                    if (contract && contract.childSchoolCodes && contract.childSchoolCodes.length > 0) return true;
+                    return false;
+                },
+
+                getChildWishes(parentCode) {
+                    if (!parentCode) return [];
+                    let list = this.activeTsWishes.filter(w => w.parentCode === parentCode);
+                    if (list.length === 0) {
+                        const contract = this.activeTsContracts.find(c => c.schoolCode === parentCode);
+                        if (contract && contract.childSchoolCodes && contract.childSchoolCodes.length > 0) {
+                            contract.childSchoolCodes.forEach(code => {
+                                const w = this.activeTsWishes.find(item => item.schoolCode === code);
+                                if (w) list.push(w);
+                                else {
+                                    list.push({
+                                        schoolCode: code,
+                                        schoolName: this.getSchoolNameByCode(code),
+                                        parentCode: parentCode,
+                                        groupType: 'Phân hiệu',
+                                        paidWishes: 0,
+                                        rateTT: this.tsRateTT,
+                                        rateVT: this.tsRateVT,
+                                        amountTT: 0,
+                                        amountVT: 0,
+                                        year: this.tsActiveYear
+                                    });
+                                }
+                            });
+                        }
+                    }
+                    return list;
+                },
+
+                // Danh sách dòng hiển thị phân cấp cho Số liệu gốc (Sub-tab 3)
+                get displayTsWishes() {
+                    const result = [];
+                    // Top-level wishes: either no parentCode or matches search
+                    let list = this.filteredTsWishes || [];
+                    const s = (this.tsWishSearch || '').trim().toLowerCase();
+
+                    // If not searching, show top-level (no parentCode)
+                    let topList = list;
+                    if (!s && this.tsWishGroupFilter !== 'Phân hiệu') {
+                        topList = list.filter(w => !w.parentCode);
+                    }
+
+                    const page = this.tsWishPagination.currentPage || 1;
+                    const size = parseInt(this.tsWishPagination.pageSize) || 25;
+                    const paginatedTop = topList.slice((page - 1) * size, page * size);
+                    const startIdx = (page - 1) * size;
+
+                    paginatedTop.forEach((w, idx) => {
+                        const parentIndex = startIdx + idx + 1;
+                        result.push({
+                            isChild: !!w.parentCode,
+                            wish: w,
+                            displayIndex: parentIndex
+                        });
+
+                        // If parent and (expanded or child matches search)
+                        const children = this.getChildWishes(w.schoolCode) || [];
+                        const childMatchesSearch = s && children.some(cw => 
+                            String(cw.schoolCode || '').toLowerCase().includes(s) ||
+                            String(cw.schoolName || '').toLowerCase().includes(s)
+                        );
+
+                        if (this.isExpanded(w.schoolCode) || childMatchesSearch) {
+                            children.forEach((cw, chIdx) => {
+                                result.push({
+                                    isChild: true,
+                                    parentWish: w,
+                                    wish: cw,
+                                    displayIndex: parentIndex + '.' + (chIdx + 1)
+                                });
+                            });
+                        }
+                    });
+
+                    return result;
+                },
+
+
+                // Viettel Handover Methods (theo năm được chọn)
+                getTsVtHandedCount() {
+                    return this.activeTsContracts.filter(c => c.vtHanded).length;
+                },
+
+                toggleTsVtHanded(contract) {
+                    contract.vtHanded = !contract.vtHanded;
+                    if (contract.vtHanded && !contract.vtSets) {
+                        contract.vtSets = '6';
+                    }
+                    if (!contract.progressHistory) contract.progressHistory = [];
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    contract.progressHistory.unshift({
+                        timestamp: timeStr,
+                        user: (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng',
+                        stage: 'Bàn giao Viettel',
+                        note: contract.vtHanded ? `Đã bàn giao hồ sơ cho Viettel (${contract.vtSets || 6} bộ)` : 'Hủy đánh dấu bàn giao Viettel'
+                    });
+                    this.syncContractChange(contract);
+                    this.triggerToast(`Đã ${contract.vtHanded ? 'đánh dấu đã' : 'bỏ'} bàn giao Viettel cho trường ${contract.schoolCode}!`);
+                },
+
+                toggleTsVtSelection(id) {
+                    const idx = this.tsVtSelection.indexOf(id);
+                    if (idx !== -1) {
+                        this.tsVtSelection.splice(idx, 1);
+                    } else {
+                        this.tsVtSelection.push(id);
+                    }
+                },
+
+                selectAllTsVt(checked) {
+                    if (checked) {
+                        this.tsVtSelection = (this.filteredTsContracts || []).map(c => c.id);
+                    } else {
+                        this.tsVtSelection = [];
+                    }
+                },
+
+                bulkUpdateVtHandover(isHanded) {
+                    if (this.tsVtSelection.length === 0) return;
+                    const count = this.tsVtSelection.length;
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    this.tsContracts.forEach(c => {
+                        if (this.tsVtSelection.includes(c.id)) {
+                            c.vtHanded = isHanded;
+                            if (isHanded && !c.vtSets) c.vtSets = '6';
+                            if (!c.progressHistory) c.progressHistory = [];
+                            c.progressHistory.unshift({
+                                timestamp: timeStr,
+                                user: uName,
+                                stage: 'Bàn giao Viettel',
+                                note: isHanded ? 'Bàn giao hàng loạt cho Viettel' : 'Hủy bàn giao Viettel hàng loạt'
+                            });
+                            this.syncContractChange(c);
+                        }
+                    });
+                    this.tsVtSelection = [];
+                    this.triggerToast(`Đã cập nhật trạng thái bàn giao Viettel cho ${count} trường!`);
+                },
+
+                exportTsVtHandoverExcel() {
+                    try {
+                        if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                        const list = this.filteredTsContracts || [];
+                        const data = list.map((c, idx) => ({
+                            "STT": idx + 1,
+                            "Mã Trường": c.schoolCode,
+                            "Tên Trường": c.schoolName,
+                            "Khối": c.groupType,
+                            "Số NV Nộp Phí": this.formatExportNumber(c.paidWishes),
+                            "Tiền Nghiệm Thu Viettel": this.formatExportNumber(c.amountVT),
+                            "Trạng Thái Bàn Giao VT": c.vtHanded ? 'Đã giao' : 'Chưa giao',
+                            "Số Bộ HĐ Bàn Giao": c.vtSets || (c.vtHanded ? '6' : ''),
+                            "Ghi Chú Bàn Giao VT": c.vtNote || '',
+                            "Cán Bộ Tuyển Sinh": c.cbName || '',
+                            "SĐT Cán Bộ": c.cbPhone || ''
+                        }));
+
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        const wb = XLSX.utils.book_new();
+                        XLSX.utils.book_append_sheet(wb, ws, "BanGiaoViettel");
+                        XLSX.writeFile(wb, `Danh_Sach_Ban_Giao_Viettel_${new Date().toISOString().slice(0,10)}.xlsx`);
+                        this.triggerToast(`Đã xuất Excel Bàn giao Viettel (${list.length} trường) thành công!`);
+                    } catch (e) {
+                        alert('Lỗi: ' + e);
+                    }
+                },
+
+                
+                // ==================== THÔNG TIN GHI CHÚ MỚI NHẤT KÈM NGÀY ====================
+                getTsLatestNoteInfo(c) {
+                    if (!c) return { hasNote: false, text: '', date: '', tooltip: 'Bấm để thêm ghi chú' };
+                    
+                    if (c.progressHistory && Array.isArray(c.progressHistory) && c.progressHistory.length > 0) {
+                        for (let i = 0; i < c.progressHistory.length; i++) {
+                            const h = c.progressHistory[i];
+                            if (h && h.note && String(h.note).trim() !== '') {
+                                let dStr = '';
+                                if (h.timestamp) {
+                                    const parts = String(h.timestamp).split(' ');
+                                    if (parts.length >= 2) {
+                                        const dateParts = parts[0].split('-');
+                                        dStr = `${dateParts[2]}/${dateParts[1]} ${parts[1]}`;
+                                    } else {
+                                        dStr = h.timestamp;
+                                    }
+                                }
+                                return {
+                                    hasNote: true,
+                                    stage: h.stage || '',
+                                    text: h.note,
+                                    date: dStr || (c.updatedAt ? String(c.updatedAt).substring(0, 10) : ''),
+                                    user: h.user || '',
+                                    tooltip: `[${dStr || c.updatedAt || 'Gần đây'}] ${h.stage ? ('(' + h.stage + ') ') : ''}${h.note}`
+                                };
+                            }
+                        }
+                    }
+
+                    const rawText = c.hdNote || c.note || c.tlNote || c.tlStatus || c.bkNote || c.vtNote || '';
+                    if (rawText && String(rawText).trim() !== '') {
+                        const dStr = c.updatedAt ? String(c.updatedAt).substring(0, 10) : '';
+                        return {
+                            hasNote: true,
+                            stage: '',
+                            text: String(rawText).trim(),
+                            date: dStr,
+                            user: c.updatedBy || '',
+                            tooltip: `[${dStr || 'Gần đây'}] ${String(rawText).trim()}`
+                        };
+                    }
+
+                    return { hasNote: false, text: '', date: '', tooltip: 'Bấm để thêm ghi chú' };
+                },
+
+                // ==================== TÍCH HỢP BÀN GIAO HỢP ĐỒNG (ĐHBK & VIETTEL) ====================
+                tsHandoverFilter: 'ALL',
+                tsHandoverSearch: '',
+                tsHandoverSelection: [],
+                tsHandoverPagination: { currentPage: 1, pageSize: 25 },
+
+                get filteredTsHandovers() {
+                    let list = this.activeTsContracts;
+                    const q = (this.tsHandoverSearch || '').trim().toLowerCase();
+                    if (q) {
+                        list = list.filter(c => 
+                            String(c.schoolCode || '').toLowerCase().includes(q) ||
+                            String(c.schoolName || '').toLowerCase().includes(q) ||
+                            String(c.cbName || '').toLowerCase().includes(q) ||
+                            String(c.bkNote || '').toLowerCase().includes(q) ||
+                            String(c.vtNote || '').toLowerCase().includes(q)
+                        );
+                    }
+
+                    if (this.tsHandoverFilter === 'BK_HANDED') {
+                        list = list.filter(c => c.bkHanded);
+                    } else if (this.tsHandoverFilter === 'BK_NOT') {
+                        list = list.filter(c => !c.bkHanded);
+                    } else if (this.tsHandoverFilter === 'VT_HANDED') {
+                        list = list.filter(c => c.vtHanded);
+                    } else if (this.tsHandoverFilter === 'VT_NOT') {
+                        list = list.filter(c => !c.vtHanded);
+                    } else if (this.tsHandoverFilter === 'BOTH_HANDED') {
+                        list = list.filter(c => c.bkHanded && c.vtHanded);
+                    } else if (this.tsHandoverFilter === 'NEITHER_HANDED') {
+                        list = list.filter(c => !c.bkHanded && !c.vtHanded);
+                    }
+
+                    return list;
+                },
+
+                get paginatedTsHandovers() {
+                    const list = this.filteredTsHandovers;
+                    const page = this.tsHandoverPagination.currentPage || 1;
+                    const size = parseInt(this.tsHandoverPagination.pageSize) || 25;
+                    if (size >= 999) return list;
+                    return list.slice((page - 1) * size, page * size);
+                },
+
+                getTsBothHandedCount() {
+                    return this.activeTsContracts.filter(c => c.bkHanded && c.vtHanded).length;
+                },
+
+                getTsNeitherHandedCount() {
+                    return this.activeTsContracts.filter(c => !c.bkHanded && !c.vtHanded).length;
+                },
+
+                toggleSelectAllHandovers(e) {
+                    if (e.target.checked) {
+                        this.tsHandoverSelection = this.paginatedTsHandovers.map(c => c.id);
+                    } else {
+                        this.tsHandoverSelection = [];
+                    }
+                },
+
+                toggleHandoverSelect(id) {
+                    const idx = this.tsHandoverSelection.indexOf(id);
+                    if (idx > -1) this.tsHandoverSelection.splice(idx, 1);
+                    else this.tsHandoverSelection.push(id);
+                },
+
+                batchExecuteHandover(type) {
+                    if (this.tsHandoverSelection.length === 0) return alert('Vui lòng chọn ít nhất một trường để bàn giao!');
+                    const isBK = type === 'bk';
+                    const targetName = isBK ? 'ĐH Bách Khoa Hà Nội' : 'Viettel';
+                    if (!confirm(`Xác nhận đánh dấu ĐÃ BÀN GIAO cho ${this.tsHandoverSelection.length} trường được chọn cho ${targetName}?`)) return;
+
+                    const now = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    const timeStr = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+                    const uName = (this.currentUser && this.currentUser.name) ? this.currentUser.name : 'Người dùng';
+
+                    const changed = [];
+                    this.tsContracts.forEach(c => {
+                        if (this.tsHandoverSelection.includes(c.id)) {
+                            if (isBK) {
+                                c.bkHanded = true;
+                                if (!c.bkSets) c.bkSets = '6';
+                            } else {
+                                c.vtHanded = true;
+                                if (!c.vtSets) c.vtSets = '6';
+                            }
+                            if (!c.progressHistory) c.progressHistory = [];
+                            c.progressHistory.unshift({
+                                timestamp: timeStr,
+                                user: uName,
+                                stage: isBK ? 'Bàn giao BK' : 'Bàn giao Viettel',
+                                note: `Bàn giao hàng loạt 6 bộ cho ${targetName}`
+                            });
+                            changed.push(c);
+                        }
+                    });
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.batchUpdateTsContractsInSheet(changed, this.currentUser);
+                    }
+
+                    this.tsHandoverSelection = [];
+                    this.triggerToast(`Đã bàn giao hàng loạt cho ${targetName} thành công!`);
+                },
+
+                exportTsHandoverCombinedExcel() {
+                    if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                    const wb = XLSX.utils.book_new();
+                    const list = this.filteredTsHandovers;
+                    const data = list.map((c, i) => ({
+                        'STT': i + 1,
+                        'Mã trường': c.schoolCode,
+                        'Tên trường': c.schoolName,
+                        'Khối': c.groupType,
+                        'Số NV thu phí': this.formatExportNumber(c.paidWishes),
+                        'Tiền TT (VNĐ)': this.formatExportNumber(c.amountTT),
+                        'Tiền VT (VNĐ)': this.formatExportNumber(c.amountVT),
+                        'Bàn giao ĐHBK': c.bkHanded ? 'Đã giao' : 'Chưa giao',
+                        'Số bộ ĐHBK': c.bkSets || '',
+                        'Ghi chú bàn giao BK': c.bkNote || '',
+                        'Bàn giao Viettel': c.vtHanded ? 'Đã giao' : 'Chưa giao',
+                        'Số bộ Viettel': c.vtSets || '',
+                        'Ghi chú bàn giao VT': c.vtNote || '',
+                        'Ghi chú mới nhất': this.getTsLatestNoteInfo(c).text,
+                        'Ngày cập nhật': this.getTsLatestNoteInfo(c).date
+                    }));
+                    const ws = XLSX.utils.json_to_sheet(data);
+                    XLSX.utils.book_append_sheet(wb, ws, 'Ban_Giao_Hop_Dong');
+                    const now = new Date();
+                    XLSX.writeFile(wb, `Danh_Sach_Ban_Giao_Hop_Dong_${this.tsActiveYear}_${now.getFullYear()}${now.getMonth()+1}${now.getDate()}.xlsx`);
+                    this.triggerToast(`Đã xuất Excel Bàn giao (${list.length} trường)!`);
+                },
+
+                exportTsProgressExcel() {
+                    try {
+                        if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                        const wb = XLSX.utils.book_new();
+                        const list = this.filteredTsContracts || [];
+                        const data = [];
+                        let pCount = 0;
+                        let totalRows = 0;
+
+                        list.forEach((c) => {
+                            pCount++;
+                            totalRows++;
+                            data.push({
+                                'STT': pCount,
+                                'Mã trường': c.schoolCode,
+                                'Tên trường': c.schoolName,
+                                'Khối': c.groupType,
+                                'Cơ chế HĐ / Phân hiệu': c.isComposite ? (c.compositeNote || 'ĐH Vùng / Có phân hiệu') : 'Độc lập',
+                                'Số NV nộp phí': this.formatExportNumber(c.paidWishes),
+                                'Tiền TT (VNĐ)': this.formatExportNumber(c.amountTT),
+                                'Tiền VT (VNĐ)': this.formatExportNumber(c.amountVT),
+                                'HĐ - Tình trạng file mềm': c.hdStatus || '',
+                                'HĐ - Đã nhận bản cứng': c.hdHardReceived || '',
+                                'Phụ lục HĐ': c.plStatus || '',
+                                'BBTL - Tình trạng file mềm': c.tlStatus || '',
+                                'BBTL - Đã nhận bản cứng': c.tlHardReceived || '',
+                                'Bàn giao ĐHBK': c.bkHanded ? 'Đã bàn giao' : 'Chưa giao',
+                                'Số bộ bàn giao BK': c.bkSets || '',
+                                'Ghi chú HĐ': c.hdNote || '',
+                                'Ghi chú bàn giao BK': c.bkNote || ''
+                            });
+
+                            const children = this.getChildSchools(c.schoolCode) || [];
+                            if (children.length > 0) {
+                                children.forEach((child, chIdx) => {
+                                    totalRows++;
+                                    const chAmountTT = child.amountTT !== undefined ? child.amountTT : ((child.paidWishes || 0) * this.tsRateTT);
+                                    const chAmountVT = child.amountVT !== undefined ? child.amountVT : ((child.paidWishes || 0) * this.tsRateVT);
+                                    data.push({
+                                        'STT': `${pCount}.${chIdx + 1}`,
+                                        'Mã trường': child.schoolCode,
+                                        'Tên trường': child.schoolName,
+                                        'Khối': c.groupType,
+                                        'Cơ chế HĐ / Phân hiệu': `Trực thuộc ${c.schoolCode} (${c.schoolName})`,
+                                        'Số NV nộp phí': this.formatExportNumber(child.paidWishes),
+                                        'Tiền TT (VNĐ)': this.formatExportNumber(chAmountTT),
+                                        'Tiền VT (VNĐ)': this.formatExportNumber(chAmountVT),
+                                        'HĐ - Tình trạng file mềm': `Theo trường mẹ (${c.schoolCode})`,
+                                        'HĐ - Đã nhận bản cứng': c.hdHardReceived || '',
+                                        'Phụ lục HĐ': c.plStatus || '',
+                                        'BBTL - Tình trạng file mềm': c.tlStatus || '',
+                                        'BBTL - Đã nhận bản cứng': c.tlHardReceived || '',
+                                        'Bàn giao ĐHBK': c.bkHanded ? 'Đã bàn giao' : 'Chưa giao',
+                                        'Số bộ bàn giao BK': c.bkSets || '',
+                                        'Ghi chú HĐ': child.note || `Trường trực thuộc ${c.schoolCode}`,
+                                        'Ghi chú bàn giao BK': c.bkNote || ''
+                                    });
+                                });
+                            }
+                        });
+
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        XLSX.utils.book_append_sheet(wb, ws, 'Tien_Do_Hop_Dong');
+                        const now = new Date();
+                        const fileName = `Tien_Do_Hop_Dong_Tuyen_Sinh_${now.getFullYear()}${now.getMonth()+1}${now.getDate()}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+                        this.triggerToast(`Đã xuất Excel Bảng tiến độ (${totalRows} trường, gồm cả trường trực thuộc) thành công!`);
+                    } catch (e) {
+                        alert('Lỗi xuất Excel: ' + e);
+                    }
+                },
+
+                exportTsDirectoryExcel() {
+                    try {
+                        if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                        const wb = XLSX.utils.book_new();
+                        const list = this.filteredTsContracts || [];
+                        const data = [];
+                        let pCount = 0;
+                        let totalRows = 0;
+
+                        list.forEach((c) => {
+                            pCount++;
+                            totalRows++;
+                            data.push({
+                                'STT': pCount,
+                                'Mã trường': c.schoolCode,
+                                'Tên trường': c.schoolName,
+                                'Khối': c.groupType,
+                                'Cơ chế / Phân hiệu': c.isComposite ? (c.compositeNote || 'ĐH Vùng / Có phân hiệu') : 'Độc lập',
+                                'Số NV thu phí': this.formatExportNumber(c.paidWishes),
+                                'Tiền TT (VNĐ)': this.formatExportNumber(c.amountTT),
+                                'Tiền VT (VNĐ)': this.formatExportNumber(c.amountVT),
+                                'Địa chỉ': c.address || '',
+                                'MST': c.mst || '',
+                                'STK': c.stk || '',
+                                'Hiệu trưởng': c.htName || '',
+                                'SĐT Hiệu trưởng': c.htPhone || '',
+                                'Email Hiệu trưởng': c.htEmail || '',
+                                'Hiệu phó': c.hpName || '',
+                                'SĐT Hiệu phó': c.hpPhone || '',
+                                'Email Hiệu phó': c.hpEmail || '',
+                                'Trưởng/Phó phòng Đào tạo': c.tpName || '',
+                                'SĐT Trưởng/Phó phòng Đào tạo': c.tpPhone || '',
+                                'Email Trưởng/Phó phòng Đào tạo': c.tpEmail || '',
+                                'Cán bộ tuyển sinh': c.cbName || '',
+                                'SĐT Cán bộ tuyển sinh': c.cbPhone || '',
+                                'Email Cán bộ tuyển sinh': c.cbEmail || ''
+                            });
+
+                            const children = this.getChildSchools(c.schoolCode) || [];
+                            if (children.length > 0) {
+                                children.forEach((child, chIdx) => {
+                                    totalRows++;
+                                    const chAmountTT = child.amountTT !== undefined ? child.amountTT : ((child.paidWishes || 0) * this.tsRateTT);
+                                    const chAmountVT = child.amountVT !== undefined ? child.amountVT : ((child.paidWishes || 0) * this.tsRateVT);
+                                    const childContract = (this.tsContracts || []).find(x => String(x.schoolCode).trim().toUpperCase() === String(child.schoolCode).trim().toUpperCase()) || {};
+
+                                    data.push({
+                                        'STT': `${pCount}.${chIdx + 1}`,
+                                        'Mã trường': child.schoolCode,
+                                        'Tên trường': child.schoolName,
+                                        'Khối': c.groupType,
+                                        'Cơ chế / Phân hiệu': `Trực thuộc ${c.schoolCode} (${c.schoolName})`,
+                                        'Số NV thu phí': this.formatExportNumber(child.paidWishes),
+                                        'Tiền TT (VNĐ)': this.formatExportNumber(chAmountTT),
+                                        'Tiền VT (VNĐ)': this.formatExportNumber(chAmountVT),
+                                        'Địa chỉ': childContract.address || c.address || '',
+                                        'MST': childContract.mst || c.mst || '',
+                                        'STK': childContract.stk || c.stk || '',
+                                        'Hiệu trưởng': childContract.htName || c.htName || '',
+                                        'SĐT Hiệu trưởng': childContract.htPhone || c.htPhone || '',
+                                        'Email Hiệu trưởng': childContract.htEmail || c.htEmail || '',
+                                        'Hiệu phó': childContract.hpName || c.hpName || '',
+                                        'SĐT Hiệu phó': childContract.hpPhone || c.hpPhone || '',
+                                        'Email Hiệu phó': childContract.hpEmail || c.hpEmail || '',
+                                        'Trưởng/Phó phòng Đào tạo': childContract.tpName || c.tpName || '',
+                                        'SĐT Trưởng/Phó phòng Đào tạo': childContract.tpPhone || c.tpPhone || '',
+                                        'Email Trưởng/Phó phòng Đào tạo': childContract.tpEmail || c.tpEmail || '',
+                                        'Cán bộ tuyển sinh': childContract.cbName || c.cbName || '',
+                                        'SĐT Cán bộ tuyển sinh': childContract.cbPhone || c.cbPhone || '',
+                                        'Email Cán bộ tuyển sinh': childContract.cbEmail || c.cbEmail || ''
+                                    });
+                                });
+                            }
+                        });
+
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        XLSX.utils.book_append_sheet(wb, ws, 'Danh_Ba_Truong_2026');
+                        const now = new Date();
+                        const fileName = `Danh_Ba_Truong_Tuyen_Sinh_2026_${now.getFullYear()}${now.getMonth()+1}${now.getDate()}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+                        this.triggerToast(`Đã xuất Excel Danh bạ (${totalRows} trường, gồm cả trường trực thuộc) thành công!`);
+                    } catch (e) {
+                        alert('Lỗi: ' + e);
+                    }
+                },
+
+                exportTsWishesExcel() {
+                    try {
+                        if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                        const wb = XLSX.utils.book_new();
+                        const list = this.filteredTsWishes || [];
+                        const data = list.map((w, i) => ({
+                            'STT': i + 1,
+                            'Mã trường': w.schoolCode,
+                            'Tên trường / Phân hiệu': w.schoolName,
+                            'Trực thuộc trường mẹ': w.parentCode || '-',
+                            'Khối': w.groupType || 'Đại học',
+                            'Số NV nộp phí': this.formatExportNumber(w.paidWishes),
+                            'Đơn giá TT (đ/NV)': this.formatExportNumber(w.rateTT || this.tsRateTT),
+                            'Thành tiền TT (VNĐ)': this.formatExportNumber(w.amountTT),
+                            'Đơn giá VT (đ/NV)': this.formatExportNumber(w.rateVT || this.tsRateVT),
+                            'Thành tiền VT (VNĐ)': this.formatExportNumber(w.amountVT),
+                            'Phân loại HĐ': (Number(w.amountTT) >= 1000000) ? 'Trên 1 triệu' : 'Dưới 1 triệu',
+                            'Ghi chú': w.note || ''
+                        }));
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        XLSX.utils.book_append_sheet(wb, ws, 'So_Lieu_Goc_Nghiem_Thu');
+                        const now = new Date();
+                        const fileName = `So_Lieu_Goc_Nghiem_Thu_${now.getFullYear()}${now.getMonth()+1}${now.getDate()}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+                        this.triggerToast('Đã xuất Excel Số liệu gốc (' + list.length + ' dòng) thành công!');
+                    } catch (e) {
+                        alert('Lỗi: ' + e);
+                    }
+                },
+
+                exportTsBkHandoverExcel() {
+                    try {
+                        if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                        const wb = XLSX.utils.book_new();
+                        const list = (this.tsContracts || []).filter(c => c.bkHanded);
+                        const data = list.map((c, i) => ({
+                            'STT': i + 1,
+                            'Mã trường': c.schoolCode,
+                            'Tên trường': c.schoolName,
+                            'Khối': c.groupType,
+                            'Số NV nộp phí': this.formatExportNumber(c.paidWishes),
+                            'Tiền TT (VNĐ)': this.formatExportNumber(c.amountTT),
+                            'Tiền VT (VNĐ)': this.formatExportNumber(c.amountVT),
+                            'Trạng thái': 'Đã bàn giao cho ĐHBK Hà Nội',
+                            'Số bộ bàn giao': c.bkSets || '6',
+                            'Ghi chú bàn giao': c.bkNote || ''
+                        }));
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        XLSX.utils.book_append_sheet(wb, ws, 'Ban_Giao_DHBK');
+                        const now = new Date();
+                        const fileName = `Danh_Sach_Ban_Giao_DH_Bach_Khoa_${now.getFullYear()}${now.getMonth()+1}${now.getDate()}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+                        this.triggerToast('Đã xuất danh sách ' + list.length + ' trường đã bàn giao BK!');
+                    } catch (e) {
+                        alert('Lỗi: ' + e);
+                    }
+                },
+
+                exportTsAuditExcel() {
+                    try {
+                        if (typeof XLSX === 'undefined') return alert('Thư viện XLSX chưa sẵn sàng!');
+                        const wb = XLSX.utils.book_new();
+
+                        // Sheet 1: Tiến độ (gồm cả trường trực thuộc)
+                        const s1Data = [];
+                        let aPCount = 0;
+                        this.activeTsContracts.forEach((c) => {
+                            aPCount++;
+                            s1Data.push({
+                                'STT': aPCount,
+                                'Mã trường': c.schoolCode,
+                                'Tên trường': c.schoolName,
+                                'Khối': c.groupType,
+                                'Cơ chế HĐ / Phân hiệu': c.isComposite ? (c.compositeNote || 'ĐH Vùng / Có phân hiệu') : 'Độc lập',
+                                'Số NV nộp phí': this.formatExportNumber(c.paidWishes),
+                                'Tiền TT (VNĐ)': this.formatExportNumber(c.amountTT),
+                                'Tiền VT (VNĐ)': this.formatExportNumber(c.amountVT),
+                                'Đối soát HĐ': c.isUnder1M ? 'Miễn làm HĐ (< 1M)' : 'Cần làm HĐ',
+                                'HĐ - Tình trạng file mềm': c.hdStatus || '',
+                                'HĐ - Đã nhận bản cứng': c.hdHardReceived || '',
+                                'Phụ lục HĐ': c.plStatus || '',
+                                'BBTL - Tình trạng file mềm': c.tlStatus || '',
+                                'BBTL - Đã nhận bản cứng': c.tlHardReceived || '',
+                                'Bàn giao ĐHBK': c.bkHanded ? 'Đã bàn giao' : 'Chưa giao',
+                                'Số bộ bàn giao BK': c.bkSets || '',
+                                'Hiệu trưởng': c.htName || '',
+                                'SĐT HT': c.htPhone || '',
+                                'Hiệu phó': c.hpName || '',
+                                'SĐT HP': c.hpPhone || '',
+                                'Trưởng/Phó Đào tạo': c.tpName || '',
+                                'SĐT TP ĐT': c.tpPhone || '',
+                                'Cán bộ tuyển sinh': c.cbName || '',
+                                'SĐT CB TS': c.cbPhone || ''
+                            });
+
+                            const children = this.getChildSchools(c.schoolCode) || [];
+                            if (children.length > 0) {
+                                children.forEach((child, chIdx) => {
+                                    const chAmountTT = child.amountTT !== undefined ? child.amountTT : ((child.paidWishes || 0) * this.tsRateTT);
+                                    const chAmountVT = child.amountVT !== undefined ? child.amountVT : ((child.paidWishes || 0) * this.tsRateVT);
+                                    s1Data.push({
+                                        'STT': `${aPCount}.${chIdx + 1}`,
+                                        'Mã trường': child.schoolCode,
+                                        'Tên trường': child.schoolName,
+                                        'Khối': c.groupType,
+                                        'Cơ chế HĐ / Phân hiệu': `Trực thuộc ${c.schoolCode} (${c.schoolName})`,
+                                        'Số NV nộp phí': this.formatExportNumber(child.paidWishes),
+                                        'Tiền TT (VNĐ)': this.formatExportNumber(chAmountTT),
+                                        'Tiền VT (VNĐ)': this.formatExportNumber(chAmountVT),
+                                        'Đối soát HĐ': (chAmountTT < 1000000) ? 'Miễn làm HĐ (< 1M)' : 'Theo trường mẹ',
+                                        'HĐ - Tình trạng file mềm': `Theo trường mẹ (${c.schoolCode})`,
+                                        'HĐ - Đã nhận bản cứng': c.hdHardReceived || '',
+                                        'Phụ lục HĐ': c.plStatus || '',
+                                        'BBTL - Tình trạng file mềm': c.tlStatus || '',
+                                        'BBTL - Đã nhận bản cứng': c.tlHardReceived || '',
+                                        'Bàn giao ĐHBK': c.bkHanded ? 'Đã bàn giao' : 'Chưa giao',
+                                        'Số bộ bàn giao BK': c.bkSets || '',
+                                        'Hiệu trưởng': c.htName || '',
+                                        'SĐT HT': c.htPhone || '',
+                                        'Hiệu phó': c.hpName || '',
+                                        'SĐT HP': c.hpPhone || '',
+                                        'Trưởng/Phó Đào tạo': c.tpName || '',
+                                        'SĐT TP ĐT': c.tpPhone || '',
+                                        'Cán bộ tuyển sinh': c.cbName || '',
+                                        'SĐT CB TS': c.cbPhone || ''
+                                    });
+                                });
+                            }
+                        });
+                        const ws1 = XLSX.utils.json_to_sheet(s1Data);
+                        XLSX.utils.book_append_sheet(wb, ws1, 'Tien_Do_Hop_Dong_2026');
+
+                        // Sheet 2: Danh bạ (gồm cả trường trực thuộc)
+                        const s2Data = [];
+                        let aPCount2 = 0;
+                        this.activeTsContracts.forEach((c) => {
+                            aPCount2++;
+                            s2Data.push({
+                                'STT': aPCount2,
+                                'Mã trường': c.schoolCode,
+                                'Tên trường': c.schoolName,
+                                'Khối': c.groupType,
+                                'Cơ chế / Phân hiệu': c.isComposite ? (c.compositeNote || 'ĐH Vùng / Có phân hiệu') : 'Độc lập',
+                                'Số NV thu phí': this.formatExportNumber(c.paidWishes),
+                                'Tiền TT (VNĐ)': this.formatExportNumber(c.amountTT),
+                                'Tiền VT (VNĐ)': this.formatExportNumber(c.amountVT),
+                                'Địa chỉ': c.address || '',
+                                'MST': c.mst || '',
+                                'STK': c.stk || '',
+                                'Hiệu trưởng': c.htName || '',
+                                'SĐT Hiệu trưởng': c.htPhone || '',
+                                'Hiệu phó': c.hpName || '',
+                                'SĐT Hiệu phó': c.hpPhone || '',
+                                'Trưởng/Phó phòng Đào tạo': c.tpName || '',
+                                'SĐT Trưởng/Phó phòng Đào tạo': c.tpPhone || '',
+                                'Cán bộ tuyển sinh': c.cbName || '',
+                                'SĐT Cán bộ tuyển sinh': c.cbPhone || ''
+                            });
+
+                            const children = this.getChildSchools(c.schoolCode) || [];
+                            if (children.length > 0) {
+                                children.forEach((child, chIdx) => {
+                                    const chAmountTT = child.amountTT !== undefined ? child.amountTT : ((child.paidWishes || 0) * this.tsRateTT);
+                                    const chAmountVT = child.amountVT !== undefined ? child.amountVT : ((child.paidWishes || 0) * this.tsRateVT);
+                                    const childContract = (this.tsContracts || []).find(x => String(x.schoolCode).trim().toUpperCase() === String(child.schoolCode).trim().toUpperCase()) || {};
+                                    s2Data.push({
+                                        'STT': `${aPCount2}.${chIdx + 1}`,
+                                        'Mã trường': child.schoolCode,
+                                        'Tên trường': child.schoolName,
+                                        'Khối': c.groupType,
+                                        'Cơ chế / Phân hiệu': `Trực thuộc ${c.schoolCode} (${c.schoolName})`,
+                                        'Số NV thu phí': this.formatExportNumber(child.paidWishes),
+                                        'Tiền TT (VNĐ)': this.formatExportNumber(chAmountTT),
+                                        'Tiền VT (VNĐ)': this.formatExportNumber(chAmountVT),
+                                        'Địa chỉ': childContract.address || c.address || '',
+                                        'MST': childContract.mst || c.mst || '',
+                                        'STK': childContract.stk || c.stk || '',
+                                        'Hiệu trưởng': childContract.htName || c.htName || '',
+                                        'SĐT Hiệu trưởng': childContract.htPhone || c.htPhone || '',
+                                        'Hiệu phó': childContract.hpName || c.hpName || '',
+                                        'SĐT Hiệu phó': childContract.hpPhone || c.hpPhone || '',
+                                        'Trưởng/Phó phòng Đào tạo': childContract.tpName || c.tpName || '',
+                                        'SĐT Trưởng/Phó phòng Đào tạo': childContract.tpPhone || c.tpPhone || '',
+                                        'Cán bộ tuyển sinh': childContract.cbName || c.cbName || '',
+                                        'SĐT Cán bộ tuyển sinh': childContract.cbPhone || c.cbPhone || ''
+                                    });
+                                });
+                            }
+                        });
+                        const ws2 = XLSX.utils.json_to_sheet(s2Data);
+                        XLSX.utils.book_append_sheet(wb, ws2, 'Danh_Ba_Truong');
+
+                        // Sheet 3: Số liệu gốc
+                        const s3Data = this.activeTsWishes.map((w, i) => ({
+                            'STT': i + 1,
+                            'Mã trường': w.schoolCode,
+                            'Tên trường / Phân hiệu': w.schoolName,
+                            'Trực thuộc trường mẹ': w.parentCode || '-',
+                            'Khối': w.groupType || 'ĐH',
+                            'Số NV nộp phí': w.paidWishes,
+                            'Đơn giá TT (đ/NV)': w.rateTT || this.tsRateTT,
+                            'Thành tiền TT (VNĐ)': w.amountTT,
+                            'Đơn giá VT (đ/NV)': w.rateVT || this.tsRateVT,
+                            'Thành tiền VT (VNĐ)': w.amountVT,
+                            'Phân loại': w.amountTT >= 1000000 ? 'Trên 1 triệu' : 'Dưới 1 triệu'
+                        }));
+                        const ws3 = XLSX.utils.json_to_sheet(s3Data);
+                        XLSX.utils.book_append_sheet(wb, ws3, 'So_Lieu_Goc_Nghiem_Thu');
+
+                        const now = new Date();
+                        const fileName = `Bao_Cao_Tuyen_Sinh_Toan_Dien_2026_${now.getFullYear()}${now.getMonth()+1}${now.getDate()}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+                        this.triggerToast('Đã xuất báo cáo tổng thể thành công!');
+                    } catch (e) {
+                        alert('Lỗi: ' + e);
+                    }
+                },
+
+                // =========================================================================
+                // STATE & METHODS CHO CÔNG CỤ SO SÁNH NỘI DUNG FILE WORD (DIFF CHECKER)
+                // =========================================================================
+                diffFileLeft: {
+                    name: '',
+                    size: 0,
+                    sizeStr: '',
+                    text: '',
+                    loading: false,
+                    mode: 'file', // 'file' hoặc 'text'
+                    wordCount: 0,
+                    lineCount: 0,
+                    error: ''
+                },
+                diffFileRight: {
+                    name: '',
+                    size: 0,
+                    sizeStr: '',
+                    text: '',
+                    loading: false,
+                    mode: 'file',
+                    wordCount: 0,
+                    lineCount: 0,
+                    error: ''
+                },
+                diffViewMode: 'split', // 'split' (2 cột) hoặc 'unified' (1 cột gộp)
+                diffGranularity: 'word', // 'word', 'char', 'line'
+                diffFilter: 'all', // 'all' hoặc 'diffsOnly'
+                diffIgnoreWhitespace: true,
+                diffIgnoreCase: false,
+                diffSyncScroll: true,
+                diffActiveDiffIdx: 0,
+                diffPagination: {
+                    currentPage: 1,
+                    pageSize: '100' // '50', '100', '200', 'all'
+                },
+                diffProgressMessage: '',
+                diffRows: [],
+                diffDifferencesList: [],
+                diffStats: {
+                    totalDiffs: 0,
+                    removedCount: 0,
+                    addedCount: 0,
+                    similarityPercent: 100
+                },
+                isDiffRunning: false,
+
+                formatFileSize(bytes) {
+                    if (!bytes || bytes === 0) return '0 B';
+                    const k = 1024;
+                    const sizes = ['B', 'KB', 'MB', 'GB'];
+                    const i = Math.floor(Math.log(bytes) / Math.log(k));
+                    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+                },
+
+                countWords(text) {
+                    if (!text) return 0;
+                    return (text.trim().match(/\S+/g) || []).length;
+                },
+
+                handleWordFileInput(event, side) {
+                    const file = event.target.files && event.target.files[0];
+                    if (file) {
+                        this.readWordFile(file, side);
+                    }
+                    event.target.value = '';
+                },
+
+                handleWordFileDrop(event, side) {
+                    event.preventDefault();
+                    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+                    if (file) {
+                        this.readWordFile(file, side);
+                    }
+                },
+
+                extractTextFromDocBinary(arrayBuffer) {
+                    const bytes = new Uint8Array(arrayBuffer);
+                    // Check if it's actually docx (ZIP format PK)
+                    if (bytes[0] === 0x50 && bytes[1] === 0x4B) {
+                        return null;
+                    }
+
+                    // Scan siêu tốc bằng TextDecoder UTF-16LE thay vì duyệt từng byte
+                    try {
+                        const utf16Decoder = new TextDecoder('utf-16le', { fatal: false });
+                        const rawStr = utf16Decoder.decode(bytes);
+                        // Lọc các khối văn bản tiếng Việt Unicode / Latinh hợp lệ (>= 6 ký tự)
+                        const chunks = rawStr.match(/[\w\s\d.,;:\-–—/()""''«»„“”…?!%#@&+=*áàảãạăắằẳẵặâấầẩẫậéèẻẽẹêếềểễệíìỉĩịóòỏõọôốồổỗộơớờởỡợúùủũụưứừửữựýỳỷỹỵđÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴĐ]{6,}/gu) || [];
+                        const filtered = chunks.map(c => c.trim()).filter(c => c.length >= 6);
+                        if (filtered.length > 5) {
+                            return filtered.join('\n');
+                        }
+                    } catch (e) {
+                        console.warn('TextDecoder UTF-16LE error:', e);
+                    }
+
+                    // Fallback quét ASCII
+                    try {
+                        const asciiDecoder = new TextDecoder('windows-1258', { fatal: false });
+                        const rawAscii = asciiDecoder.decode(bytes);
+                        const asciiChunks = rawAscii.match(/[\w\s\d.,;:\-–—/()""''«»„“”…?!%#@&+=*]{8,}/g) || [];
+                        return (asciiChunks || []).map(c => c.trim()).filter(c => c.length >= 8).join('\n');
+                    } catch(e) {
+                        return '';
+                    }
+                },
+
+                async readWordFile(file, side) {
+                    if (!file) return;
+                    const target = side === 'left' ? this.diffFileLeft : this.diffFileRight;
+                    target.loading = true;
+                    target.name = file.name;
+                    target.size = file.size;
+                    target.sizeStr = this.formatFileSize(file.size);
+                    target.error = '';
+                    this.diffProgressMessage = `Đang đọc file ${file.name} (${target.sizeStr})...`;
+
+                    // Nhường luồng cho trình duyệt hiển thị ngay spinner loading
+                    await new Promise(r => setTimeout(r, 40));
+
+                    try {
+                        const ext = (file.name.split('.').pop() || '').toLowerCase();
+                        const arrayBuffer = await file.arrayBuffer();
+
+                        this.diffProgressMessage = `Đang bóc tách nội dung văn bản file ${file.name}...`;
+                        await new Promise(r => setTimeout(r, 20));
+
+                        let extractedText = '';
+                        const uint8 = new Uint8Array(arrayBuffer);
+                        const isZipOrDocx = uint8[0] === 0x50 && uint8[1] === 0x4B;
+
+                        if (isZipOrDocx || ext === 'docx') {
+                            if (window.mammoth) {
+                                const res = await window.mammoth.extractRawText({ arrayBuffer });
+                                extractedText = res.value || '';
+                            } else {
+                                throw new Error('Thư viện Mammoth chưa sẵn sàng');
+                            }
+                        } else if (ext === 'doc' || (uint8[0] === 0xD0 && uint8[1] === 0xCF)) {
+                            extractedText = this.extractTextFromDocBinary(arrayBuffer);
+                            if (!extractedText || extractedText.length < 20) {
+                                target.error = 'File .doc đời cũ chứa mã hóa nhị phân phức tạp. Bạn có thể mở file trên Word và "Lưu thành" (Save As) định dạng .docx, hoặc chuyển sang chế độ "Dán văn bản".';
+                            }
+                        } else {
+                            const textDecoder = new TextDecoder('utf-8');
+                            extractedText = textDecoder.decode(arrayBuffer);
+                        }
+
+                        target.text = extractedText;
+                        target.wordCount = this.countWords(extractedText);
+                        target.lineCount = (extractedText.match(/\n/g) || []).length + 1;
+                        target.loading = false;
+
+                        this.diffPagination.currentPage = 1;
+                        await this.computeDocumentDiff();
+                        this.triggerToast('Đã đọc file: ' + file.name + ' (' + target.wordCount + ' từ)');
+                    } catch (err) {
+                        console.error('Lỗi đọc file Word:', err);
+                        target.error = 'Không thể đọc nội dung file: ' + err.message;
+                        target.loading = false;
+                    } finally {
+                        this.diffProgressMessage = '';
+                    }
+                },
+
+                async onManualTextChange(side) {
+                    const target = side === 'left' ? this.diffFileLeft : this.diffFileRight;
+                    target.wordCount = this.countWords(target.text);
+                    target.lineCount = (target.text.match(/\n/g) || []).length + 1;
+                    this.diffPagination.currentPage = 1;
+                    await this.computeDocumentDiff();
+                },
+
+                async computeDocumentDiff() {
+                    const textLeft = this.diffFileLeft.text || '';
+                    const textRight = this.diffFileRight.text || '';
+
+                    if (!textLeft && !textRight) {
+                        this.diffRows = [];
+                        this.diffDifferencesList = [];
+                        this.diffStats = { totalDiffs: 0, removedCount: 0, addedCount: 0, similarityPercent: 100 };
+                        return;
+                    }
+
+                    if (!window.Diff) {
+                        console.warn('Thư viện jsdiff chưa sẵn sàng');
+                        return;
+                    }
+
+                    this.isDiffRunning = true;
+                    this.diffProgressMessage = 'Đang phân tích và đối chiếu văn bản, vui lòng đợi...';
+                    await new Promise(r => setTimeout(r, 40));
+
+                    try {
+                        let t1 = textLeft.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+                        let t2 = textRight.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+
+                        const options = {
+                            ignoreWhitespace: this.diffIgnoreWhitespace,
+                            ignoreCase: this.diffIgnoreCase,
+                            newlineIsToken: false
+                        };
+
+                        const lineDiff = window.Diff.diffLines(t1, t2, options);
+                        const rows = [];
+                        const diffList = [];
+                        let leftLineNum = 1;
+                        let rightLineNum = 1;
+                        let diffCounter = 0;
+                        let removedCount = 0;
+                        let addedCount = 0;
+
+                        const totalParts = lineDiff.length;
+                        let lastYield = Date.now();
+
+                        for (let i = 0; i < totalParts; i++) {
+                            // Nhường luồng mỗi 80ms để giữ UI luôn mượt
+                            if (Date.now() - lastYield > 80) {
+                                await new Promise(r => setTimeout(r, 0));
+                                lastYield = Date.now();
+                            }
+
+                            const part = lineDiff[i];
+                            const nextPart = lineDiff[i + 1];
+
+                            if (part.removed && nextPart && nextPart.added) {
+                                const removedLines = part.value.replace(/\n$/, '').split('\n');
+                                const addedLines = nextPart.value.replace(/\n$/, '').split('\n');
+                                const maxLines = Math.max(removedLines.length, addedLines.length);
+
+                                for (let j = 0; j < maxLines; j++) {
+                                    const hasLeft = j < removedLines.length;
+                                    const hasRight = j < addedLines.length;
+                                    const lText = hasLeft ? removedLines[j] : '';
+                                    const rText = hasRight ? addedLines[j] : '';
+
+                                    let leftTokens = [];
+                                    let rightTokens = [];
+                                    let status = 'modified';
+                                    diffCounter++;
+
+                                    if (hasLeft && hasRight) {
+                                        const isHugeLine = lText.length > 1500 || rText.length > 1500;
+                                        if (this.diffGranularity === 'char' && !isHugeLine) {
+                                            const charDiff = window.Diff.diffChars(lText, rText, { ignoreCase: this.diffIgnoreCase });
+                                            leftTokens = charDiff.filter(w => !w.added).map(w => ({ text: w.value, removed: !!w.removed }));
+                                            rightTokens = charDiff.filter(w => !w.removed).map(w => ({ text: w.value, added: !!w.added }));
+                                            removedCount += charDiff.filter(w => w.removed).length;
+                                            addedCount += charDiff.filter(w => w.added).length;
+                                        } else if (this.diffGranularity === 'line' || isHugeLine) {
+                                            leftTokens = [{ text: lText, removed: true }];
+                                            rightTokens = [{ text: rText, added: true }];
+                                            removedCount++;
+                                            addedCount++;
+                                        } else {
+                                            const wordDiff = window.Diff.diffWordsWithSpace(lText, rText, { ignoreCase: this.diffIgnoreCase });
+                                            leftTokens = wordDiff.filter(w => !w.added).map(w => ({ text: w.value, removed: !!w.removed }));
+                                            rightTokens = wordDiff.filter(w => !w.removed).map(w => ({ text: w.value, added: !!w.added }));
+                                            removedCount += wordDiff.filter(w => w.removed).length;
+                                            addedCount += wordDiff.filter(w => w.added).length;
+                                        }
+                                    } else if (hasLeft) {
+                                        status = 'removed';
+                                        leftTokens = [{ text: lText, removed: true }];
+                                        removedCount++;
+                                    } else {
+                                        status = 'added';
+                                        rightTokens = [{ text: rText, added: true }];
+                                        addedCount++;
+                                    }
+
+                                    const row = {
+                                        rowId: rows.length + 1,
+                                        status,
+                                        diffIndex: diffCounter,
+                                        left: hasLeft ? { num: leftLineNum++, text: lText, tokens: leftTokens } : { num: null, empty: true },
+                                        right: hasRight ? { num: rightLineNum++, text: rText, tokens: rightTokens } : { num: null, empty: true }
+                                    };
+                                    rows.push(row);
+                                    diffList.push(row);
+                                }
+                                i++; // Bỏ qua nextPart
+                            } else if (part.removed) {
+                                const lines = part.value.replace(/\n$/, '').split('\n');
+                                for (const lText of lines) {
+                                    diffCounter++;
+                                    removedCount++;
+                                    const row = {
+                                        rowId: rows.length + 1,
+                                        status: 'removed',
+                                        diffIndex: diffCounter,
+                                        left: { num: leftLineNum++, text: lText, tokens: [{ text: lText, removed: true }] },
+                                        right: { num: null, empty: true }
+                                    };
+                                    rows.push(row);
+                                    diffList.push(row);
+                                }
+                            } else if (part.added) {
+                                const lines = part.value.replace(/\n$/, '').split('\n');
+                                for (const rText of lines) {
+                                    diffCounter++;
+                                    addedCount++;
+                                    const row = {
+                                        rowId: rows.length + 1,
+                                        status: 'added',
+                                        diffIndex: diffCounter,
+                                        left: { num: null, empty: true },
+                                        right: { num: rightLineNum++, text: rText, tokens: [{ text: rText, added: true }] }
+                                    };
+                                    rows.push(row);
+                                    diffList.push(row);
+                                }
+                            } else {
+                                const lines = part.value.replace(/\n$/, '').split('\n');
+                                for (const line of lines) {
+                                    rows.push({
+                                        rowId: rows.length + 1,
+                                        status: 'unchanged',
+                                        diffIndex: null,
+                                        left: { num: leftLineNum++, text: line, tokens: [{ text: line }] },
+                                        right: { num: rightLineNum++, text: line, tokens: [{ text: line }] }
+                                    });
+                                }
+                            }
+                        }
+
+                        this.diffRows = rows;
+                        this.diffDifferencesList = diffList;
+
+                        const totalRows = rows.length || 1;
+                        const unchangedRows = rows.filter(r => r.status === 'unchanged').length;
+                        const similarityPercent = Math.max(0, Math.min(100, Math.round((unchangedRows / totalRows) * 1000) / 10));
+
+                        this.diffStats = {
+                            totalDiffs: diffList.length,
+                            removedCount,
+                            addedCount,
+                            similarityPercent
+                        };
+
+                        this.diffActiveDiffIdx = diffList.length > 0 ? 1 : 0;
+                        this.diffPagination.currentPage = 1;
+                    } catch (e) {
+                        console.error('Lỗi tính toán Diff:', e);
+                        this.triggerToast('Lỗi khi tính toán so sánh: ' + e.message, 'error');
+                    } finally {
+                        this.isDiffRunning = false;
+                        this.diffProgressMessage = '';
+                    }
+                },
+
+                get filteredDiffRows() {
+                    if (this.diffFilter === 'diffsOnly') {
+                        return (this.diffRows || []).filter(r => r.status !== 'unchanged');
+                    }
+                    return this.diffRows || [];
+                },
+
+                get diffTotalPages() {
+                    const total = this.filteredDiffRows.length;
+                    const size = this.diffPagination.pageSize;
+                    if (size === 'all') return 1;
+                    return Math.max(1, Math.ceil(total / (parseInt(size) || 100)));
+                },
+
+                get visibleDiffRows() {
+                    const list = this.filteredDiffRows;
+                    const size = this.diffPagination.pageSize;
+                    if (size === 'all') return list;
+                    const pageSize = parseInt(size) || 100;
+                    const page = Math.max(1, Math.min(this.diffPagination.currentPage || 1, this.diffTotalPages));
+                    const start = (page - 1) * pageSize;
+                    return list.slice(start, start + pageSize);
+                },
+
+                jumpToDiff(direction) {
+                    if (!this.diffDifferencesList || this.diffDifferencesList.length === 0) return;
+                    if (direction === 'next') {
+                        this.diffActiveDiffIdx = this.diffActiveDiffIdx >= this.diffDifferencesList.length ? 1 : this.diffActiveDiffIdx + 1;
+                    } else if (direction === 'prev') {
+                        this.diffActiveDiffIdx = this.diffActiveDiffIdx <= 1 ? this.diffDifferencesList.length : this.diffActiveDiffIdx - 1;
+                    }
+                    const targetRow = this.diffDifferencesList[this.diffActiveDiffIdx - 1];
+                    if (!targetRow) return;
+
+                    // Tự động chuyển tới trang chứa dòng này nếu đang bật phân trang
+                    if (this.diffPagination.pageSize !== 'all') {
+                        const pageSize = parseInt(this.diffPagination.pageSize) || 100;
+                        const allFiltered = this.filteredDiffRows;
+                        const rowIndex = allFiltered.findIndex(r => r.rowId === targetRow.rowId);
+                        if (rowIndex !== -1) {
+                            const targetPage = Math.floor(rowIndex / pageSize) + 1;
+                            if (this.diffPagination.currentPage !== targetPage) {
+                                this.diffPagination.currentPage = targetPage;
+                            }
+                        }
+                    }
+
+                    this.$nextTick(() => {
+                        const el = document.getElementById('diff-row-' + targetRow.rowId) || document.getElementById('diff-uni-row-' + targetRow.rowId);
+                        if (el) {
+                            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            el.classList.add('diff-flash-active');
+                            setTimeout(() => el.classList.remove('diff-flash-active'), 2500);
+                        }
+                    });
+                },
+
+                async swapDiffFiles() {
+                    const temp = JSON.parse(JSON.stringify(this.diffFileLeft));
+                    this.diffFileLeft = JSON.parse(JSON.stringify(this.diffFileRight));
+                    this.diffFileRight = temp;
+                    await this.computeDocumentDiff();
+                    this.triggerToast('Đã hoán đổi vị trí Bản gốc và Bản trường gửi về');
+                },
+
+                clearDiffFiles() {
+                    this.diffFileLeft = {
+                        name: '',
+                        size: 0,
+                        sizeStr: '',
+                        text: '',
+                        loading: false,
+                        mode: 'file',
+                        wordCount: 0,
+                        lineCount: 0,
+                        error: ''
+                    };
+                    this.diffFileRight = {
+                        name: '',
+                        size: 0,
+                        sizeStr: '',
+                        text: '',
+                        loading: false,
+                        mode: 'file',
+                        wordCount: 0,
+                        lineCount: 0,
+                        error: ''
+                    };
+                    this.diffRows = [];
+                    this.diffDifferencesList = [];
+                    this.diffStats = { totalDiffs: 0, removedCount: 0, addedCount: 0, similarityPercent: 100 };
+                    this.diffActiveDiffIdx = 0;
+                    this.diffPagination.currentPage = 1;
+                    this.triggerToast('Đã làm mới dữ liệu so sánh');
+                },
+
+                loadDiffSample() {
+                    this.diffFileLeft = {
+                        name: '1. Hợp đồng TT-TĐ.docx',
+                        size: 38400,
+                        sizeStr: '37.5 KB',
+                        mode: 'file',
+                        loading: false,
+                        wordCount: 165,
+                        lineCount: 15,
+                        error: '',
+                        text: `CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+***-----***
+HỢP ĐỒNG CUNG CẤP DỊCH VỤ CÔNG NGHỆ THÔNG TIN
+VỀ THUÊ PHẦN MỀM QUẢN LÝ VĂN BẢN VÀ ĐIỀU HÀNH TÁC NGHIỆP E-OFFICE
+Số: 01/2026/HĐ-TTPTUDCN-TĐ
+
+Căn cứ Bộ Luật Dân sự số 91/2015/QH13 ngày 24/11/2015 có hiệu lực thi hành từ ngày 01/01/2017;
+Căn cứ Luật Thương mại số 36/2005/QH11 do Quốc hội nước CHXHCNVN thông qua ngày 14/06/2005;
+Căn cứ vào báo giá và năng lực của Công ty TNHH Đầu tư và Phát triển công nghệ Tín Đức;
+Căn cứ chức năng, nhiệm vụ, nhu cầu và khả năng của hai bên,
+
+Hôm nay, ngày 05 tháng 01 năm 2026 tại Trung tâm Phát triển và ứng dụng công nghệ trong giáo dục, chúng tôi gồm:
+Bên sử dụng dịch vụ (Bên A): TRUNG TÂM PHÁT TRIỂN VÀ ỨNG DỤNG CÔNG NGHỆ TRONG GIÁO DỤC
+Người đại diện: Ông Bùi Mai Lam
+Chức vụ: Giám đốc
+(Theo Quyết định số 13/QĐ-CNTT ngày 27/3/2025 của Cục trưởng Cục Công nghệ thông tin).
+Địa chỉ: Số 12 phố Chùa Bộc, Phường Quang Trung, Quận Đống Đa, TP. Hà Nội.
+
+Điều 1: Nội dung công việc
+Bên B thực hiện cung cấp bản quyền thuê bao phần mềm Quản lý văn bản e-Office cho Bên A.
+Giá trị hợp đồng: 150.000.000 VNĐ (Một trăm năm mươi triệu đồng chẵn).
+Thời gian thực hiện: Từ ngày 05/01/2026 đến hết ngày 31/12/2026.`
+                    };
+
+                    this.diffFileRight = {
+                        name: '3. BBNT_THANH LY.doc',
+                        size: 42100,
+                        sizeStr: '41.1 KB',
+                        mode: 'file',
+                        loading: false,
+                        wordCount: 162,
+                        lineCount: 15,
+                        error: '',
+                        text: `CỘNG HOÀ XÃ HỘI CHỦ NGHĨA VIỆT NAM
+Độc lập - Tự do - Hạnh phúc
+***-----***
+BIÊN BẢN THANH LÝ HỢP ĐỒNG
+
+Căn cứ Hợp đồng số 0506/2025/HĐ-TTPTUDCN-TĐ ngày 05/06/2025 giữa Trung tâm Phát triển và ứng dụng công nghệ trong giáo dục và Công ty TNHH Đầu tư và phát triển Công nghệ Tín Đức về việc cho thuê phần mềm "Quản lý văn bản và điều hành tác nghiệp e-Office";
+
+Hôm nay, ngày 31 tháng 12 năm 2025, tại Trung tâm Phát triển và ứng dụng công nghệ trong giáo dục, Số 59 đường Xã Đàn, Phường Kim Liên, TP. Hà Nội chúng tôi gồm:
+
+Bên sử dụng dịch vụ (Bên A): TRUNG TÂM PHÁT TRIỂN VÀ ỨNG DỤNG CÔNG NGHỆ TRONG GIÁO DỤC
+Người đại diện: Ông Bùi Mai Lam
+Chức vụ: Phó Giám đốc
+(Theo Quyết định số 13/QĐ-CNTT ngày 27/3/2025 của Cục trưởng Cục Khoa học, Công nghệ và Thông tin).
+
+Điều 1: Nội dung thanh lý
+Hai bên thống nhất nghiệm thu và thanh lý toàn bộ hợp đồng dịch vụ thuê phần mềm e-Office.
+Giá trị quyết toán thanh lý: 150.000.000 VNĐ (Một trăm năm mươi triệu đồng chẵn).
+Tình trạng công nợ: Bên A đã thanh toán đủ 100% cho Bên B, hai bên không còn vướng mắc khiếu nại gì.`
+                    };
+
+                    this.computeDocumentDiff();
+                    this.triggerToast('Đã nạp văn bản mẫu kiểm thử thành công!');
+                },
+
+                copyDiffSummary() {
+                    if (!this.diffDifferencesList || this.diffDifferencesList.length === 0) {
+                        this.triggerToast('Không có điểm sai khác nào để sao chép!');
+                        return;
+                    }
+
+                    let summary = `BÁO CÁO ĐỐI CHIẾU VĂN BẢN (DIFF CHECKER)\n`;
+                    summary += `--------------------------------------------------\n`;
+                    summary += `File gốc gửi đi: ${this.diffFileLeft.name || 'Bản gốc'} (${this.diffFileLeft.wordCount} từ)\n`;
+                    summary += `File trường gửi về: ${this.diffFileRight.name || 'Bản trường'} (${this.diffFileRight.wordCount} từ)\n`;
+                    summary += `Mức độ tương đồng: ${this.diffStats.similarityPercent}%\n`;
+                    summary += `Tổng số điểm khác biệt: ${this.diffDifferencesList.length} điểm\n\n`;
+                    summary += `DANH SÁCH CHI TIẾT CÁC ĐIỂM SAI KHÁC:\n`;
+
+                    this.diffDifferencesList.forEach((r, idx) => {
+                        summary += `\n[${idx + 1}] Dòng gốc #${r.left.num || '-'} ➜ Dòng trường #${r.right.num || '-'}:\n`;
+                        if (r.status === 'modified') {
+                            const removedWords = (r.left.tokens || []).filter(t => t.removed).map(t => t.text).join('');
+                            const addedWords = (r.right.tokens || []).filter(t => t.added).map(t => t.text).join('');
+                            summary += `  - Bản gốc gửi đi : "${removedWords.trim() || r.left.text}"\n`;
+                            summary += `  - Trường sửa lại : "${addedWords.trim() || r.right.text}"\n`;
+                        } else if (r.status === 'removed') {
+                            summary += `  - [ĐÃ BỊ XÓA]: "${r.left.text}"\n`;
+                        } else if (r.status === 'added') {
+                            summary += `  - [TRƯỜNG THÊM MỚI]: "${r.right.text}"\n`;
+                        }
+                    });
+
+                    if (navigator.clipboard) {
+                        navigator.clipboard.writeText(summary).then(() => {
+                            this.triggerToast('Đã sao chép tóm tắt các điểm sai khác vào Clipboard!');
+                        });
+                    } else {
+                        alert(summary);
+                    }
+                },
+
+                printDiffReport() {
+                    window.print();
+                },
+};
+</script>

@@ -1,0 +1,1297 @@
+<!-- ModalsProjects.html - Các Modal phục vụ Module Quản Lý Dự Án & Tiến Độ CNTT -->
+
+<!-- ========================================================================= -->
+<!-- 1. MODAL CẬP NHẬT NHANH BƯỚC TIẾN ĐỘ CÔNG VIỆC TRONG CHECKLIST DỰ ÁN      -->
+<!-- ========================================================================= -->
+<div x-show="showEditStepModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+         @click.away="showEditStepModal = false">
+        
+        <!-- Header -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-indigo-700 to-indigo-800 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-pen-to-square text-indigo-300"></i>
+                <h3 class="font-bold text-sm sm:text-base">CẬP NHẬT TIẾN ĐỘ BƯỚC CÔNG VIỆC</h3>
+            </div>
+            <button @click="showEditStepModal = false" class="text-white/80 hover:text-white p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <template x-if="editingStep">
+            <form @submit.prevent="saveStep()" class="p-5 space-y-4 text-xs">
+                <!-- Thông tin bước -->
+                <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono font-black text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded text-xs" x-text="editingStep.stepCode"></span>
+                            <span class="font-bold text-slate-800 text-xs sm:text-sm" x-text="editingStep.taskContent || editingStep.stepName"></span>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 flex items-center gap-3 mt-1">
+                        <span>Dự án: <strong x-text="editingStep.projectCode"></strong></span>
+                        <span x-show="editingStep.packageCode">Gói: <strong x-text="editingStep.packageCode"></strong></span>
+                        <span>Giai đoạn: <strong x-text="editingStep.stage"></strong></span>
+                    </div>
+                </div>
+
+
+
+                                <!-- Banner Bảo Toàn Mẫu Chuẩn -->
+                <div class="p-2.5 bg-purple-50/70 border border-purple-200 rounded-xl flex items-center gap-2 text-[11px] text-purple-900">
+                    <i class="fa-solid fa-shield-halved text-purple-600 text-sm shrink-0"></i>
+                    <span>Chỉnh sửa tên và nội dung công việc dưới đây chỉ áp dụng riêng cho dự án này, <strong>hoàn toàn KHÔNG làm thay đổi Mẫu dự án gốc</strong>.</span>
+                </div>
+
+                <!-- Tên Công Việc -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tên công việc / Tên bước <span class="text-rose-500">*</span></label>
+                    <input type="text" x-model="editingStep.stepName" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white font-bold text-slate-900">
+                </div>
+
+                <!-- Nội Dung Công Việc Chi Tiết -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">
+                        Nội dung công việc chi tiết
+                        <span class="text-slate-400 font-normal lowercase">(mô tả chi tiết các bước, hồ sơ và yêu cầu)</span>
+                    </label>
+                    <textarea x-model="editingStep.taskContent" rows="3" placeholder="Nhập nội dung công việc chi tiết..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white leading-relaxed text-slate-700 resize-y"></textarea>
+                </div>
+
+                <!-- Form Fields -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Trạng thái -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Trạng thái công việc</label>
+                        <select x-model="editingStep.status" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white font-semibold">
+                            <option value="Đang thực hiện">🔵 Đang thực hiện (In Progress)</option>
+                            <option value="Hoàn thành">Hoàn thành (Đã có số văn bản / sản phẩm)</option>
+                            <option value="Đã thực hiện">Đã thực hiện (chưa có số VB chính thức)</option>
+                            <option value="Kế hoạch">Kế hoạch</option>
+                            <option value="Cần cập nhật">Cần cập nhật ngày/số VB</option>
+                            <option value="Cần xem xét">Cần xem xét / đối chiếu quy định</option>
+                            <option value="Chưa thực hiện">Chưa thực hiện</option>
+                        </select>
+                    </div>
+
+                    <!-- Ngày thực hiện -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Ngày thực hiện / Ngày ký</label>
+                        <input type="date" x-model="editingStep.date" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white font-mono">
+                    </div>
+
+                    <!-- Số văn bản / Sản phẩm -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Số văn bản / Sản phẩm nghiệm thu</label>
+                        <input type="text" x-model="editingStep.docNumber" placeholder="VD: 94/QĐ-TTDLGD, 105/TTr-DL-TT..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white font-mono font-bold">
+                    </div>
+
+                    <!-- Cấp ký -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Cấp phê duyệt / Người ký</label>
+                        <input type="text" x-model="editingStep.approver" placeholder="VD: PCT Tô Hồng Nam, PGĐ, Lãnh đạo Cục..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+
+                    <!-- Đơn vị thực hiện -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Đơn vị thực hiện</label>
+                        <input type="text" x-model="editingStep.department" placeholder="VD: Phòng TVCDCN, Phòng Dữ liệu, Trung tâm..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+
+                    <!-- Cán bộ chủ trì -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Cán bộ chủ trì</label>
+                        <input type="text" x-model="editingStep.leadPerson" placeholder="VD: Nguyễn Minh Trang, Chị Nga..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <!-- Ghi chú thực tế / Chuẩn hóa -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Ghi chú & Cảnh báo NĐ 349</label>
+                    <textarea x-model="editingStep.note" rows="2" placeholder="Nhập ghi chú hoặc nội dung cần theo dõi..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 focus:bg-white"></textarea>
+                </div>
+
+                <!-- Footer buttons -->
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="showEditStepModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition">
+                        Đóng
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-md shadow-indigo-200">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Lưu Thay Đổi
+                    </button>
+                </div>
+            </form>
+        </template>
+    </div>
+</div>
+
+
+<!-- ========================================================================= -->
+<!-- 1B. MODAL THÊM CÔNG VIỆC MỚI VÀO DỰ ÁN (BẢO TOÀN MẪU DỰ ÁN GỐC)            -->
+<!-- ========================================================================= -->
+<div x-show="showAddChecklistStepModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+         @click.away="showAddChecklistStepModal = false">
+        
+        <!-- Header -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-purple-700 to-indigo-800 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-circle-plus text-purple-200"></i>
+                <h3 class="font-bold text-sm sm:text-base">THÊM CÔNG VIỆC MỚI VÀO DỰ ÁN</h3>
+            </div>
+            <button @click="showAddChecklistStepModal = false" class="text-white/80 hover:text-white p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form @submit.prevent="saveNewChecklistStep()" class="p-5 space-y-4 text-xs">
+            <!-- Banner Bảo Toàn Mẫu Chuẩn -->
+            <div class="p-2.5 bg-purple-50/70 border border-purple-200 rounded-xl flex items-center gap-2 text-[11px] text-purple-900">
+                <i class="fa-solid fa-shield-halved text-purple-600 text-sm shrink-0"></i>
+                <span>Công việc mới này chỉ lưu cho riêng dự án <strong><span x-text="selectedProjectCode"></span></strong>, <strong>hoàn toàn KHÔNG làm thay đổi Mẫu dự án gốc</strong>.</span>
+            </div>
+
+            <!-- VỊ TRÍ CHÈN BƯỚC CÔNG VIỆC TRONG DỰ ÁN -->
+            <template x-if="newChecklistStepForm.afterStepInfo">
+                <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between gap-3 text-xs shadow-2xs">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-xs shrink-0 font-bold shadow-2xs">
+                            <i class="fa-solid fa-arrow-down"></i>
+                        </span>
+                        <div>
+                            <div class="text-[10px] font-black text-emerald-800 uppercase tracking-wider flex items-center gap-1.5">
+                                <span>Vị Trí Chèn Công Việc:</span>
+                                <span class="bg-emerald-200/80 text-emerald-900 px-1.5 py-0.2 rounded font-mono font-bold" x-text="'Sau bước ' + newChecklistStepForm.afterStepInfo.stepCode"></span>
+                            </div>
+                            <div class="font-bold text-slate-800 text-xs mt-0.5 line-clamp-1" x-text="newChecklistStepForm.afterStepInfo.stepName"></div>
+                        </div>
+                    </div>
+                    <button type="button" 
+                            @click="newChecklistStepForm.afterStepId = ''; newChecklistStepForm.afterStepInfo = null;" 
+                            class="text-slate-500 hover:text-slate-700 bg-white border border-slate-200 hover:border-slate-300 text-[11px] font-bold px-2 py-1 rounded-lg transition shrink-0 cursor-pointer" 
+                            title="Bấm để chọn vị trí chèn khác hoặc thêm vào cuối">
+                        Đổi vị trí &times;
+                    </button>
+                </div>
+            </template>
+
+            <!-- NẾU CHƯA CHỌN BƯỚC CỤ THỂ, CHO PHÉP CHỌN BƯỚC PHÍA TRƯỚC ĐỂ CHÈN VÀO SAU -->
+            <template x-if="!newChecklistStepForm.afterStepInfo">
+                <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px]">
+                        Vị trí chèn công việc: <span class="text-indigo-600 lowercase">(chọn bước phía trước để xếp đúng thứ tự)</span>
+                    </label>
+                    <select x-model="newChecklistStepForm.afterStepId" 
+                            @change="
+                                const found = checklistData.find(c => c.id === newChecklistStepForm.afterStepId);
+                                if (found) {
+                                    if (found.packageCode) newChecklistStepForm.packageCode = found.packageCode;
+                                    if (found.stage) newChecklistStepForm.stage = found.stage;
+                                    if (found.stepCode) newChecklistStepForm.stepCode = found.stepCode + '.1';
+                                }
+                            "
+                            class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 font-medium">
+                        <option value="">-- Thêm vào cuối danh sách dự án --</option>
+                        <template x-for="step in checklistData.filter(c => c.projectCode === selectedProjectCode && c.isApplied !== false)" :key="step.id">
+                            <option :value="step.id" x-text="'Chèn sau [' + step.stepCode + ']: ' + (step.stepName || step.taskContent)"></option>
+                        </template>
+                    </select>
+                </div>
+            </template>
+
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- Thuộc Gói Thầu -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Gói thầu áp dụng</label>
+                    <select x-model="newChecklistStepForm.packageCode" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-semibold">
+                        <option value="">-- Thủ tục DA chung (Không theo gói) --</option>
+                        <template x-for="pkg in projectPackages" :key="pkg.packageCode">
+                            <option :value="pkg.packageCode" x-text="pkg.packageCode + ' - ' + (pkg.shortName || pkg.packageName)"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <!-- Giai Đoạn -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Giai đoạn thực hiện</label>
+                    <select x-model="newChecklistStepForm.stage" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-semibold">
+                        <option value="A. Chuẩn bị đầu tư">A. Chuẩn bị đầu tư</option>
+                        <option value="Lập dự toán & KHLCNT">Lập dự toán & KHLCNT</option>
+                        <option value="Lựa chọn nhà thầu">Lựa chọn nhà thầu</option>
+                        <option value="B. Thực hiện đầu tư">B. Thực hiện đầu tư / Hợp đồng</option>
+                        <option value="Nghiệm thu & Thanh toán">Nghiệm thu & Thanh toán</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Mã Bước & Tên Công Việc -->
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div class="sm:col-span-1">
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Mã công việc</label>
+                    <input type="text" x-model="newChecklistStepForm.stepCode" placeholder="VD: CV-01..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-mono font-bold">
+                </div>
+                <div class="sm:col-span-3">
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tên công việc <span class="text-rose-500">*</span></label>
+                    <input type="text" x-model="newChecklistStepForm.stepName" required placeholder="Nhập tên nhiệm vụ / công việc cần thực hiện..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-bold text-slate-900">
+                </div>
+            </div>
+
+            <!-- Nội Dung Công Việc Chi Tiết -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">
+                    Nội dung công việc chi tiết
+                    <span class="text-slate-400 font-normal lowercase">(mô tả chi tiết các bước, hồ sơ và yêu cầu)</span>
+                </label>
+                <textarea x-model="newChecklistStepForm.taskContent" rows="3" placeholder="Mô tả cụ thể các bước thực hiện, danh mục tài liệu cần bàn giao, tiêu chuẩn nghiệm thu..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white leading-relaxed text-slate-700 resize-y"></textarea>
+            </div>
+
+            <!-- Thông tin tiến độ, nhân sự -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- Trạng thái (Bổ sung trạng thái Đang thực hiện làm mặc định) -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Trạng thái công việc</label>
+                    <select x-model="newChecklistStepForm.status" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-bold text-sky-800">
+                        <option value="Đang thực hiện">🔵 Đang thực hiện</option>
+                        <option value="Chưa thực hiện">⏳ Chưa thực hiện</option>
+                        <option value="Hoàn thành">✅ Hoàn thành</option>
+                        <option value="Đã thực hiện">✔️ Đã thực hiện (chưa số VB)</option>
+                        <option value="Kế hoạch">📅 Kế hoạch</option>
+                        <option value="Cần cập nhật">⚠️ Cần cập nhật</option>
+                        <option value="Cần xem xét">🔍 Cần xem xét (NĐ 349)</option>
+                    </select>
+                </div>
+
+                <!-- Ngày thực hiện -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Ngày thực hiện / Ngày ký</label>
+                    <input type="date" x-model="newChecklistStepForm.date" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-mono">
+                </div>
+
+                <!-- Số văn bản / Ký hiệu -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Số văn bản / Ký hiệu</label>
+                    <input type="text" x-model="newChecklistStepForm.docNumber" placeholder="Số QĐ / Tờ trình..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white font-mono">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- Cán bộ chủ trì -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Cán bộ chủ trì</label>
+                    <input type="text" x-model="newChecklistStepForm.leadPerson" placeholder="Nhập tên cán bộ..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white">
+                </div>
+
+                <!-- Đơn vị thực hiện -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Đơn vị thực hiện</label>
+                    <input type="text" x-model="newChecklistStepForm.department" placeholder="Phòng ban..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white">
+                </div>
+
+                <!-- Cấp phê duyệt -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Cấp phê duyệt / Người ký</label>
+                    <input type="text" x-model="newChecklistStepForm.approver" placeholder="Lãnh đạo phê duyệt..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white">
+                </div>
+            </div>
+
+            <!-- Ghi chú -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Ghi chú công việc</label>
+                <textarea x-model="newChecklistStepForm.note" rows="2" placeholder="Ghi chú thêm về điều kiện triển khai, văn bản hướng dẫn..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:bg-white"></textarea>
+            </div>
+
+            <!-- Footer buttons -->
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" @click="showAddChecklistStepModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition">
+                    Hủy Bỏ
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition shadow-md shadow-purple-200">
+                    <i class="fa-solid fa-plus mr-1"></i> Thêm Công Việc Mới
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 2. MODAL CHỈNH SỬA CHI TIẾT BƯỚC QUY TRÌNH MẪU (EDIT TEMPLATE STEP)        -->
+<!-- ========================================================================= -->
+<div x-show="showEditTemplateStepModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+         @click.away="showEditTemplateStepModal = false">
+        
+        <!-- Header -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-indigo-700 to-indigo-800 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-sliders text-indigo-300"></i>
+                <h3 class="font-bold text-sm sm:text-base">CHỈNH SỬA BƯỚC QUY TRÌNH MẪU</h3>
+            </div>
+            <button @click="showEditTemplateStepModal = false" class="text-white/80 hover:text-white p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <template x-if="editingTemplateStep">
+            <form @submit.prevent="saveTemplateStepEdit()" class="p-5 space-y-3.5 text-xs">
+                
+                <!-- Tùy chọn Bật/Tắt Áp dụng bước -->
+                <div class="p-3 bg-indigo-50 border border-indigo-200 rounded-xl flex items-center justify-between">
+                    <div>
+                        <div class="font-bold text-slate-900 text-xs">Tùy chọn áp dụng trong quy trình</div>
+                        <div class="text-[11px] text-slate-600">Nếu bỏ chọn, bước này sẽ không hiển thị theo quy trình khi theo dõi dự án</div>
+                    </div>
+                    <label class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none"
+                           :class="editingTemplateStep.isApplied !== false ? 'bg-emerald-500' : 'bg-slate-300'">
+                        <input type="checkbox" x-model="editingTemplateStep.isApplied" class="sr-only">
+                        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out"
+                              :class="editingTemplateStep.isApplied !== false ? 'translate-x-5' : 'translate-x-0'"></span>
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Thứ tự bước -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Thứ tự thực hiện</label>
+                        <input type="number" x-model="editingTemplateStep.stepOrder" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold">
+                    </div>
+
+                    <!-- Mã bước -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Mã bước chuẩn</label>
+                        <input type="text" x-model="editingTemplateStep.stepCode" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-indigo-700">
+                    </div>
+                </div>
+
+                <!-- Tên bước -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tên bước chuẩn hóa</label>
+                    <input type="text" x-model="editingTemplateStep.stepName" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Bên thực hiện -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Bên thực hiện (gợi ý)</label>
+                        <input type="text" x-model="editingTemplateStep.assignedTo" placeholder="VD: Phòng chuyên môn, Tư vấn..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                    </div>
+
+                    <!-- Cấp ký -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Cấp phê duyệt / ký</label>
+                        <input type="text" x-model="editingTemplateStep.approvedBy" placeholder="VD: Lãnh đạo Cục, Chủ đầu tư..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Đầu ra văn bản -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Đầu ra văn bản / Sản phẩm</label>
+                        <input type="text" x-model="editingTemplateStep.outputDoc" placeholder="VD: Tờ trình, Quyết định, Báo cáo..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                    </div>
+
+                    <!-- Mẫu VB TT 79 -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Mẫu VB theo TT 79/2025</label>
+                        <input type="text" x-model="editingTemplateStep.formDoc" placeholder="VD: Mẫu 02A, Phụ lục 1A..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3">
+                    <!-- Thời hạn / Ràng buộc -->
+                    <div class="col-span-2">
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Thời hạn / Ràng buộc</label>
+                        <input type="text" x-model="editingTemplateStep.deadlineConstraint" placeholder="VD: Trong 05 ngày làm việc..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                    </div>
+
+                    <!-- Bước trước phụ thuộc -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Bước trước (phụ thuộc)</label>
+                        <input type="text" x-model="editingTemplateStep.prevStepCode" placeholder="VD: CBDT-01..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <!-- Tính bắt buộc -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tính bắt buộc</label>
+                        <select x-model="editingTemplateStep.isRequired" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                            <option value="Bắt buộc">Bắt buộc</option>
+                            <option value="Có điều kiện">Có điều kiện</option>
+                            <option value="Thực tiễn đơn vị">Thực tiễn đơn vị</option>
+                        </select>
+                    </div>
+
+                    <!-- Đăng tải Hệ thống -->
+                    <div>
+                        <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Đăng tải Mạng ĐTQG</label>
+                        <select x-model="editingTemplateStep.publishOnline" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
+                            <option value="Không">Không</option>
+                            <option value="Có">Có (Bắt buộc đăng mạng)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Căn cứ pháp lý & Điểm mới NĐ 349 -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Căn cứ pháp lý & Điểm mới NĐ 349/2026</label>
+                    <input type="text" x-model="editingTemplateStep.lawRef" placeholder="VD: Khoản 2 Điều 35 NĐ 214 (sửa bởi NĐ 349)..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                </div>
+
+                <!-- Footer buttons -->
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button type="button" @click="showEditTemplateStepModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition">
+                        Đóng
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-md shadow-indigo-200">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Lưu Cấu Hình Bước Mẫu
+                    </button>
+                </div>
+            </form>
+        </template>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 3. MODAL KHỞI TẠO DỰ ÁN MỚI TỪ MẪU CHUẨN                                  -->
+<!-- ========================================================================= -->
+<div x-show="showNewProjectModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+         @click.away="showNewProjectModal = false">
+        
+        <!-- Header -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-indigo-700 to-indigo-800 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-folder-plus text-indigo-300"></i>
+                <h3 class="font-bold text-sm sm:text-base">KHỞI TẠO DỰ ÁN MỚI TỪ QUY TRÌNH MẪU</h3>
+            </div>
+            <button @click="showNewProjectModal = false" class="text-white/80 hover:text-white p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form @submit.prevent="createProjectFromTemplate()" class="p-5 space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <!-- Mã DA -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Mã dự án (Tự động)</label>
+                    <input type="text" x-model="newProjectForm.code" readonly class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold text-slate-600">
+                </div>
+
+                <!-- Loại hình -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Loại hình dự án</label>
+                    <select x-model="newProjectForm.typeCode" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold">
+                        <option value="LH01">LH01 - Dự án ĐT ứng dụng CNTT (lập BCKTKT)</option>
+                        <option value="LH02">LH02 - Nhiệm vụ / Chi thường xuyên</option>
+                    </select>
+                </div>
+
+                <!-- Đơn vị chủ trì -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Đơn vị chủ trì / CĐT</label>
+                    <select x-model="newProjectForm.investor" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold">
+                        <option value="Cục KHCNTT">Cục KHCNTT</option>
+                        <option value="Trung tâm DLGD">Trung tâm DLGD</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Tên dự án đầy đủ -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tên đầy đủ dự án / nhiệm vụ</label>
+                <input type="text" x-model="newProjectForm.name" required placeholder="Nhập tên dự án theo quyết định giao..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-indigo-500 font-bold">
+            </div>
+
+            <!-- Tên ngắn -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tên ngắn gọn hiển thị</label>
+                <input type="text" x-model="newProjectForm.shortName" placeholder="Tên rút gọn..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+            </div>
+
+            <!-- Danh sách gói thầu trực thuộc -->
+            <div class="border border-slate-200 rounded-2xl p-3 bg-slate-50/50 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-700 uppercase tracking-wide text-[10px] flex items-center gap-1.5">
+                        <i class="fa-solid fa-boxes-stacked text-indigo-600"></i>
+                        <span>Danh sách gói thầu trực thuộc & Hình thức LCNT:</span>
+                    </span>
+                    <button type="button" @click="addNewPackageToForm()" class="text-indigo-600 hover:text-indigo-800 font-bold text-[11px] flex items-center gap-1 cursor-pointer">
+                        <i class="fa-solid fa-plus-circle"></i> Thêm gói thầu
+                    </button>
+                </div>
+
+                <div class="space-y-2 max-h-48 overflow-y-auto custom-scroll pr-1">
+                    <template x-for="(pkg, idx) in newProjectForm.packages" :key="idx">
+                        <div class="bg-white border border-slate-200 p-2.5 rounded-xl grid grid-cols-12 gap-2 items-center">
+                            <div class="col-span-3 font-mono font-bold text-[11px] text-slate-700" x-text="pkg.packageCode"></div>
+                            <div class="col-span-4">
+                                <input type="text" x-model="pkg.packageName" placeholder="Tên gói thầu..." class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-xs">
+                            </div>
+                            <div class="col-span-4">
+                                <select x-model="pkg.workflowCode" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-[11px] font-semibold">
+                                    <option value="QT-CDT-RG">Chỉ định thầu rút gọn (QT-CDT-RG)</option>
+                                    <option value="QT-DTRR-1T">Đấu thầu rộng rãi 1 túi (QT-DTRR-1T)</option>
+                                    <option value="QT-DTRR-2T">Đấu thầu rộng rãi 2 túi (QT-DTRR-2T)</option>
+                                    <option value="QT-CHCT">Chào hàng cạnh tranh (QT-CHCT)</option>
+                                    <option value="QT-MS100">Mua sắm nhỏ lẻ ≤100tr (QT-MS100)</option>
+                                </select>
+                            </div>
+                            <div class="col-span-1 text-center">
+                                <button type="button" @click="removePackageFromForm(idx)" class="text-slate-400 hover:text-rose-600 p-1" title="Xóa gói này">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <div class="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-[11px] text-indigo-900 leading-relaxed">
+                <i class="fa-solid fa-wand-magic-sparkles text-indigo-600 mr-1"></i>
+                Hệ thống sẽ <strong>tự động sinh toàn bộ danh mục các bước công việc chuẩn hóa</strong> từ Quy trình mẫu cho dự án mới này!
+            </div>
+
+            <!-- Footer buttons -->
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" @click="showNewProjectModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition">
+                    Hủy bỏ
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-md shadow-indigo-200">
+                    <i class="fa-solid fa-check mr-1"></i> Khởi Tạo Dự Án & Sinh Checklist
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- 4. MODAL THÊM BƯỚC MỚI VÀO QUY TRÌNH MẪU                                  -->
+<!-- ========================================================================= -->
+<div x-show="showAddTemplateStepModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+         @click.away="showAddTemplateStepModal = false">
+        
+        <!-- Header -->
+        <div class="px-5 py-3.5 bg-gradient-to-r from-indigo-700 to-indigo-800 text-white flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-plus-circle text-indigo-300"></i>
+                <h3 class="font-bold text-sm sm:text-base">THÊM BƯỚC MỚI VÀO QUY TRÌNH MẪU</h3>
+            </div>
+            <button @click="showAddTemplateStepModal = false" class="text-white/80 hover:text-white p-1 rounded-lg">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+
+        <form @submit.prevent="saveTemplateStep()" class="p-5 space-y-3.5 text-xs">
+            <div class="grid grid-cols-2 gap-3">
+                <!-- Mã bước -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Mã bước chuẩn</label>
+                    <input type="text" x-model="templateStepForm.stepCode" required placeholder="VD: RG-13, 1T-20..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold">
+                </div>
+
+                <!-- Thứ tự -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Thứ tự thực hiện</label>
+                    <input type="number" x-model="templateStepForm.stepOrder" required class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono font-bold">
+                </div>
+            </div>
+
+            <!-- Tên bước -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Tên bước chuẩn hóa</label>
+                <input type="text" x-model="templateStepForm.stepName" required placeholder="Nhập tên bước công việc chuẩn..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <!-- Đơn vị gợi ý -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Bên thực hiện (gợi ý)</label>
+                    <input type="text" x-model="templateStepForm.assignedTo" placeholder="VD: Phòng chuyên môn, Tư vấn..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                </div>
+
+                <!-- Cấp ký -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Cấp phê duyệt / ký</label>
+                    <input type="text" x-model="templateStepForm.approvedBy" placeholder="VD: Lãnh đạo Cục, Chủ đầu tư..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <!-- Mẫu VB TT 79 -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Mẫu văn bản theo TT 79/2025</label>
+                    <input type="text" x-model="templateStepForm.formDoc" placeholder="VD: Mẫu 02A, Phụ lục 1A..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono">
+                </div>
+
+                <!-- Thời hạn -->
+                <div>
+                    <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Thời hạn / Ràng buộc</label>
+                    <input type="text" x-model="templateStepForm.deadlineConstraint" placeholder="VD: Trong 05 ngày làm việc..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+                </div>
+            </div>
+
+            <!-- Căn cứ pháp lý -->
+            <div>
+                <label class="block font-bold text-slate-700 uppercase tracking-wide text-[10px] mb-1">Căn cứ pháp lý & Điểm mới NĐ 349</label>
+                <input type="text" x-model="templateStepForm.lawRef" placeholder="VD: Khoản 2 Điều 35 NĐ 214 (sửa bởi NĐ 349)..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs">
+            </div>
+
+            <!-- Footer buttons -->
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" @click="showAddTemplateStepModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition">
+                    Hủy bỏ
+                </button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition shadow-md shadow-indigo-200">
+                    <i class="fa-solid fa-check mr-1"></i> Thêm Bước Vào Mẫu
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+<!-- ========================================================================= -->
+<!-- MODAL 5: CẬP NHẬT THUỘC TÍNH DỰ ÁN                                         -->
+<!-- ========================================================================= -->
+<div x-show="showEditProjectModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all my-8 animate-in fade-in zoom-in-95 duration-150"
+         @click.away="closeEditProjectModal()">
+        
+        <!-- HEADER -->
+        <div class="px-6 py-4 bg-gradient-to-r from-indigo-700 via-indigo-800 to-indigo-900 text-white flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-lg border border-white/20">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm sm:text-base tracking-wide">CẬP NHẬT THUỘC TÍNH DỰ ÁN</h3>
+                    <div class="text-[11px] text-indigo-200 flex items-center gap-2 mt-0.5">
+                        <span>Mã dự án: <strong class="font-mono text-white" x-text="editingProject?.code"></strong></span>
+                        <span>•</span>
+                        <span x-text="'Thứ tự #' + (editingProject?.num || editingProject?.code?.replace('DA', ''))"></span>
+                    </div>
+                </div>
+            </div>
+            <button @click="closeEditProjectModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+
+        <!-- BODY FORM -->
+        <template x-if="editingProject">
+            <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto custom-scroll text-xs">
+                
+                <!-- Hàng 1: Mã DA & Thứ tự -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Mã Dự Án (Cố định):</label>
+                        <input type="text" x-model="editingProject.code" readonly 
+                               class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold text-slate-600 cursor-not-allowed">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Số Thứ Tự Hiển Thị:</label>
+                        <input type="text" x-model="editingProject.num" placeholder="01, 02, 03..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Hàng 2: Tên đầy đủ của dự án -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Tên Đầy Đủ Dự Án / Nhiệm Vụ <span class="text-rose-500">*</span>:</label>
+                    <textarea x-model="editingProject.name" rows="2" placeholder="Nhập tên chính xác theo quyết định giao nhiệm vụ..."
+                              class="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none leading-relaxed"></textarea>
+                </div>
+
+                <!-- Hàng 3: Tên viết tắt & Loại hình -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tên Viết Tắt (Hiển thị thẻ tab):</label>
+                        <input type="text" x-model="editingProject.shortName" placeholder="Tên ngắn gọn..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Loại Hình Dự Án:</label>
+                        <select x-model="editingProject.typeCode"
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800">
+                            <option value="LH01">LH01 - Dự án ĐT ứng dụng CNTT (lập BCKTKT)</option>
+                            <option value="LH02">LH02 - Nhiệm vụ / Chi thường xuyên</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Hàng 4: Chủ đầu tư & Tổng ngân sách -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Đơn Vị Chủ Trì / Chủ Đầu Tư:</label>
+                        <input type="text" x-model="editingProject.investor" placeholder="Cục KHCNTT..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tổng Mức Đầu Tư / Ngân Sách Dự Kiến (VNĐ):</label>
+                        <input type="text" 
+                               :value="formatNumberInput(editingProject.budgetTotal)"
+                               @input="editingProject.budgetTotal = cleanNumber($event.target.value); $event.target.value = formatNumberInput(editingProject.budgetTotal)"
+                               placeholder="0"
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-black text-emerald-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none font-mono">
+                        <div class="text-[11px] text-emerald-600 font-bold mt-1 flex items-center justify-between">
+                            <span>Bằng chữ / Quy đổi:</span>
+                            <span x-text="formatCurrency(editingProject.budgetTotal)"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Hàng 5: Giai đoạn hiện tại & Trạng thái -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Giai Đoạn Hiện Tại:</label>
+                        <select x-model="editingProject.currentStage"
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800">
+                            <option value="Chuẩn bị đầu tư">Chuẩn bị đầu tư</option>
+                            <option value="Lập dự toán & KHLCNT">Lập dự toán & KHLCNT</option>
+                            <option value="Lựa chọn nhà thầu">Lựa chọn nhà thầu</option>
+                            <option value="Thực hiện đầu tư">Thực hiện đầu tư / hợp đồng</option>
+                            <option value="Nghiệm thu bàn giao">Nghiệm thu bàn giao</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Trạng Thái Dự Án:</label>
+                        <select x-model="editingProject.status"
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800">
+                            <option value="Đang triển khai">Đang triển khai</option>
+                            <option value="Chuẩn bị">Chuẩn bị</option>
+                            <option value="Tạm dừng">Tạm dừng</option>
+                            <option value="Hoàn thành">Hoàn thành</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Hàng 6: Số lượng gói thầu, Thời gian thực hiện & Hạn chót hoàn thành -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1 flex items-center justify-between">
+                            <span>Số Gói Thầu:</span>
+                            <span class="text-[10px] text-indigo-600 font-bold bg-indigo-50 px-1.5 py-0.5 rounded">Tự động tính</span>
+                        </label>
+                        <div class="relative">
+                            <input type="text" 
+                                   :value="getProjectPackageCount(editingProject.code) + ' gói thầu'" 
+                                   readonly
+                                   class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-700 cursor-not-allowed">
+                            <span class="absolute right-3 top-2.5 text-slate-400 text-xs">
+                                <i class="fa-solid fa-lock"></i>
+                            </span>
+                        </div>
+                        <div class="text-[10px] text-slate-400 mt-1">Tính theo số gói trực thuộc</div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Thời Gian (Năm / Kỳ):</label>
+                        <input type="text" x-model="editingProject.years" placeholder="Ví dụ: 2026 - 2027"
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-rose-700 mb-1 flex items-center gap-1">
+                            <i class="fa-solid fa-flag-checkered text-rose-600"></i>
+                            <span>Deadline Hoàn Thành:</span>
+                        </label>
+                        <input type="date" x-model="editingProject.deadlineDate"
+                               class="w-full bg-rose-50/50 border border-rose-300 rounded-xl px-3 py-2 font-bold font-mono text-rose-700 focus:ring-2 focus:ring-rose-500 focus:outline-none cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- Hàng 7: Ghi chú & Căn cứ pháp lý -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Căn Cứ Pháp Lý & Ghi Chú Phê Duyệt:</label>
+                    <textarea x-model="editingProject.note" rows="2" placeholder="Quyết định giao nhiệm vụ, số hiệu văn bản, phê duyệt chủ trương..."
+                              class="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                </div>
+
+            </div>
+        </template>
+
+        <!-- FOOTER -->
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <button @click="closeEditProjectModal()" type="button"
+                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">
+                Hủy bỏ
+            </button>
+            <button @click="saveProjectProperties()" type="button"
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md shadow-indigo-200 transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Lưu Thuộc Tính Dự Án</span>
+            </button>
+        </div>
+
+    </div>
+</div>
+
+
+<!-- ========================================================================= -->
+<!-- MODAL 6: CHỈNH SỬA THÔNG TIN GÓI THẦU & TỰ ĐỘNG ĐỔI CHECKLIST             -->
+<!-- ========================================================================= -->
+<div x-show="showEditPackageModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden transform transition-all my-8 animate-in fade-in zoom-in-95 duration-150"
+         @click.away="closeEditPackageModal()">
+        
+        <!-- HEADER -->
+        <div class="px-6 py-4 bg-gradient-to-r from-amber-600 via-amber-700 to-indigo-900 text-white flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-lg border border-white/20">
+                    <i class="fa-solid fa-box-open"></i>
+                </div>
+                <div>
+                    <h3 class="font-black text-sm sm:text-base tracking-wide">CHỈNH SỬA THÔNG TIN GÓI THẦU</h3>
+                    <div class="text-[11px] text-amber-200 flex items-center gap-2 mt-0.5">
+                        <span>Mã gói: <strong class="font-mono text-white" x-text="editingPackage?.packageCode"></strong></span>
+                        <span>•</span>
+                        <span>Dự án: <strong class="font-mono text-white" x-text="editingPackage?.projectCode"></strong></span>
+                    </div>
+                </div>
+            </div>
+            <button @click="closeEditPackageModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark text-sm"></i>
+            </button>
+        </div>
+
+        <!-- BODY FORM -->
+        <template x-if="editingPackage">
+            <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto custom-scroll text-xs">
+                
+                <!-- Hàng 1: Mã gói & Dự án -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Mã Gói Thầu (Cố định):</label>
+                        <input type="text" x-model="editingPackage.packageCode" readonly 
+                               class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold text-slate-600 cursor-not-allowed">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Dự Án Trực Thuộc:</label>
+                        <input type="text" x-model="editingPackage.projectCode" readonly 
+                               class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-mono font-bold text-indigo-700 cursor-not-allowed">
+                    </div>
+                </div>
+
+                <!-- Hàng 2: Tên gói thầu đầy đủ -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Tên Đầy Đủ Gói Thầu <span class="text-rose-500">*</span>:</label>
+                    <textarea x-model="editingPackage.packageName" rows="2" placeholder="Nhập tên chính xác của gói thầu..."
+                              class="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none leading-relaxed"></textarea>
+                </div>
+
+                <!-- Hàng 3: Tên viết tắt & Phân loại -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Tên Viết Tắt (Hiển thị thẻ tab):</label>
+                        <input type="text" x-model="editingPackage.shortName" placeholder="Tên ngắn gọn..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Phân Loại / Lĩnh Vực Gói:</label>
+                        <select x-model="editingPackage.packageType"
+                                class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-800">
+                            <option value="Tư vấn">Tư vấn</option>
+                            <option value="Phi tư vấn">Phi tư vấn</option>
+                            <option value="Hàng hóa">Mua sắm hàng hóa / Phần mềm</option>
+                            <option value="Xây lắp">Xây lắp / Hạ tầng mạng</option>
+                            <option value="Hỗn hợp">Hỗn hợp</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Hàng 4: HÌNH THỨC LỰA CHỌN NHÀ THẦU (QUAN TRỌNG) -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">
+                        Hình Thức Lựa Chọn Nhà Thầu: 
+                        <span class="text-indigo-600 font-normal italic">(Thay đổi sẽ tự động tạo lại danh mục checklist theo mẫu mới)</span>
+                    </label>
+                    <select x-model="editingPackage.methodCode"
+                            @change="onPackageMethodChange()"
+                            class="w-full bg-indigo-50/50 border-2 border-indigo-300 rounded-xl px-3 py-2.5 font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-900 text-xs">
+                        <option value="CDT-RG">CDT-RG – Chỉ định thầu rút gọn (khoản 3 Điều 80 NĐ 214, NĐ 349)</option>
+                        <option value="DTRR">DTRR – Đấu thầu rộng rãi qua mạng (1 giai đoạn 1 túi HS)</option>
+                        <option value="DTRR-2T">DTRR-2T – Đấu thầu rộng rãi qua mạng (1 giai đoạn 2 túi HS)</option>
+                        <option value="CHCT">CHCT – Chào hàng cạnh tranh qua mạng (Điều 24 Luật ĐT)</option>
+                        <option value="CDT-TT">CDT-TT – Chỉ định thầu thông thường (Điều 79 NĐ 214)</option>
+                        <option value="MS100">MS100 – Mua sắm giá trị nhỏ ≤ 100 triệu (khoản 4 Điều 80 NĐ 214/349)</option>
+                        <option value="MSTT">MSTT – Mua sắm trực tiếp (Điều 25 Luật ĐT)</option>
+                    </select>
+                </div>
+
+                <!-- CẢNH BÁO TỰ ĐỘNG ĐỔI CHECKLIST KHI ĐỔI HÌNH THỨC -->
+                <div x-show="editingPackage.methodCode !== editingPackage._originalMethodCode" 
+                     class="p-3 bg-amber-50 border-2 border-amber-300 rounded-2xl text-amber-900 text-xs flex items-start gap-2.5 animate-in fade-in">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-600 text-lg mt-0.5 shrink-0"></i>
+                    <div>
+                        <strong class="font-bold text-amber-800">LƯU Ý ĐỔI HÌNH THỨC ÁP DỤNG:</strong>
+                        <p class="mt-0.5 leading-relaxed">
+                            Bạn đang đổi hình thức từ <span class="font-black font-mono bg-white px-1.5 py-0.5 rounded border border-amber-300" x-text="editingPackage._originalMethodCode"></span> sang <span class="font-black font-mono bg-white px-1.5 py-0.5 rounded border border-amber-300 text-indigo-700" x-text="editingPackage.methodCode"></span>.
+                            <br>
+                            Khi bấm <strong>"Lưu Gói Thầu"</strong>, hệ thống sẽ <strong>tự động tạo lại toàn bộ các bước checklist</strong> của gói thầu này theo đúng quy trình mẫu chuẩn mới của hình thức đó!
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Hàng 5: Dự toán & Thời gian thực hiện -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Giá Gói Thầu / Dự Toán (VNĐ):</label>
+                        <input type="text"
+                               :value="formatNumberInput(editingPackage.budget)"
+                               @input="editingPackage.budget = cleanNumber($event.target.value); $event.target.value = formatNumberInput(editingPackage.budget)"
+                               placeholder="0"
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-black text-emerald-700 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <div class="text-[11px] text-emerald-600 font-bold mt-1 flex items-center justify-between">
+                            <span>Quy đổi:</span>
+                            <span x-text="formatCurrency(editingPackage.budget)"></span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">TG Thực Hiện Gói Thầu (LCNT):</label>
+                        <input type="text" x-model="editingPackage.biddingDuration" placeholder="Ví dụ: 45 ngày, Quý I/2026..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <div class="text-[10px] text-slate-400 mt-1">Thời gian tổ chức LCNT</div>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">TG Thực Hiện Hợp Đồng:</label>
+                        <input type="text" x-model="editingPackage.duration" placeholder="Ví dụ: 50 ngày, 30 ngày..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <div class="text-[10px] text-slate-400 mt-1">Thời gian thực hiện HĐ</div>
+                    </div>
+                </div>
+
+                <!-- Hàng 6: Căn cứ pháp lý & Hạn mức NĐ 349 -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Căn Cứ Pháp Lý Áp Dụng:</label>
+                        <input type="text" x-model="editingPackage.legalBase" placeholder="Điều 78, 80 NĐ 214/2025..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Đánh Giá Hạn Mức Theo NĐ 349/2026:</label>
+                        <input type="text" x-model="editingPackage.nd349Check" placeholder="Trong hạn mức..."
+                               class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Hàng 7: Ghi chú gói thầu -->
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Ghi Chú Gói Thầu:</label>
+                    <textarea x-model="editingPackage.note" rows="2" placeholder="Ghi chú thêm về gói thầu..."
+                              class="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+                </div>
+
+            </div>
+        </template>
+
+        <!-- FOOTER -->
+        <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <button @click="closeEditPackageModal()" type="button"
+                    class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-200 transition cursor-pointer">
+                Hủy bỏ
+            </button>
+            <button @click="savePackageProperties()" type="button"
+                    class="bg-amber-600 hover:bg-amber-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md shadow-amber-200 transition flex items-center gap-1.5 cursor-pointer">
+                <i class="fa-solid fa-floppy-disk"></i>
+                <span>Lưu Gói Thầu</span>
+            </button>
+        </div>
+
+    </div>
+</div>
+
+
+<!-- ==================== MODAL 8: THÊM GÓI THẦU MỚI (TỪ MẪU QUY TRÌNH) ==================== -->
+<div x-show="showAddPackageModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8"
+         @click.away="showAddPackageModal = false">
+        
+        <!-- Modal Header -->
+        <div class="p-4 sm:p-5 bg-gradient-to-r from-emerald-600 via-teal-600 to-indigo-600 text-white flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-boxes-packing"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-black">Thêm Gói Thầu Mới Vào Dự Án</h3>
+                    <p class="text-xs text-emerald-100">Khởi tạo gói thầu và tự động sinh toàn bộ danh mục công việc theo mẫu quy trình</p>
+                </div>
+            </div>
+            <button @click="showAddPackageModal = false" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Modal Body -->
+        <form @submit.prevent="saveNewPackage()" class="p-5 space-y-4 text-xs">
+            
+            <!-- Hàng 1: Mã gói & Dự án -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Mã Gói Thầu <span class="text-rose-500">*</span>:</label>
+                    <input type="text" x-model="newPackageForm.packageCode" required
+                           class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 font-mono font-black text-indigo-700 focus:ring-2 focus:ring-emerald-500 focus:bg-white">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Dự Án Trực Thuộc:</label>
+                    <input type="text" :value="selectedProject.name ? (selectedProject.code + ' - ' + selectedProject.name) : newPackageForm.projectCode" readonly
+                           class="w-full bg-slate-100 border border-slate-300 rounded-xl px-3 py-2 font-semibold text-slate-600 cursor-not-allowed truncate">
+                </div>
+            </div>
+
+            <!-- Hàng 2: Tên gói thầu đầy đủ -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">Tên Đầy Đủ Gói Thầu <span class="text-rose-500">*</span>:</label>
+                <textarea x-model="newPackageForm.packageName" required rows="2" placeholder="Ví dụ: Tư vấn giám sát thi công, Thuê bản quyền phần mềm..."
+                          class="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-semibold text-slate-900 focus:ring-2 focus:ring-emerald-500 leading-relaxed"></textarea>
+            </div>
+
+            <!-- Hàng 3: Tên viết tắt & Phân loại -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Tên Viết Tắt (Thẻ tab):</label>
+                    <input type="text" x-model="newPackageForm.shortName" placeholder="Tên ngắn gọn..."
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-emerald-500">
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Phân Loại / Lĩnh Vực Gói:</label>
+                    <select x-model="newPackageForm.packageType"
+                            class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold focus:ring-2 focus:ring-emerald-500 text-slate-800">
+                        <option value="Tư vấn">Tư vấn</option>
+                        <option value="Phi tư vấn">Phi tư vấn</option>
+                        <option value="Hàng hóa">Mua sắm hàng hóa / Phần mềm</option>
+                        <option value="Xây lắp">Xây lắp / Hạ tầng mạng</option>
+                        <option value="Hỗn hợp">Hỗn hợp</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Hàng 4: Hình thức LCNT -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">
+                    Hình Thức Lựa Chọn Nhà Thầu:
+                </label>
+                <select x-model="newPackageForm.methodCode"
+                        @change="onNewPackageMethodChange()"
+                        class="w-full bg-emerald-50/60 border-2 border-emerald-300 rounded-xl px-3 py-2.5 font-bold focus:ring-2 focus:ring-emerald-500 text-slate-900 text-xs">
+                    <option value="CDT-RG">CDT-RG – Chỉ định thầu rút gọn (khoản 3 Điều 80 NĐ 214, NĐ 349)</option>
+                    <option value="DTRR">DTRR – Đấu thầu rộng rãi qua mạng (1 giai đoạn 1 túi HS)</option>
+                    <option value="DTRR-2T">DTRR-2T – Đấu thầu rộng rãi qua mạng (1 giai đoạn 2 túi HS)</option>
+                    <option value="CHCT">CHCT – Chào hàng cạnh tranh qua mạng (Điều 24 Luật ĐT)</option>
+                    <option value="CDT-TT">CDT-TT – Chỉ định thầu thông thường (Điều 79 NĐ 214)</option>
+                    <option value="MS100">MS100 – Mua sắm giá trị nhỏ ≤ 100 triệu (khoản 4 Điều 80 NĐ 214/349)</option>
+                    <option value="MSTT">MSTT – Mua sắm trực tiếp (Điều 25 Luật ĐT)</option>
+                </select>
+            </div>
+
+            <!-- Hàng 5: Dự toán & Thời gian thực hiện -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Dự Toán Gói Thầu (VNĐ):</label>
+                    <input type="text"
+                           :value="formatNumberInput(newPackageForm.budget)"
+                           @input="newPackageForm.budget = cleanNumber($event.target.value); $event.target.value = formatNumberInput(newPackageForm.budget)"
+                           placeholder="0"
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-black text-emerald-700 focus:ring-2 focus:ring-emerald-500">
+                    <div class="text-[11px] text-emerald-600 font-bold mt-1 flex items-center justify-between">
+                        <span>Quy đổi:</span>
+                        <span x-text="formatCurrency(cleanNumber(newPackageForm.budget))"></span>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">TG Thực Hiện Gói Thầu (LCNT):</label>
+                    <input type="text" x-model="newPackageForm.biddingDuration" placeholder="Ví dụ: 45 ngày, Quý I/2026..."
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-emerald-500">
+                    <div class="text-[10px] text-slate-400 mt-1">Thời gian tổ chức LCNT</div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">TG Thực Hiện Hợp Đồng:</label>
+                    <input type="text" x-model="newPackageForm.duration" placeholder="Ví dụ: 30 ngày, 60 ngày..."
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-emerald-500">
+                    <div class="text-[10px] text-slate-400 mt-1">Thời gian thực hiện HĐ</div>
+                </div>
+            </div>
+
+            <!-- Hàng 6: Chọn Mẫu Quy Trình (Checklist Template) -->
+            <div class="p-3 bg-indigo-50/60 border border-indigo-200 rounded-2xl space-y-2">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-indigo-600 font-bold"></i>
+                    <label class="font-bold text-indigo-900 text-xs">Mẫu Quy Trình Checklist Áp Dụng:</label>
+                </div>
+                <select x-model="newPackageForm.workflowCode"
+                        class="w-full bg-white border border-indigo-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500">
+                    <option value="QT-CDT-RG">Quy trình Chỉ định thầu rút gọn (10 bước chuẩn)</option>
+                    <option value="QT-DTRR-1T">Quy trình Đấu thầu rộng rãi 1GĐ 1THS (17 bước chuẩn)</option>
+                    <option value="QT-DTRR-2T">Quy trình Đấu thầu rộng rãi 1GĐ 2THS (19 bước chuẩn)</option>
+                    <option value="QT-CHCT">Quy trình Chào hàng cạnh tranh qua mạng (13 bước chuẩn)</option>
+                    <option value="QT-CDT-TT">Quy trình Chỉ định thầu thông thường (14 bước chuẩn)</option>
+                    <option value="QT-MSTT">Quy trình Mua sắm trực tiếp (8 bước chuẩn)</option>
+                    <option value="QT-MS100">Quy trình Mua sắm dưới 100 triệu (5 bước chuẩn)</option>
+                </select>
+                <p class="text-[11px] text-indigo-700 italic">
+                    Hệ thống sẽ tự động nhân bản các bước công việc chuẩn từ mẫu này vào gói thầu mới tạo để bạn theo dõi tiến độ.
+                </p>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button type="button" @click="showAddPackageModal = false"
+                        class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition cursor-pointer">
+                    Hủy bỏ
+                </button>
+                <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold transition flex items-center gap-1.5 shadow-md cursor-pointer">
+                    <i class="fa-solid fa-plus-circle"></i>
+                    <span>Tạo Gói Thầu & Khởi Tạo Checklist</span>
+                </button>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+
+<!-- ==================== MODAL 9: SAO CHÉP GÓI THẦU SANG DỰ ÁN KHÁC ==================== -->
+<div x-show="showCopyPackageModal" x-cloak class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+    <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden my-8"
+         @click.away="showCopyPackageModal = false">
+        
+        <!-- Modal Header -->
+        <div class="p-4 sm:p-5 bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-600 text-white flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-clone"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-black">Sao Chép Gói Thầu Sang Dự Án Khác</h3>
+                    <p class="text-xs text-purple-100">Nhân bản gói thầu kèm toàn bộ các bước quy trình checklist sang dự án đích</p>
+                </div>
+            </div>
+            <button @click="showCopyPackageModal = false" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Modal Body -->
+        <form @submit.prevent="executeCopyPackage()" class="p-5 space-y-4 text-xs">
+            
+            <!-- Card Gói Thầu Nguồn -->
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-1.5">
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Gói thầu nguồn (Bản gốc):</div>
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-2">
+                        <span class="font-mono font-black text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded text-xs" x-text="copyPackageForm.sourcePkgCode"></span>
+                        <strong class="text-slate-900 text-xs sm:text-sm" x-text="copyPackageForm.sourcePkgName"></strong>
+                    </div>
+                    <span class="bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded-full" x-text="copyPackageForm.sourceStepCount + ' bước việc'"></span>
+                </div>
+                <div class="text-[11px] text-slate-500 flex items-center gap-3 pt-1">
+                    <span>Dự án nguồn: <strong class="text-slate-700" x-text="copyPackageForm.sourceProjectCode"></strong></span>
+                    <span>•</span>
+                    <span>Hình thức: <strong class="text-slate-700" x-text="copyPackageForm.sourceMethodCode"></strong></span>
+                    <span>•</span>
+                    <span>Dự toán: <strong class="text-emerald-700 font-bold" x-text="formatCurrency(copyPackageForm.sourceBudget)"></strong></span>
+                </div>
+            </div>
+
+            <!-- CHỌN DỰ ÁN ĐÍCH -->
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">
+                    Dự Án Đích Cần Sao Chép Sang <span class="text-rose-500">*</span>:
+                </label>
+                <select x-model="copyPackageForm.targetProjectCode"
+                        @change="onCopyTargetProjectChange()"
+                        required
+                        class="w-full bg-purple-50/60 border-2 border-purple-300 rounded-xl px-3 py-2.5 font-bold text-slate-900 focus:ring-2 focus:ring-purple-500 text-xs">
+                    <template x-for="p in projectList" :key="p.code">
+                        <option :value="p.code" 
+                                :disabled="p.code === copyPackageForm.sourceProjectCode"
+                                x-text="p.code + ' - ' + p.name + (p.code === copyPackageForm.sourceProjectCode ? ' (Dự án hiện tại)' : '')">
+                        </option>
+                    </template>
+                </select>
+            </div>
+
+            <!-- Hàng: Mã gói mới & Tên gói mới -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Mã Gói Thầu Mới <span class="text-rose-500">*</span>:</label>
+                    <input type="text" x-model="copyPackageForm.newPkgCode" required
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-mono font-black text-indigo-700 focus:ring-2 focus:ring-purple-500">
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="block font-bold text-slate-700 mb-1">Tên Gói Thầu Tại Dự Án Đích <span class="text-rose-500">*</span>:</label>
+                    <input type="text" x-model="copyPackageForm.newPkgName" required
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:ring-2 focus:ring-purple-500">
+                </div>
+            </div>
+
+            <!-- Hàng: Dự toán mới & Thời gian mới -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Dự Toán Gói Mới (VNĐ):</label>
+                    <input type="text"
+                           :value="formatNumberInput(copyPackageForm.newBudget)"
+                           @input="copyPackageForm.newBudget = cleanNumber($event.target.value); $event.target.value = formatNumberInput(copyPackageForm.newBudget)"
+                           placeholder="0"
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-black text-emerald-700 focus:ring-2 focus:ring-purple-500">
+                    <div class="text-[11px] text-emerald-600 font-bold mt-1 flex items-center justify-between">
+                        <span>Quy đổi:</span>
+                        <span x-text="formatCurrency(cleanNumber(copyPackageForm.newBudget))"></span>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">TG T/H Gói Thầu (LCNT):</label>
+                    <input type="text" x-model="copyPackageForm.newBiddingDuration" placeholder="VD: 45 ngày..."
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-purple-500">
+                    <div class="text-[10px] text-slate-400 mt-1">Thời gian tổ chức LCNT</div>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">TG Thực Hiện HĐ:</label>
+                    <input type="text" x-model="copyPackageForm.newDuration" placeholder="VD: 30 ngày..."
+                           class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-medium focus:ring-2 focus:ring-purple-500">
+                    <div class="text-[10px] text-slate-400 mt-1">Thời gian thực hiện HĐ</div>
+                </div>
+            </div>
+
+            <!-- TÙY CHỌN TIẾN ĐỘ CHECKLIST -->
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                <label class="block font-bold text-slate-800 text-xs">Tùy chọn tiến độ các bước checklist:</label>
+                
+                <label class="flex items-start gap-2.5 cursor-pointer">
+                    <input type="radio" :value="true" x-model="copyPackageForm.resetStatus" class="mt-0.5 text-purple-600 focus:ring-purple-500">
+                    <div>
+                        <strong class="font-bold text-slate-900">Làm mới tiến độ (Khởi tạo lại từ đầu - Khuyên dùng)</strong>
+                        <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                            Sao chép toàn bộ tên bước, nội dung công việc, căn cứ pháp lý... nhưng đặt trạng thái về <strong>"Chưa thực hiện"</strong>, xóa ngày và số văn bản cũ để bắt đầu thực hiện dự án mới.
+                        </p>
+                    </div>
+                </label>
+
+                <label class="flex items-start gap-2.5 cursor-pointer pt-1 border-t border-slate-200">
+                    <input type="radio" :value="false" x-model="copyPackageForm.resetStatus" class="mt-0.5 text-purple-600 focus:ring-purple-500">
+                    <div>
+                        <strong class="font-bold text-slate-900">Giữ nguyên hiện trạng (Sao chép 1:1)</strong>
+                        <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                            Giữ nguyên toàn bộ ngày thực hiện, số văn bản và trạng thái hoàn thành đã có từ gói thầu gốc.
+                        </p>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                <button type="button" @click="showCopyPackageModal = false"
+                        class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-100 font-bold transition cursor-pointer">
+                    Hủy bỏ
+                </button>
+                <button type="submit"
+                        class="px-5 py-2 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-sky-600 hover:from-purple-700 hover:to-sky-700 text-white font-bold transition flex items-center gap-1.5 shadow-md cursor-pointer">
+                    <i class="fa-solid fa-clone"></i>
+                    <span>Xác Nhận Sao Chép Gói Thầu</span>
+                </button>
+            </div>
+
+        </form>
+    </div>
+</div>

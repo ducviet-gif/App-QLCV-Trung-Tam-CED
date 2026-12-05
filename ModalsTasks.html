@@ -1,0 +1,1618 @@
+<!-- ======================= MODAL Ý KIẾN CHỈ ĐẠO (CHO PHÉP SỬA) ======================= -->
+    <div x-show="showDirectionModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col" @click.away="showDirectionModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-amber-50 rounded-t-2xl">
+                <div>
+                    <h3 class="text-base font-bold text-amber-900 flex items-center gap-2">
+                        <i class="fa-solid fa-comment-dots text-amber-600"></i>
+                        <span>Ý Kiến Chỉ Đạo Của Lãnh Đạo</span>
+                    </h3>
+                    <p class="text-xs text-amber-700 mt-0.5 line-clamp-1" x-text="'Nhiệm vụ: ' + (currentDirectionTask?.title || '')"></p>
+                </div>
+                <button @click="showDirectionModal = false" class="text-slate-400 hover:text-slate-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow">
+                <template x-if="currentUser.role === 'Admin' || currentUser.role === 'Trưởng phòng'">
+                    <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                        <label class="block text-xs font-bold text-slate-800" x-text="editingDirectionId ? 'Chỉnh sửa ý kiến chỉ đạo:' : 'Ghi ý kiến chỉ đạo mới:'"></label>
+                        <textarea x-model="newDirectionText" rows="2" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500" placeholder="Nhập nội dung chỉ đạo, đôn đốc thực hiện nhiệm vụ..."></textarea>
+                        <div class="flex justify-end gap-2">
+                            <button x-show="editingDirectionId" @click="cancelEditDirection()" class="px-3 py-1.5 border rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Hủy sửa</button>
+                            <button @click="submitDirection()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-paper-plane"></i>
+                                <span x-text="editingDirectionId ? 'Lưu Sửa Chỉ Đạo' : 'Gửi Ý Kiến Chỉ Đạo'"></span>
+                            </button>
+                        </div>
+                    </div>
+                </template>
+
+                <div>
+                    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wide mb-2.5 flex items-center gap-1.5">
+                        <i class="fa-solid fa-timeline text-amber-600"></i>
+                        <span>Lịch Sử Ý Kiến Chỉ Đạo</span>
+                    </h4>
+
+                    <div class="space-y-2.5">
+                        <template x-for="(d, idx) in (currentDirectionTask?.directionsList || [])" :key="idx">
+                            <div class="bg-amber-50/60 p-3 rounded-xl border border-amber-200 text-xs space-y-1">
+                                <div class="flex justify-between items-center border-b border-amber-200/60 pb-1">
+                                    <span class="font-bold text-amber-900 flex items-center gap-1">
+                                        <i class="fa-solid fa-user-tie text-amber-700"></i>
+                                        <span x-text="d.author"></span>
+                                        <span class="text-[10px] bg-amber-200/80 text-amber-900 px-1.5 py-0.2 rounded font-normal" x-text="d.role || 'Lãnh đạo'"></span>
+                                        <template x-if="idx === 0">
+                                            <span class="bg-rose-100 text-rose-700 text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase ml-1">Mới nhất</span>
+                                        </template>
+                                    </span>
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-[10px] text-slate-400 font-mono" x-text="d.timestamp"></span>
+                                        <template x-if="currentUser.role === 'Admin' || currentUser.name === d.author">
+                                            <button @click="startEditDirection(d)" class="text-indigo-600 hover:underline text-[11px] font-bold" title="Sửa ý kiến">Sửa</button>
+                                        </template>
+                                    </div>
+                                </div>
+                                <p class="text-slate-800 leading-relaxed font-medium pt-0.5 cell-text-wrap" x-text="d.text"></p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end rounded-b-2xl">
+                <button @click="showDirectionModal = false" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-semibold">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL CHECKLIST CÔNG VIỆC CON ======================= -->
+    <div x-show="showChecklistModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 border border-slate-200" @click.away="showChecklistModal = false">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-indigo-600"></i>
+                    <span>Checklist Công Việc Con</span>
+                </h3>
+                <button @click="showChecklistModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="space-y-3">
+                <div class="flex gap-2">
+                    <input type="text" x-model="newChecklistItem" @keydown.enter.prevent="addChecklistItem()" placeholder="Thêm việc con cần làm..." class="flex-grow border rounded-lg p-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <button @click="addChecklistItem()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-lg text-xs font-bold transition">Thêm</button>
+                </div>
+
+                <div class="max-h-60 overflow-y-auto space-y-2 custom-scroll pr-1">
+                    <template x-for="(item, i) in (currentChecklistTask?.checklist || [])" :key="item.id || i">
+                        <div class="flex items-center justify-between gap-2 p-2 bg-slate-50 rounded-lg border border-slate-200 text-xs">
+                            <template x-if="editingChecklistIndex !== i">
+                                <label class="flex items-center gap-2 cursor-pointer flex-grow min-w-0">
+                                    <input type="checkbox" x-model="item.done" @change="saveChecklist()" class="rounded text-indigo-600 shrink-0">
+                                    <span :class="item.done ? 'line-through text-slate-400' : 'text-slate-800 font-medium'" class="break-words" x-text="item.text"></span>
+                                </label>
+                            </template>
+                            <template x-if="editingChecklistIndex === i">
+                                <div class="flex items-center gap-1.5 flex-grow">
+                                    <input type="text" x-model="editingChecklistText"
+                                           @keydown.enter.prevent="confirmEditChecklistItem(i)"
+                                           @keydown.escape.prevent="cancelEditChecklistItem()"
+                                           class="flex-grow border border-indigo-400 bg-white rounded px-2 py-1 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                                </div>
+                            </template>
+                            <div class="flex items-center gap-1 shrink-0">
+                                <template x-if="editingChecklistIndex !== i">
+                                    <button @click="startEditChecklistItem(i, item.text)" class="text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded transition" title="Chỉnh sửa nội dung việc này">
+                                        <i class="fa-solid fa-pen text-[11px]"></i>
+                                    </button>
+                                </template>
+                                <template x-if="editingChecklistIndex === i">
+                                    <button @click="confirmEditChecklistItem(i)" class="text-white bg-emerald-600 hover:bg-emerald-700 px-2 py-1 rounded font-semibold transition" title="Lưu thay đổi">
+                                        <i class="fa-solid fa-check text-[11px]"></i>
+                                    </button>
+                                </template>
+                                <template x-if="editingChecklistIndex === i">
+                                    <button @click="cancelEditChecklistItem()" class="text-slate-600 bg-slate-200 hover:bg-slate-300 px-2 py-1 rounded transition" title="Hủy sửa">
+                                        <i class="fa-solid fa-rotate-left text-[11px]"></i>
+                                    </button>
+                                </template>
+                                <button @click="removeChecklistItem(i)" class="text-rose-500 hover:text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-1 rounded transition" title="Xóa việc con này">
+                                    <i class="fa-solid fa-trash-can text-[11px]"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-4 border-t mt-4">
+                <button @click="showChecklistModal = false" class="px-4 py-1.5 bg-slate-700 text-white rounded-lg text-xs font-semibold">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL THÊM / SỬA HỢP ĐỒNG ======================= -->
+    <div x-show="showContractModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col" @click.away="showContractModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-file-contract text-indigo-600"></i>
+                    <span x-text="contractForm.id ? 'Cập Nhật Hợp Đồng' : 'Thêm Mới Hợp Đồng'"></span>
+                </h3>
+                <button @click="showContractModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Loại Phân Hệ Hợp Đồng</label>
+                        <select x-model="contractForm.contract_type_io" class="w-full border rounded-lg p-2 text-xs font-semibold">
+                            <option value="OUT">Hợp đồng Đầu Ra (Chính)</option>
+                            <option value="IN">Hợp đồng Đầu Vào (Thuê ngoài phục vụ)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Mã Hợp Đồng</label>
+                        <input type="text" x-model="contractForm.code" class="w-full border rounded-lg p-2 text-xs" placeholder="Ví dụ: HĐ-01/2026/CED">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-indigo-700 mb-1">Cán Bộ Quản Lý HĐ</label>
+                        <select x-model="contractForm.manager" class="w-full border border-indigo-200 rounded-lg p-2 text-xs font-semibold bg-indigo-50/30">
+                            <option value="">-- Chọn cán bộ quản lý --</option>
+                            <template x-for="st in config.staff" :key="st.id">
+                                <option :value="st.name" x-text="st.name + ' (' + st.dept + ')'"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Liên kết Hợp đồng Đầu Ra khi là Hợp đồng Đầu Vào -->
+                <div x-show="contractForm.contract_type_io === 'IN'" class="p-3 bg-teal-50/60 border border-teal-200 rounded-xl">
+                    <label class="block text-xs font-bold text-teal-800 mb-1">
+                        <i class="fa-solid fa-link mr-1"></i>Phục Vụ Hợp Đồng Đầu Ra Nào? (Liên kết kiểm soát hóa đơn)
+                    </label>
+                    <select x-model="contractForm.parent_contract_id" class="w-full border border-teal-300 rounded-lg p-2 text-xs bg-white font-semibold">
+                        <option value="">-- Chọn Hợp đồng Đầu Ra (HĐ chính) --</option>
+                        <template x-for="outCtr in contractsList.filter(c => c.contract_type_io === 'OUT')" :key="outCtr.id">
+                            <option :value="outCtr.id" x-text="(outCtr.code ? '[' + outCtr.code + '] ' : '') + outCtr.name + ' (' + outCtr.partner + ')'"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tên Hợp Đồng</label>
+                    <input type="text" x-model="contractForm.name" class="w-full border rounded-lg p-2 text-xs" placeholder="Nhập tên hợp đồng...">
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Đơn Vị Ký Kết (Đối tác)</label>
+                        <select x-model="contractForm.partner" class="w-full border rounded-lg p-2 text-xs">
+                            <template x-for="p in config.contractPartners" :key="p">
+                                <option :value="p" x-text="p"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Hình Thức Hợp Đồng</label>
+                        <select x-model="contractForm.form" class="w-full border rounded-lg p-2 text-xs">
+                            <template x-for="f in config.contractForms" :key="f">
+                                <option :value="f" x-text="f"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Loại Hợp Đồng</label>
+                        <select x-model="contractForm.category" class="w-full border rounded-lg p-2 text-xs">
+                            <template x-for="c in config.contractTypes" :key="c">
+                                <option :value="c" x-text="c"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Thời Gian Ký</label>
+                        <input type="date" x-model="contractForm.signed_date" class="w-full border rounded-lg p-2 text-xs">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Hạn Kết Thúc</label>
+                        <input type="date" x-model="contractForm.end_date" class="w-full border rounded-lg p-2 text-xs">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Giá Trị Hợp Đồng (VNĐ)</label>
+                        <input type="number" x-model="contractForm.value" class="w-full border rounded-lg p-2 text-xs">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-amber-700 mb-1">Thời Gian Cần Gia Hạn</label>
+                        <input type="date" x-model="contractForm.extension_date" class="w-full border border-amber-300 rounded-lg p-2 text-xs">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Trạng Thái</label>
+                        <select x-model="contractForm.status" class="w-full border rounded-lg p-2 text-xs font-bold">
+                            <option value="Đang thực hiện">Đang thực hiện</option>
+                            <option value="Cần gia hạn">Cần gia hạn</option>
+                            <option value="Đã hoàn thành">Đã hoàn thành</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Sản Phẩm Đầu Ra</label>
+                        <textarea x-model="contractForm.product" rows="2" class="w-full border rounded-lg p-2 text-xs" placeholder="Sản phẩm nghiệm thu hợp đồng..."></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Ghi Chú</label>
+                        <textarea x-model="contractForm.note" rows="2" class="w-full border rounded-lg p-2 text-xs" placeholder="Ghi chú thêm về hợp đồng..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 rounded-b-2xl">
+                <button @click="showContractModal = false" class="px-4 py-2 border rounded-lg text-xs font-semibold">Hủy</button>
+                <button @click="saveContract()" class="px-5 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold">Lưu Hợp Đồng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL THÊM / SỬA HÓA ĐƠN THEO HỢP ĐỒNG ======================= -->
+    <div x-show="showInvoiceModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col" @click.away="showInvoiceModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-amber-50/70 rounded-t-2xl">
+                <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-file-invoice-dollar text-amber-600"></i>
+                    <span x-text="invoiceForm.id ? 'Cập Nhật Hóa Đơn Hợp Đồng' : 'Thêm Mới Hóa Đơn Đã / Sẽ Xuất'"></span>
+                </h3>
+                <button @click="showInvoiceModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow">
+                <!-- Phân loại Hóa đơn & Chọn Hợp đồng tương ứng -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Phân Loại Hóa Đơn</label>
+                        <select x-model="invoiceForm.invoice_type_io" @change="onInvoiceTypeChange()" class="w-full border rounded-lg p-2 text-xs font-bold"
+                                :class="invoiceForm.invoice_type_io === 'OUT' ? 'bg-indigo-50 text-indigo-800 border-indigo-300' : 'bg-teal-50 text-teal-800 border-teal-300'">
+                            <option value="OUT">Hóa đơn Đầu Ra (Xuất cho KH)</option>
+                            <option value="IN">Hóa đơn Đầu Vào (Nhận từ ĐT)</option>
+                        </select>
+                    </div>
+
+                    <div class="md:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tương Ứng Với Hợp Đồng Nào? <span class="text-rose-500">*</span></label>
+                        <select x-model="invoiceForm.contract_id" @change="onInvoiceContractChange()" class="w-full border rounded-lg p-2 text-xs font-semibold">
+                            <option value="">-- Chọn hợp đồng tương ứng --</option>
+                            <template x-for="c in getAvailableContractsForInvoice()" :key="c.id">
+                                <option :value="c.id" x-text="'[' + (c.contract_type_io === 'OUT' ? 'Đầu ra' : 'Đầu vào') + '] ' + (c.code ? c.code + ' - ' : '') + c.name + ' (' + c.partner + ')'"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- KHUNG KIỂM SOÁT ĐIỀU KIỆN XUẤT HÓA ĐƠN ĐẦU RA -->
+                <template x-if="invoiceForm.invoice_type_io === 'OUT' && invoiceForm.contract_id">
+                    <div>
+                        <template x-if="hasInputInvoiceForContract(invoiceForm.contract_id)">
+                            <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-start gap-2.5 text-xs text-emerald-800">
+                                <i class="fa-solid fa-circle-check text-emerald-600 text-sm mt-0.5"></i>
+                                <div>
+                                    <div class="font-bold">Đủ điều kiện xuất hóa đơn chính thức!</div>
+                                    <div class="text-[11px] mt-0.5" x-text="'Hợp đồng đầu ra này đã có ' + getInputInvoicesForOutContract(invoiceForm.contract_id).length + ' hóa đơn đầu vào được ghi nhận.'"></div>
+                                </div>
+                            </div>
+                        </template>
+                        <template x-if="!hasInputInvoiceForContract(invoiceForm.contract_id)">
+                            <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-rose-800">
+                                <div class="flex items-start gap-2.5">
+                                    <i class="fa-solid fa-triangle-exclamation text-rose-600 text-sm mt-0.5"></i>
+                                    <div>
+                                        <div class="font-bold">Cảnh báo kiểm soát: Hợp đồng đầu ra này CHƯA CÓ hóa đơn đầu vào!</div>
+                                        <div class="text-[11px] mt-0.5">Bạn vẫn có thể lưu ở trạng thái <b>"Chưa xuất"</b> hoặc <b>"Đã xuất nháp"</b>. Hệ thống sẽ chặn nếu chuyển sang <b>"Đã xuất"</b>.</div>
+                                    </div>
+                                </div>
+                                <button type="button" @click="switchToCreateInputInvoice(invoiceForm.contract_id)" class="shrink-0 bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded-lg text-[11px] font-bold shadow-sm">
+                                    + Nhập HĐơn đầu vào ngay
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+
+                <!-- Thời gian, Ký hiệu, Số hóa đơn, Trạng thái -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Thời Gian (Ngày HĐ)</label>
+                        <input type="date" x-model="invoiceForm.date" class="w-full border rounded-lg p-2 text-xs">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Ký Hiệu Hóa Đơn</label>
+                        <input type="text" x-model="invoiceForm.symbol" class="w-full border rounded-lg p-2 text-xs font-mono uppercase" placeholder="VD: 1C26TBB">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Số Hóa Đơn</label>
+                        <input type="text" x-model="invoiceForm.invoice_no" class="w-full border rounded-lg p-2 text-xs font-mono" placeholder="VD: 0000128">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Trạng Thái Hóa Đơn</label>
+                        <select x-model="invoiceForm.status" class="w-full border rounded-lg p-2 text-xs font-bold"
+                                :class="{
+                                    'bg-amber-50 text-amber-800 border-amber-300': invoiceForm.status === 'Chưa xuất',
+                                    'bg-blue-50 text-blue-800 border-blue-300': invoiceForm.status === 'Đã xuất nháp',
+                                    'bg-emerald-50 text-emerald-800 border-emerald-300': invoiceForm.status === 'Đã xuất'
+                                }">
+                            <option value="Chưa xuất">Chưa xuất (Sẽ xuất)</option>
+                            <option value="Đã xuất nháp">Đã xuất nháp</option>
+                            <option value="Đã xuất">Đã xuất (Chính thức)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Giá trị hóa đơn, %VAT, Tiền thuế, Tổng tiền -->
+                <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Giá Trị Trước Thuế (VNĐ)</label>
+                            <input type="number" x-model.number="invoiceForm.pre_tax_amount" @input="recalculateInvoiceAmounts()" class="w-full border rounded-lg p-2 text-xs font-bold text-slate-800" placeholder="0">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">% VAT</label>
+                            <div class="flex items-center gap-1">
+                                <input type="number" x-model.number="invoiceForm.vat_rate" @input="recalculateInvoiceAmounts()" class="w-16 border rounded-lg p-2 text-xs font-bold text-center text-amber-700" min="0" max="100">
+                                <div class="flex gap-1">
+                                    <button type="button" @click="invoiceForm.vat_rate = 0; recalculateInvoiceAmounts()" class="px-1.5 py-1 border rounded text-[10px] font-bold hover:bg-amber-50" :class="Number(invoiceForm.vat_rate) === 0 ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600'">0%</button>
+                                    <button type="button" @click="invoiceForm.vat_rate = 8; recalculateInvoiceAmounts()" class="px-1.5 py-1 border rounded text-[10px] font-bold hover:bg-amber-50" :class="Number(invoiceForm.vat_rate) === 8 ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600'">8%</button>
+                                    <button type="button" @click="invoiceForm.vat_rate = 10; recalculateInvoiceAmounts()" class="px-1.5 py-1 border rounded text-[10px] font-bold hover:bg-amber-50" :class="Number(invoiceForm.vat_rate) === 10 ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600'">10%</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">Tiền Thuế VAT (VNĐ)</label>
+                            <input type="number" x-model.number="invoiceForm.vat_amount" @input="invoiceForm.total_amount = (Number(invoiceForm.pre_tax_amount) || 0) + (Number(invoiceForm.vat_amount) || 0)" class="w-full border rounded-lg p-2 text-xs font-semibold text-slate-700 bg-white">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-emerald-700 mb-1">Tổng Giá Trị HĐơn (VNĐ)</label>
+                            <input type="number" x-model.number="invoiceForm.total_amount" class="w-full border border-emerald-300 rounded-lg p-2 text-xs font-black text-emerald-700 bg-emerald-50/40">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Đối tác & Ghi chú -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Đơn Vị Mua / Bán (Đối tác)</label>
+                        <input type="text" x-model="invoiceForm.partner_name" class="w-full border rounded-lg p-2 text-xs" placeholder="Tự động điền theo hợp đồng hoặc nhập tên đơn vị...">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nội Dung / Đợt Xuất Hóa Đơn</label>
+                        <input type="text" x-model="invoiceForm.note" class="w-full border rounded-lg p-2 text-xs" placeholder="VD: Tạm ứng đợt 1 / Nghiệm thu giai đoạn 2...">
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 rounded-b-2xl">
+                <button @click="showInvoiceModal = false" class="px-4 py-2 border rounded-lg text-xs font-semibold">Hủy</button>
+                <button @click="saveInvoice()" class="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-floppy-disk"></i>
+                    <span>Lưu Hóa Đơn</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL ĐỔI MẬT KHẨU TÀI KHOẢN CÁ NHÂN ======================= -->
+    <div x-show="showChangePasswordModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 border border-slate-200" @click.away="showChangePasswordModal = false">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-key text-indigo-600"></i>
+                    <span>Đổi Mật Khẩu Tài Khoản</span>
+                </h3>
+                <button @click="showChangePasswordModal = false" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <form @submit.prevent="submitChangePassword()" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Tài khoản</label>
+                    <input type="text" :value="currentUser.username" disabled class="w-full bg-slate-100 border border-slate-300 rounded-lg p-2 text-xs font-mono font-bold text-slate-600">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu mới</label>
+                    <input type="password" x-model="passwordForm.newPass" required placeholder="Nhập mật khẩu mới..." class="w-full border border-slate-300 rounded-lg p-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Xác nhận mật khẩu mới</label>
+                    <input type="password" x-model="passwordForm.confirmPass" required placeholder="Nhập lại mật khẩu mới..." class="w-full border border-slate-300 rounded-lg p-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div x-show="passwordForm.error" class="text-xs text-rose-600 font-semibold" x-text="passwordForm.error"></div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="showChangePasswordModal = false" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-50">Hủy</button>
+                    <button type="submit" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm">Xác Nhận Đổi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL THÊM / SỬA NHIỆM VỤ ======================= -->
+    <div x-show="showEditModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col" @click.away="showEditModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-pen-to-square text-indigo-600"></i>
+                        <span x-text="editForm.id ? 'Cập Nhật Nhiệm Vụ' : 'Thêm Nhiệm Vụ Mới'"></span>
+                    </h3>
+                </div>
+                <button @click="showEditModal = false" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow">
+                <!-- BỘ CHỌN CẤP NHIỆM VỤ: CẤP 1 HOẶC CẤP 2 -->
+                <div class="bg-gradient-to-r from-indigo-50 to-purple-50 p-3.5 rounded-xl border border-indigo-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-indigo-900 uppercase tracking-wide">
+                            <i class="fa-solid fa-sitemap mr-1"></i> Phân cấp nhiệm vụ
+                        </label>
+                        <p class="text-[11px] text-slate-600 mt-0.5">Chọn Cấp 1 (Chính) hoặc Cấp 2 (Nhiệm vụ con trực thuộc Cấp 1)</p>
+                    </div>
+                    <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-white shadow-2xs">
+                        <button type="button" @click="editForm.isSubtask = false; editForm.parentId = ''" 
+                                :class="!editForm.isSubtask ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-layer-group"></i>
+                            <span>Nhiệm Vụ Cấp 1</span>
+                        </button>
+                        <button type="button" @click="editForm.isSubtask = true" 
+                                :class="editForm.isSubtask ? 'bg-purple-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-code-fork"></i>
+                            <span>Nhiệm Vụ Cấp 2 (Con)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- CHỌN NHIỆM VỤ CẤP 1 TRỰC THUỘC (NẾU CHỌN CẤP 2) -->
+                <template x-if="editForm.isSubtask">
+                    <div class="bg-purple-50/80 p-3.5 rounded-xl border border-purple-200 space-y-2">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <label class="block text-xs font-bold text-purple-900">
+                                <i class="fa-solid fa-arrow-turn-down mr-1"></i> Thuộc Nhiệm vụ Cấp 1 nào: <span class="text-rose-500">*</span>
+                            </label>
+                            <span class="text-[11px] text-purple-700 italic">Tìm và chọn 1 nhiệm vụ Cấp 1 cha</span>
+                        </div>
+                        
+                        <!-- Ô TÌM KIẾM NHIỆM VỤ CẤP 1 -->
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-purple-400">
+                                <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                            </span>
+                            <input type="text" x-model="parentTaskSearchQuery" placeholder="Gõ từ khóa để lọc nhanh nhiệm vụ Cấp 1..." class="w-full pl-8 pr-3 py-1.5 border border-purple-300 rounded-lg text-xs font-medium bg-white focus:outline-none focus:ring-1 focus:ring-purple-500">
+                        </div>
+
+                        <select x-model="editForm.parentId" @change="onSelectParentTask()" class="w-full border border-purple-300 rounded-lg p-2 text-xs font-bold text-purple-950 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                            <option value="">-- Vui lòng chọn một nhiệm vụ Cấp 1 trực thuộc --</option>
+                            <template x-for="p in getFilteredParentTasks()" :key="p.id">
+                                <option :value="p.id" x-text="p.title"></option>
+                            </template>
+                        </select>
+                        <p class="text-[11px] text-purple-700 italic">Nhiệm vụ cấp 2 này sẽ được lồng vào bên dưới nhiệm vụ cấp 1 đã chọn.</p>
+                    </div>
+                </template>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Phòng ban phụ trách <span class="text-rose-500">*</span></label>
+                        <select x-model="editForm.department" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
+                                <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Loại nhiệm vụ <span class="text-rose-500">*</span></label>
+                        <select x-model="editForm.workType" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            <template x-for="wt in config.workTypes" :key="typeof wt === 'object' ? (wt.id || wt.name) : wt">
+                                <option :value="typeof wt === 'object' ? wt.name : wt" x-text="typeof wt === 'object' ? wt.name : wt"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-amber-700 mb-1">Trọng Số KPI (1 - 5 ⭐)</label>
+                        <select x-model="editForm.weight" class="w-full border border-amber-300 bg-amber-50/50 rounded-lg p-2 text-xs font-bold text-amber-900">
+                            <option value="5">5 ⭐ - Rất quan trọng</option>
+                            <option value="4">4 ⭐ - Quan Trọng</option>
+                            <option value="3">3 ⭐ - Bình Thường</option>
+                            <option value="2">2 ⭐ - Thấp</option>
+                            <option value="1">1 ⭐ - Rất Thấp</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nội dung nhiệm vụ được giao <span class="text-rose-500">*</span></label>
+                    <textarea x-model="editForm.title" rows="3" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs font-medium leading-relaxed resize-y" placeholder="Nhập rõ ràng tên công việc / nhiệm vụ..."></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-indigo-700 mb-1">Người chủ trì</label>
+                        <select x-model="editForm.lead" class="w-full border border-indigo-200 rounded-lg p-2 text-xs font-bold text-indigo-900 bg-indigo-50/40">
+                            <template x-for="p in operationalStaff" :key="p.id">
+                                <option :value="p.name" x-text="p.name + ' - ' + p.role"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-700">Người phối hợp</label>
+                            <span class="text-[10px] text-slate-500 font-medium">Bấm gợi ý bên dưới để chọn nhanh</span>
+                        </div>
+                        <input type="text" x-model="editForm.collab" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold text-slate-800" placeholder="Nhập hoặc click gợi ý các thành viên bên dưới...">
+                        
+                        <!-- GỢI Ý CÁC THÀNH VIÊN ĐỂ TIỆN CHỌN -->
+                        <div class="mt-1.5 flex flex-wrap gap-1 max-h-24 overflow-y-auto custom-scroll p-1.5 bg-slate-50 rounded-lg border border-slate-200">
+                            <template x-for="st in operationalStaff" :key="st.id">
+                                <button type="button" 
+                                    @click="toggleCollabPerson(st.name)"
+                                    :class="isCollabSelected(st.name) ? 'bg-indigo-600 text-white font-bold border-indigo-600 shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'"
+                                    class="text-[11px] px-2.5 py-0.5 rounded-full border transition flex items-center gap-1 select-none">
+                                    <span x-text="st.name"></span>
+                                    <span x-show="isCollabSelected(st.name)">✓</span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-700">Hạn hoàn thành</label>
+                            <button type="button" @click="editForm.deadline = ''" class="text-[10px] text-rose-600 hover:text-rose-700 hover:underline font-semibold" title="Xóa hạn để đặt thành nhiệm vụ không có hạn">
+                                <i class="fa-solid fa-xmark"></i> Không hạn
+                            </button>
+                        </div>
+                        <input type="date" x-model="editForm.deadline" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        <div class="mt-1 text-[10px] font-semibold flex items-center gap-1" :class="editForm.deadline ? 'text-indigo-700' : 'text-slate-400 italic'">
+                            <i class="fa-regular fa-calendar-check"></i>
+                            <span x-text="editForm.deadline ? ('Ngày/Tháng/Năm: ' + formatDateDisplay(editForm.deadline)) : 'Để trống = Không có hạn'"></span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-700">Ngày HT thực tế</label>
+                            <button type="button" x-show="editForm.actualDate" @click="editForm.actualDate = ''" class="text-[10px] text-slate-500 hover:text-rose-600 hover:underline font-semibold">Xóa</button>
+                        </div>
+                        <input type="date" x-model="editForm.actualDate" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                        <div class="mt-1 text-[10px] text-slate-500 font-medium" x-show="editForm.actualDate" x-text="'Ngày/Tháng/Năm: ' + formatDateDisplay(editForm.actualDate)"></div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Độ ưu tiên</label>
+                        <select x-model="editForm.priority" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-bold">
+                            <option value="Cao">🔴 Cao</option>
+                            <option value="Trung bình">🟡 Trung bình</option>
+                            <option value="Thấp">🟢 Thấp</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Trạng thái</label>
+                        <select x-model="editForm.status" @change="onStatusChange()" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-bold">
+                            <option value="Chưa bắt đầu">Chưa bắt đầu</option>
+                            <option value="Đang thực hiện">Đang thực hiện</option>
+                            <option value="Đã hoàn thành">Đã hoàn thành</option>
+                            <option value="Chậm tiến độ">Chậm tiến độ</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Kết quả, tiến độ thực hiện</label>
+                        <textarea x-model="editForm.result" rows="4" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs text-slate-700 leading-relaxed resize-y" placeholder="Tiến độ thực hiện..."></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-emerald-800 mb-1">Sản phẩm bàn giao / Hoàn thành</label>
+                        <textarea x-model="editForm.product" rows="4" class="w-full border border-emerald-300 rounded-lg p-2.5 text-xs text-emerald-900 leading-relaxed resize-y" placeholder="Sản phẩm, báo cáo, tài liệu..."></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-rose-700 mb-1">Khó khăn vướng mắc</label>
+                        <textarea x-model="editForm.issues" rows="4" class="w-full border border-rose-300 rounded-lg p-2.5 text-xs text-rose-700 leading-relaxed resize-y" placeholder="Khó khăn vướng mắc..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5 rounded-b-2xl">
+                <button @click="showEditModal = false" class="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold">Hủy</button>
+                <button @click="saveEditTask()" class="px-5 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold shadow-sm">
+                    <i class="fa-solid fa-floppy-disk mr-1"></i> Lưu Dữ Liệu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL LỊCH SỬ THAO TÁC (TỔNG HỢP & CHI TIẾT) ======================= -->
+    <div x-show="showHistoryModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col" @click.away="showHistoryModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center text-sm shrink-0">
+                        <i class="fa-solid fa-clock-rotate-left"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <span x-text="currentHistoryTarget ? ('Lịch Sử: ' + (currentHistoryTarget.title || currentHistoryTarget.name || currentHistoryTarget.schoolName || currentHistoryTarget.code || 'Chi tiết')) : 'Nhật Ký & Lịch Sử Thao Tác Toàn Hệ Thống'"></span>
+                        </h3>
+                        <p class="text-[11px] text-slate-500">Ghi nhận minh bạch mọi thao tác Thêm, Sửa, Xóa và Cập nhật tiến độ trên toàn bộ các phân hệ</p>
+                    </div>
+                </div>
+                <button @click="showHistoryModal = false" class="text-slate-400 hover:text-slate-600 text-base p-1.5"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- BỘ LỌC PHÂN HỆ & TÌM KIẾM -->
+            <div class="px-6 py-2.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <!-- TABS PHÂN HỆ -->
+                <div class="flex items-center gap-1.5 overflow-x-auto custom-scroll pb-1 sm:pb-0">
+                    <button @click="historyFilterModule = 'ALL'" 
+                            :class="historyFilterModule === 'ALL' ? 'bg-indigo-600 text-white font-bold shadow-2xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer">
+                        <span>Tất cả</span>
+                        <span class="ml-1 text-[10px] opacity-80" x-text="'(' + filteredHistoryLogs.length + ')'"></span>
+                    </button>
+                    <button @click="historyFilterModule = 'nhiệm vụ'" 
+                            :class="historyFilterModule === 'nhiệm vụ' ? 'bg-indigo-600 text-white font-bold shadow-2xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer">
+                        <i class="fa-solid fa-list-check mr-1 text-[11px]"></i> 1. Nhiệm vụ
+                    </button>
+                    <button @click="historyFilterModule = 'hợp đồng'" 
+                            :class="historyFilterModule === 'hợp đồng' ? 'bg-indigo-600 text-white font-bold shadow-2xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer">
+                        <i class="fa-solid fa-file-contract mr-1 text-[11px]"></i> 4. Hợp đồng & HĐơn
+                    </button>
+                    <button @click="historyFilterModule = 'tuyển sinh'" 
+                            :class="historyFilterModule === 'tuyển sinh' ? 'bg-indigo-600 text-white font-bold shadow-2xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer">
+                        <i class="fa-solid fa-graduation-cap mr-1 text-[11px]"></i> 5. Tuyển sinh
+                    </button>
+                    <button @click="historyFilterModule = 'dự án'" 
+                            :class="historyFilterModule === 'dự án' ? 'bg-indigo-600 text-white font-bold shadow-2xs' : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'"
+                            class="px-3 py-1.5 rounded-lg whitespace-nowrap transition cursor-pointer">
+                        <i class="fa-solid fa-diagram-project mr-1 text-[11px]"></i> 6. Dự án CNTT
+                    </button>
+                </div>
+
+                <!-- TÌM KIẾM NHẬT KÝ -->
+                <div class="relative w-full sm:w-64">
+                    <input type="text" x-model="historySearchText" placeholder="Tìm người sửa, nội dung..."
+                           class="w-full pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                        <i class="fa-solid fa-magnifying-glass text-[11px]"></i>
+                    </span>
+                </div>
+            </div>
+
+            <!-- DANH SÁCH LỊCH SỬ THAO TÁC -->
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow custom-scroll">
+                <template x-if="filteredHistoryLogs.length === 0">
+                    <div class="text-center py-12 text-slate-400 text-xs italic">
+                        <i class="fa-solid fa-clock-rotate-left text-2xl text-slate-300 mb-2 block"></i>
+                        Không tìm thấy nhật ký thao tác nào phù hợp.
+                    </div>
+                </template>
+
+                <div class="relative border-l-2 border-indigo-200 ml-3 space-y-4">
+                    <template x-for="(log, idx) in filteredHistoryLogs" :key="log.id || ('hist_' + idx)">
+                        <div class="relative pl-6">
+                            <span class="absolute -left-1.5 top-1.5 w-3 h-3 rounded-full bg-indigo-600 border-2 border-white shadow-sm"></span>
+                            <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs space-y-2 hover:bg-indigo-50/20 transition">
+                                <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-1.5 border-slate-200">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-indigo-700" x-text="log.author + (log.role ? ' (' + log.role + ')' : '')"></span>
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold"
+                                              :class="{
+                                                  'bg-blue-100 text-blue-800': (log.module || '').includes('Nhiệm vụ'),
+                                                  'bg-teal-100 text-teal-800': (log.module || '').includes('Hợp đồng'),
+                                                  'bg-emerald-100 text-emerald-800': (log.module || '').includes('tuyển sinh'),
+                                                  'bg-purple-100 text-purple-800': (log.module || '').includes('Dự án')
+                                              }"
+                                              x-text="log.module || 'Hệ thống'"></span>
+                                        <template x-if="log.targetId">
+                                            <span class="font-mono text-[10px] bg-slate-200/70 text-slate-700 px-1.5 py-0.2 rounded" x-text="'Mã: ' + log.targetId"></span>
+                                        </template>
+                                    </div>
+                                    <span class="text-[11px] text-slate-400 font-mono" x-text="log.timestamp"></span>
+                                </div>
+                                <div class="text-slate-800 font-bold flex items-center gap-1.5">
+                                    <i class="fa-solid fa-pen-to-square text-indigo-500 text-[11px]"></i>
+                                    <span x-text="log.action"></span>
+                                </div>
+                                <div class="bg-white p-2.5 rounded-lg border border-slate-200 font-mono text-[11px] text-slate-700 cell-text-wrap" x-text="log.details"></div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-between items-center rounded-b-2xl text-xs">
+                <span class="text-slate-500 font-medium" x-text="'Hiển thị ' + filteredHistoryLogs.length + ' bản ghi lịch sử'"></span>
+                <button @click="showHistoryModal = false" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL CẤU HÌNH (ADMIN) ======================= -->
+    <div x-show="showConfigModal && currentUser.role === 'Admin'" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col" @click.away="showConfigModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+                <div>
+                    <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-gears text-indigo-600"></i>
+                        <span>Cấu Hình Hệ Thống & Quản Trị Danh Mục</span>
+                    </h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Quản lý nhân sự, chức danh, phòng ban, loại nhiệm vụ và lưu cấu hình lên Google Sheets</p>
+                </div>
+                <button @click="showConfigModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- TABS ĐIỀU HƯỚNG CẤU HÌNH -->
+            <div class="px-6 pt-3 border-b border-slate-200 bg-slate-50/50 flex flex-wrap gap-2">
+                <button @click="configSubTab = 'staff'" 
+                        :class="configSubTab === 'staff' ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-users"></i>
+                    <span>1. Nhân Sự & Tài Khoản</span>
+                </button>
+                <button @click="configSubTab = 'permissions'" 
+                        :class="configSubTab === 'permissions' ? 'border-b-2 border-purple-600 text-purple-700 font-bold bg-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-shield-halved text-purple-600"></i>
+                    <span>2. Phân Quyền Module</span>
+                    <span class="bg-purple-100 text-purple-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold">6 Module</span>
+                </button>
+                <button @click="configSubTab = 'depts'" 
+                        :class="configSubTab === 'depts' ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-building"></i>
+                    <span>3. Danh Mục Phòng Ban</span>
+                </button>
+                <button @click="configSubTab = 'roles'" 
+                        :class="configSubTab === 'roles' ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-user-shield"></i>
+                    <span>4. Danh Mục Chức Danh</span>
+                </button>
+                <button @click="configSubTab = 'workTypes'" 
+                        :class="configSubTab === 'workTypes' ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-tags"></i>
+                    <span>5. Danh Mục Loại Nhiệm Vụ</span>
+                </button>
+                <button @click="configSubTab = 'contractsConfig'" 
+                        :class="configSubTab === 'contractsConfig' ? 'border-b-2 border-indigo-600 text-indigo-600 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-file-contract"></i>
+                    <span>6. Danh Mục Hợp Đồng</span>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow custom-scroll">
+                <!-- ================= TAB 1: NHÂN SỰ & TÀI KHOẢN ================= -->
+                <div x-show="configSubTab === 'staff'" class="space-y-4">
+                    <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div>
+                            <h4 class="text-xs font-bold text-slate-800 uppercase">Danh Sách Nhân Sự & Tài Khoản (<span x-text="config.staff.length"></span> nhân sự)</h4>
+                            <p class="text-[11px] text-slate-500">Bấm nút trạng thái để bật/tắt Active/Inactive nhanh hoặc sửa thông tin chi tiết</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button @click="configSubTab = 'permissions'" class="bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+                                <i class="fa-solid fa-shield-halved"></i>
+                                <span>Phân Quyền 6 Module</span>
+                            </button>
+                            <button @click="openAddStaffModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition cursor-pointer">
+                                <i class="fa-solid fa-user-plus"></i>
+                                <span>Thêm Nhân Sự Mới</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-semibold border-b select-none">
+                                <tr>
+                                    <th class="p-2.5 w-10 text-center">TT</th>
+                                    <th class="p-2.5 w-44">Họ và tên</th>
+                                    <th class="p-2.5 w-36">Chức vụ</th>
+                                    <th class="p-2.5 w-52">Phòng ban</th>
+                                    <th class="p-2.5 w-32">Tên đăng nhập</th>
+                                    <th class="p-2.5 w-44">Email</th>
+                                    <th class="p-2.5 w-32 text-center">Trạng thái (Active/Inactive)</th>
+                                    <th class="p-2.5 w-24 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(st, idx) in config.staff" :key="st.id">
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                        <td class="p-2.5 font-bold text-slate-800" x-text="st.name"></td>
+                                        <td class="p-2.5">
+                                            <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200" x-text="st.role"></span>
+                                        </td>
+                                        <td class="p-2.5 text-slate-700 font-medium" x-text="st.dept"></td>
+                                        <td class="p-2.5 font-mono text-indigo-700 font-bold" x-text="st.username"></td>
+                                        <td class="p-2.5 font-mono text-slate-600" x-text="st.email || '-'"></td>
+                                        
+                                        <!-- NÚT BẬT TẮT ACTIVE / INACTIVE NHƯ HÌNH -->
+                                        <td class="p-2.5 text-center">
+                                            <button @click="toggleStaffStatus(st)" 
+                                                    :class="st.status === 'Active' ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200'"
+                                                    class="badge-fixed px-3 py-1 rounded-full text-xs font-bold border transition shadow-2xs flex items-center gap-1.5 mx-auto"
+                                                    :title="'Bấm để chuyển sang ' + (st.status === 'Active' ? 'Inactive' : 'Active')">
+                                                <i :class="st.status === 'Active' ? 'fa-solid fa-circle-check text-emerald-600' : 'fa-solid fa-circle-xmark text-rose-600'"></i>
+                                                <span x-text="st.status"></span>
+                                            </button>
+                                        </td>
+
+                                        <td class="p-2.5 text-center">
+                                            <div class="flex items-center justify-center gap-1">
+                                                <button @click="openEditStaffModal(st)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 p-1.5 rounded text-xs" title="Sửa thông tin nhân sự">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </button>
+                                                <template x-if="st.role !== 'Admin'">
+                                                    <button @click="deleteStaffItem(st.id)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 p-1.5 rounded text-xs" title="Xóa nhân sự">
+                                                        <i class="fa-regular fa-trash-can"></i>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 2: PHÂN QUYỀN MODULE (MỤC MỚI THEO YÊU CẦU) ================= -->
+                <div x-show="configSubTab === 'permissions'" class="space-y-4">
+                    <!-- Banner hướng dẫn & Thao tác nhanh -->
+                    <div class="bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 p-4 rounded-xl border border-purple-200 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                        <div class="flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 text-lg shadow-sm">
+                                <i class="fa-solid fa-shield-halved"></i>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                    <span>Phân Quyền Truy Cập Toàn Bộ 6 Module Hệ Thống</span>
+                                    <span class="bg-purple-100 text-purple-800 text-[10px] px-2 py-0.5 rounded-full font-bold">Quản Trị Tập Trung</span>
+                                </h4>
+                                <p class="text-xs text-slate-600 mt-0.5">
+                                    Chọn nhanh nhân sự được phép truy cập từng Module (chọn 1 người, nhiều người hoặc toàn bộ nhân sự). Bấm nút <strong>"Lưu Cấu Hình (Lên Sheets)"</strong> phía dưới để lưu vĩnh viễn.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <!-- Lọc theo phòng ban -->
+                            <select x-model="permissionDeptFilter" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-700 outline-none focus:ring-2 focus:ring-purple-500">
+                                <option value="ALL">-- Tất cả phòng ban --</option>
+                                <template x-for="d in config.departments" :key="d.id || d.name || d">
+                                    <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                                </template>
+                            </select>
+
+                            <!-- Chuyển chế độ xem -->
+                            <div class="flex items-center bg-white border border-slate-300 rounded-lg p-0.5 shadow-2xs">
+                                <button @click="permissionViewMode = 'cards'" 
+                                        :class="permissionViewMode === 'cards' ? 'bg-purple-600 text-white font-bold' : 'text-slate-600 hover:text-slate-900'"
+                                        class="px-2.5 py-1 rounded-md text-xs flex items-center gap-1.5 transition cursor-pointer" title="Xem danh sách theo từng Module">
+                                    <i class="fa-solid fa-table-cells-large"></i>
+                                    <span>Theo Từng Module</span>
+                                </button>
+                                <button @click="permissionViewMode = 'matrix'" 
+                                        :class="permissionViewMode === 'matrix' ? 'bg-purple-600 text-white font-bold' : 'text-slate-600 hover:text-slate-900'"
+                                        class="px-2.5 py-1 rounded-md text-xs flex items-center gap-1.5 transition cursor-pointer" title="Xem ma trận bảng tổng hợp">
+                                    <i class="fa-solid fa-table-cells"></i>
+                                    <span>Ma Trận Bảng</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CHẾ ĐỘ 1: XEM & PHÂN QUYỀN THEO TỪNG MODULE (CARDS) -->
+                    <div x-show="permissionViewMode === 'cards'" class="space-y-4">
+                        <template x-for="m in systemModules" :key="m.id">
+                            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden transition hover:border-slate-300">
+                                <!-- Module Header -->
+                                <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+                                    <div class="flex items-center gap-2.5">
+                                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0"
+                                             :class="{
+                                                 'bg-emerald-600': m.color === 'emerald',
+                                                 'bg-sky-600': m.color === 'sky',
+                                                 'bg-amber-600': m.color === 'amber',
+                                                 'bg-indigo-600': m.color === 'indigo',
+                                                 'bg-teal-600': m.color === 'teal'
+                                             }">
+                                            <i :class="m.icon"></i>
+                                        </div>
+                                        <div>
+                                            <div class="font-bold text-xs text-slate-800 flex items-center gap-2">
+                                                <span x-text="m.num + '. ' + m.name"></span>
+                                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
+                                                      :class="isAllStaffAllowedModule(m.id) ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-slate-200 text-slate-700'"
+                                                      x-text="getStaffCountWithModule(m.id) + '/' + config.staff.length + ' nhân sự được xem'">
+                                                </span>
+                                            </div>
+                                            <div class="text-[11px] text-slate-500" x-text="m.desc"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Nút thao tác nhanh cấp tất cả / hủy tất cả -->
+                                    <div class="flex items-center gap-2">
+                                        <button @click="setModuleAccessForAll(m.id, true)" 
+                                                class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 rounded-lg text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                                                title="Cho phép toàn bộ nhân sự được xem module này">
+                                            <i class="fa-solid fa-check-double text-[11px]"></i>
+                                            <span>Chọn Tất Cả</span>
+                                        </button>
+                                        <button @click="setModuleAccessForAll(m.id, false)" 
+                                                class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 rounded-lg text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                                                title="Bỏ chọn tất cả nhân sự (trừ Admin)">
+                                            <i class="fa-solid fa-xmark text-[11px]"></i>
+                                            <span>Bỏ Chọn Tất Cả</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Danh sách nhân sự dạng grid có thể tích chọn nhiều -->
+                                <div class="p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+                                    <template x-for="st in getFilteredStaffForPermissions()" :key="m.id + '_' + st.id">
+                                        <div @click="toggleStaffModuleAccess(st.id, m.id)" 
+                                             class="p-2.5 rounded-xl border flex items-center justify-between gap-2 transition cursor-pointer select-none"
+                                             :class="isStaffAllowedModule(st, m.id) ? 'bg-indigo-50/50 border-indigo-300 hover:bg-indigo-50' : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100 opacity-60'">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <input type="checkbox" 
+                                                       :checked="isStaffAllowedModule(st, m.id)" 
+                                                       :disabled="st.role === 'Admin'"
+                                                       @click.stop="toggleStaffModuleAccess(st.id, m.id)"
+                                                       class="rounded text-indigo-600 focus:ring-indigo-500 shrink-0">
+                                                <div class="min-w-0">
+                                                    <div class="font-bold text-xs text-slate-800 truncate" x-text="st.name"></div>
+                                                    <div class="text-[10px] text-slate-500 truncate" x-text="st.dept || 'Chưa phân phòng'"></div>
+                                                </div>
+                                            </div>
+                                            <div>
+                                                <template x-if="st.role === 'Admin'">
+                                                    <span class="text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.5 rounded shrink-0">Admin</span>
+                                                </template>
+                                                <template x-if="st.role !== 'Admin'">
+                                                    <span class="text-[9px] font-semibold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded shrink-0" x-text="st.role"></span>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- CHẾ ĐỘ 2: MA TRẬN PHÂN QUYỀN TOÀN DIỆN (MATRIX TABLE) -->
+                    <div x-show="permissionViewMode === 'matrix'" class="overflow-x-auto border rounded-xl bg-white shadow-2xs">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-bold border-b select-none">
+                                <tr>
+                                    <th class="p-2.5 w-10 text-center border-r border-slate-200">TT</th>
+                                    <th class="p-2.5 min-w-[180px] border-r border-slate-200">Họ và tên</th>
+                                    <th class="p-2.5 w-28 border-r border-slate-200">Chức danh</th>
+                                    <th class="p-2.5 min-w-[160px] border-r border-slate-200">Phòng ban</th>
+                                    
+                                    <!-- 5 Cột tương ứng 5 module kèm nút Chọn tất cả ở header -->
+                                    <template x-for="m in systemModules" :key="'col_' + m.id">
+                                        <th class="p-2.5 text-center min-w-[110px] border-r border-slate-200">
+                                            <div class="flex flex-col items-center gap-1">
+                                                <span class="text-[11px]" x-text="m.num + '. ' + m.name"></span>
+                                                <button @click="setModuleAccessForAll(m.id, !isAllStaffAllowedModule(m.id))" 
+                                                        class="text-[10px] px-2 py-0.5 rounded font-bold transition cursor-pointer"
+                                                        :class="isAllStaffAllowedModule(m.id) ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200' : 'bg-slate-200 text-slate-600 hover:bg-slate-300'"
+                                                        :title="isAllStaffAllowedModule(m.id) ? 'Bấm để bỏ chọn tất cả' : 'Bấm để chọn tất cả'">
+                                                    <span x-text="isAllStaffAllowedModule(m.id) ? 'Đang chọn hết' : 'Chọn tất cả'"></span>
+                                                </button>
+                                            </div>
+                                        </th>
+                                    </template>
+                                    
+                                    <th class="p-2.5 w-28 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(st, sIdx) in getFilteredStaffForPermissions()" :key="'matrix_' + st.id">
+                                    <tr class="hover:bg-slate-50 transition" :class="st.role === 'Admin' ? 'bg-amber-50/20' : ''">
+                                        <td class="p-2.5 text-center font-bold text-slate-400 border-r border-slate-200" x-text="sIdx + 1"></td>
+                                        <td class="p-2.5 font-bold text-slate-800 border-r border-slate-200">
+                                            <div class="flex items-center gap-2">
+                                                <span x-text="st.name"></span>
+                                                <template x-if="st.role === 'Admin'">
+                                                    <span class="text-[9px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.2 rounded">Admin</span>
+                                                </template>
+                                            </div>
+                                            <div class="text-[10px] text-slate-400 font-mono" x-text="'@' + st.username"></div>
+                                        </td>
+                                        <td class="p-2.5 border-r border-slate-200 text-slate-600" x-text="st.role"></td>
+                                        <td class="p-2.5 border-r border-slate-200 text-slate-600" x-text="st.dept || '-'"></td>
+
+                                        <!-- 5 Module Checkbox Cells -->
+                                        <template x-for="m in systemModules" :key="'cell_' + m.id + '_' + st.id">
+                                            <td class="p-2.5 text-center border-r border-slate-200"
+                                                :class="isStaffAllowedModule(st, m.id) ? 'bg-emerald-50/30' : ''">
+                                                <input type="checkbox" 
+                                                       :checked="isStaffAllowedModule(st, m.id)"
+                                                       :disabled="st.role === 'Admin'"
+                                                       @change="toggleStaffModuleAccess(st.id, m.id)"
+                                                       class="rounded text-indigo-600 focus:ring-indigo-500 cursor-pointer">
+                                            </td>
+                                        </template>
+
+                                        <!-- Cột thao tác theo người -->
+                                        <td class="p-2.5 text-center">
+                                            <div class="flex items-center justify-center gap-1">
+                                                <button @click="setAllModulesForStaff(st.id, true)" 
+                                                        :disabled="st.role === 'Admin'"
+                                                        class="px-1.5 py-0.5 bg-indigo-50 hover:bg-indigo-100 disabled:opacity-40 text-indigo-700 rounded text-[10px] font-semibold transition cursor-pointer" title="Cho phép xem cả 5 module">
+                                                    Đủ 5
+                                                </button>
+                                                <button @click="setAllModulesForStaff(st.id, false)" 
+                                                        :disabled="st.role === 'Admin'"
+                                                        class="px-1.5 py-0.5 bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-600 rounded text-[10px] font-semibold transition cursor-pointer" title="Bỏ tất cả quyền module">
+                                                    Bỏ
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 2: DANH MỤC PHÒNG BAN ================= -->
+                <div x-show="configSubTab === 'depts'" class="space-y-4">
+                    <div class="bg-teal-50/70 p-4 rounded-xl border border-teal-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex-grow max-w-xl">
+                            <label class="block text-xs font-bold text-teal-900 mb-1">Thêm Phòng Ban Mới:</label>
+                            <div class="flex gap-2">
+                                <input type="text" x-model="newDeptName" placeholder="Nhập tên phòng ban mới..." class="flex-grow border border-teal-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+                                <button @click="addDepartment()" class="bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm">
+                                    <i class="fa-solid fa-plus mr-1"></i> Thêm Phòng Ban
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-semibold border-b select-none">
+                                <tr>
+                                    <th class="p-2.5 w-12 text-center">TT</th>
+                                    <th class="p-2.5">Tên phòng ban</th>
+                                    <th class="p-2.5 w-44 text-center">Số lượng nhân sự</th>
+                                    <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(d, idx) in config.departments" :key="d.id || idx">
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                        <td class="p-2.5 font-bold text-slate-800" x-text="d.name"></td>
+                                        <td class="p-2.5 text-center">
+                                            <span class="badge-fixed px-2 py-0.5 rounded text-xs font-semibold bg-teal-50 text-teal-800 border border-teal-200" x-text="config.staff.filter(s => s.dept === d.name).length + ' người'"></span>
+                                        </td>
+                                        <td class="p-2.5 text-center">
+                                            <div class="flex items-center justify-center gap-1.5">
+                                                <button @click="editDepartment(d)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded text-xs" title="Đổi tên">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </button>
+                                                <button @click="deleteDepartment(d.id || d.name)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded text-xs" title="Xóa">
+                                                    <i class="fa-regular fa-trash-can"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 3: DANH MỤC CHỨC DANH ================= -->
+                <div x-show="configSubTab === 'roles'" class="space-y-4">
+                    <div class="bg-amber-50/70 p-4 rounded-xl border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex-grow max-w-xl">
+                            <label class="block text-xs font-bold text-amber-900 mb-1">Thêm Chức Danh Mới:</label>
+                            <div class="flex gap-2">
+                                <input type="text" x-model="newRoleName" placeholder="Ví dụ: Giám đốc, Phó Trưởng phòng, Kế toán..." class="flex-grow border border-amber-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <button @click="addRole()" class="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm">
+                                    <i class="fa-solid fa-plus mr-1"></i> Thêm Chức Danh
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-semibold border-b select-none">
+                                <tr>
+                                    <th class="p-2.5 w-12 text-center">TT</th>
+                                    <th class="p-2.5">Tên chức danh</th>
+                                    <th class="p-2.5 w-44 text-center">Số lượng nhân sự</th>
+                                    <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(r, idx) in config.roles" :key="idx">
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                        <td class="p-2.5 font-bold text-slate-800" x-text="r"></td>
+                                        <td class="p-2.5 text-center">
+                                            <span class="badge-fixed px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200" x-text="config.staff.filter(s => s.role === r).length + ' người'"></span>
+                                        </td>
+                                        <td class="p-2.5 text-center">
+                                            <div class="flex items-center justify-center gap-1.5">
+                                                <button @click="editRole(r)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded text-xs" title="Đổi tên">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </button>
+                                                <template x-if="r !== 'Admin'">
+                                                    <button @click="deleteRole(r)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded text-xs" title="Xóa">
+                                                        <i class="fa-regular fa-trash-can"></i>
+                                                    </button>
+                                                </template>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 4: DANH MỤC LOẠI NHIỆM VỤ ================= -->
+                <div x-show="configSubTab === 'workTypes'" class="space-y-4">
+                    <div class="bg-purple-50/70 p-4 rounded-xl border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex-grow max-w-xl">
+                            <label class="block text-xs font-bold text-purple-900 mb-1">Thêm Loại Nhiệm Vụ Mới:</label>
+                            <div class="flex gap-2">
+                                <input type="text" x-model="newWorkTypeName" placeholder="Ví dụ: Nhiệm vụ Bộ, Đề án trọng điểm..." class="flex-grow border border-purple-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                                <button @click="addWorkType()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm">
+                                    <i class="fa-solid fa-plus mr-1"></i> Thêm Loại Nhiệm Vụ
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-semibold border-b select-none">
+                                <tr>
+                                    <th class="p-2.5 w-12 text-center">TT</th>
+                                    <th class="p-2.5">Tên loại nhiệm vụ</th>
+                                    <th class="p-2.5 w-44 text-center">Số nhiệm vụ đang gắn</th>
+                                    <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(wt, idx) in config.workTypes" :key="idx">
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                        <td class="p-2.5 font-bold text-slate-800" x-text="wt"></td>
+                                        <td class="p-2.5 text-center">
+                                            <span class="badge-fixed px-2 py-0.5 rounded text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200" x-text="workTasks.filter(t => t.workType === wt).length + ' việc'"></span>
+                                        </td>
+                                        <td class="p-2.5 text-center">
+                                            <div class="flex items-center justify-center gap-1.5">
+                                                <button @click="editWorkType(wt)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded text-xs" title="Đổi tên">
+                                                    <i class="fa-solid fa-pen-to-square"></i>
+                                                </button>
+                                                <button @click="deleteWorkType(wt)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded text-xs" title="Xóa">
+                                                    <i class="fa-regular fa-trash-can"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ================= TAB 5: DANH MỤC HỢP ĐỒNG ================= -->
+                <div x-show="configSubTab === 'contractsConfig'" class="space-y-6">
+                    <!-- 1. ĐƠN VỊ KÝ KẾT (ĐỐI TÁC) -->
+                    <div class="space-y-3">
+                        <div class="bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex-grow max-w-xl">
+                                <label class="block text-xs font-bold text-indigo-900 mb-1">Thêm Đơn Vị Ký Kết (Đối Tác) Mới:</label>
+                                <div class="flex gap-2">
+                                    <input type="text" x-model="newContractPartnerName" placeholder="Nhập tên đối tác / đơn vị ký..." class="flex-grow border border-indigo-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <button @click="addContractPartner()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm">
+                                        <i class="fa-solid fa-plus mr-1"></i> Thêm Đối Tác
+                                    </button>
+                                </div>
+                            </div>
+                            <span class="text-xs text-indigo-700 font-semibold" x-text="config.contractPartners.length + ' đối tác'"></span>
+                        </div>
+
+                        <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs max-h-48 custom-scroll">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead class="bg-slate-100 text-slate-700 font-semibold border-b sticky top-0">
+                                    <tr>
+                                        <th class="p-2.5 w-12 text-center">TT</th>
+                                        <th class="p-2.5">Tên đơn vị ký kết (Đối tác)</th>
+                                        <th class="p-2.5 w-40 text-center">Số hợp đồng</th>
+                                        <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(cp, idx) in config.contractPartners" :key="idx">
+                                        <tr class="hover:bg-slate-50 transition">
+                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                            <td class="p-2.5 font-bold text-slate-800" x-text="cp"></td>
+                                            <td class="p-2.5 text-center">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200" x-text="contractsList.filter(c => c.partner === cp).length + ' HĐ'"></span>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <div class="flex items-center justify-center gap-1.5">
+                                                    <button @click="editContractPartner(cp)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded text-xs" title="Đổi tên"><i class="fa-solid fa-pen-to-square"></i></button>
+                                                    <button @click="deleteContractPartner(cp)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded text-xs" title="Xóa"><i class="fa-regular fa-trash-can"></i></button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 2. HÌNH THỨC HỢP ĐỒNG -->
+                    <div class="space-y-3">
+                        <div class="bg-emerald-50/70 p-3.5 rounded-xl border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex-grow max-w-xl">
+                                <label class="block text-xs font-bold text-emerald-900 mb-1">Thêm Hình Thức Hợp Đồng Mới:</label>
+                                <div class="flex gap-2">
+                                    <input type="text" x-model="newContractFormName" placeholder="Ví dụ: Trọn gói, Dịch vụ thuê, Theo thời gian..." class="flex-grow border border-emerald-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <button @click="addContractForm()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm">
+                                        <i class="fa-solid fa-plus mr-1"></i> Thêm Hình Thức
+                                    </button>
+                                </div>
+                            </div>
+                            <span class="text-xs text-emerald-700 font-semibold" x-text="config.contractForms.length + ' hình thức'"></span>
+                        </div>
+
+                        <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs max-h-48 custom-scroll">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead class="bg-slate-100 text-slate-700 font-semibold border-b sticky top-0">
+                                    <tr>
+                                        <th class="p-2.5 w-12 text-center">TT</th>
+                                        <th class="p-2.5">Tên hình thức hợp đồng</th>
+                                        <th class="p-2.5 w-40 text-center">Số hợp đồng</th>
+                                        <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(cf, idx) in config.contractForms" :key="idx">
+                                        <tr class="hover:bg-slate-50 transition">
+                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                            <td class="p-2.5 font-bold text-slate-800" x-text="cf"></td>
+                                            <td class="p-2.5 text-center">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200" x-text="contractsList.filter(c => c.form === cf).length + ' HĐ'"></span>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <div class="flex items-center justify-center gap-1.5">
+                                                    <button @click="editContractForm(cf)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded text-xs" title="Đổi tên"><i class="fa-solid fa-pen-to-square"></i></button>
+                                                    <button @click="deleteContractForm(cf)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded text-xs" title="Xóa"><i class="fa-regular fa-trash-can"></i></button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- 3. LOẠI HỢP ĐỒNG -->
+                    <div class="space-y-3">
+                        <div class="bg-purple-50/70 p-3.5 rounded-xl border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex-grow max-w-xl">
+                                <label class="block text-xs font-bold text-purple-900 mb-1">Thêm Loại Hợp Đồng Mới:</label>
+                                <div class="flex gap-2">
+                                    <input type="text" x-model="newContractTypeName" placeholder="Ví dụ: Xây dựng phần mềm, Tư vấn kỹ thuật số..." class="flex-grow border border-purple-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-purple-500">
+                                    <button @click="addContractType()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm">
+                                        <i class="fa-solid fa-plus mr-1"></i> Thêm Loại HĐ
+                                    </button>
+                                </div>
+                            </div>
+                            <span class="text-xs text-purple-700 font-semibold" x-text="config.contractTypes.length + ' loại'"></span>
+                        </div>
+
+                        <div class="overflow-x-auto border rounded-xl bg-white shadow-2xs max-h-48 custom-scroll">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead class="bg-slate-100 text-slate-700 font-semibold border-b sticky top-0">
+                                    <tr>
+                                        <th class="p-2.5 w-12 text-center">TT</th>
+                                        <th class="p-2.5">Tên loại hợp đồng</th>
+                                        <th class="p-2.5 w-40 text-center">Số hợp đồng</th>
+                                        <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(ct, idx) in config.contractTypes" :key="idx">
+                                        <tr class="hover:bg-slate-50 transition">
+                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                            <td class="p-2.5 font-bold text-slate-800" x-text="ct"></td>
+                                            <td class="p-2.5 text-center">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-xs font-semibold bg-purple-50 text-purple-800 border border-purple-200" x-text="contractsList.filter(c => c.category === ct).length + ' HĐ'"></span>
+                                            </td>
+                                            <td class="p-2.5 text-center">
+                                                <div class="flex items-center justify-center gap-1.5">
+                                                    <button @click="editContractType(ct)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-1 rounded text-xs" title="Đổi tên"><i class="fa-solid fa-pen-to-square"></i></button>
+                                                    <button @click="deleteContractType(ct)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 px-2 py-1 rounded text-xs" title="Xóa"><i class="fa-regular fa-trash-can"></i></button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- FOOTER MODAL CẤU HÌNH -->
+            <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2 rounded-b-2xl">
+                <span class="text-xs text-slate-500">Mẹo: Mọi thay đổi danh mục và nhân sự cần bấm nút bên cạnh để đồng bộ lưu vào Google Sheets.</span>
+                <div class="flex items-center gap-2">
+                    <button @click="saveSystemConfig()" :disabled="isLoading" class="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-5 py-2 rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span>Lưu Cấu Hình (Lên Sheets)</span>
+                    </button>
+                    <button @click="showConfigModal = false" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-semibold">Đóng Cấu Hình</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= SUB-MODAL THÊM / SỬA NHÂN SỰ ======================= -->
+    <div x-show="showStaffEditModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col" @click.away="showStaffEditModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-indigo-50 rounded-t-2xl">
+                <h3 class="text-sm font-bold text-indigo-900 flex items-center gap-2">
+                    <i class="fa-solid fa-user-pen text-indigo-600"></i>
+                    <span x-text="staffEditForm.isEdit ? 'Chỉnh Sửa Thông Tin Nhân Sự' : 'Thêm Nhân Sự Mới'"></span>
+                </h3>
+                <button @click="showStaffEditModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-6 space-y-3.5 overflow-y-auto max-h-[75vh]">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Họ và tên nhân sự <span class="text-rose-500">*</span></label>
+                    <input type="text" x-model="staffEditForm.name" placeholder="Ví dụ: Nguyễn Văn A" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-bold text-slate-800">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Chức danh / Chức vụ <span class="text-rose-500">*</span></label>
+                        <select x-model="staffEditForm.role" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            <template x-for="r in config.roles" :key="r">
+                                <option :value="r" x-text="r"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Chọn phòng ban <span class="text-rose-500">*</span></label>
+                        <select x-model="staffEditForm.dept" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            <template x-for="d in config.departments" :key="d.id || d.name">
+                                <option :value="d.name" x-text="d.name"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tên đăng nhập <span class="text-rose-500">*</span></label>
+                        <input type="text" x-model="staffEditForm.username" placeholder="nguyenvana" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono font-bold text-indigo-700">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Mật khẩu <span class="text-rose-500">*</span></label>
+                        <input type="text" x-model="staffEditForm.password" placeholder="123" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Email nhận thông báo</label>
+                    <input type="email" x-model="staffEditForm.email" placeholder="email@moet.edu.vn" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+
+                <!-- CHỌN TRẠNG THÁI ACTIVE / INACTIVE -->
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Trạng thái tài khoản (Active/Inactive):</label>
+                    <div class="flex items-center gap-4">
+                        <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-emerald-700">
+                            <input type="radio" value="Active" x-model="staffEditForm.status" class="text-emerald-600 focus:ring-emerald-500">
+                            <span>🟢 Active (Đang hoạt động)</span>
+                        </label>
+                        <label class="flex items-center gap-2 cursor-pointer text-xs font-bold text-rose-700">
+                            <input type="radio" value="Inactive" x-model="staffEditForm.status" class="text-rose-600 focus:ring-rose-500">
+                            <span>🔴 Inactive (Tạm khóa / Ngừng hoạt động)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label class="block text-xs font-bold text-slate-700">Phân quyền Module được phép truy cập (Đủ 5 Module):</label>
+                        <div class="flex items-center gap-2 text-[11px]">
+                            <button type="button" @click="staffEditForm.allowedMenus = ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects']" class="text-indigo-600 hover:underline font-bold cursor-pointer">Chọn tất cả</button>
+                            <span class="text-slate-300">|</span>
+                            <button type="button" @click="staffEditForm.allowedMenus = []" class="text-slate-500 hover:underline cursor-pointer">Bỏ chọn</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 p-2 rounded-lg border border-slate-200 cursor-pointer">
+                            <input type="checkbox" value="work" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">
+                            <span class="font-medium text-slate-700">1. Danh sách công việc</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 p-2 rounded-lg border border-slate-200 cursor-pointer">
+                            <input type="checkbox" value="personal" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">
+                            <span class="font-medium text-slate-700">2. Việc của tôi</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 p-2 rounded-lg border border-slate-200 cursor-pointer">
+                            <input type="checkbox" value="stats" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">
+                            <span class="font-medium text-slate-700">3. Báo cáo thống kê</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-slate-50 hover:bg-slate-100 p-2 rounded-lg border border-slate-200 cursor-pointer">
+                            <input type="checkbox" value="contracts" x-model="staffEditForm.allowedMenus" class="rounded text-indigo-600">
+                            <span class="font-medium text-slate-700">4. Quản lý hợp đồng</span>
+                        </label>
+                        <label class="flex items-center gap-2 bg-teal-50 hover:bg-teal-100/70 p-2 rounded-lg border border-teal-300 cursor-pointer sm:col-span-2">
+                            <input type="checkbox" value="enrollment" x-model="staffEditForm.allowedMenus" class="rounded text-teal-600">
+                            <span class="font-bold text-teal-900">5. HĐ Tuyển sinh (ĐHBK, Viettel, Nghiệm thu, Đối soát)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2 rounded-b-2xl">
+                <button type="button" @click="showStaffEditModal = false" class="px-4 py-2 border rounded-lg text-xs font-semibold text-slate-600">Hủy</button>
+                <button type="button" @click="saveStaffItem()" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm">Lưu Nhân Sự</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= MODAL QUẢN LÝ ĐƠN VỊ KÝ KẾT (TRỰC TIẾP TỪ MODULE HỢP ĐỒNG) ======================= -->
+    <div x-show="showPartnerModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col" @click.away="showPartnerModal = false">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-emerald-50 rounded-t-2xl">
+                <div>
+                    <h3 class="text-base font-bold text-emerald-950 flex items-center gap-2">
+                        <i class="fa-solid fa-handshake text-emerald-600"></i>
+                        <span>Quản Lý Đơn Vị Ký Kết (Đối Tác)</span>
+                    </h3>
+                    <p class="text-xs text-emerald-700 mt-0.5">Thêm, sửa và quản lý các đơn vị ký hợp đồng (Ràng buộc: Không thể xóa đơn vị đã có hợp đồng)</p>
+                </div>
+                <button @click="showPartnerModal = false" class="text-slate-400 hover:text-slate-600 text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto space-y-4 flex-grow">
+                <!-- THÊM ĐƠN VỊ KÝ KẾT MỚI -->
+                <div class="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200">
+                    <label class="block text-xs font-bold text-emerald-900 mb-1.5">Thêm Đơn Vị Ký Kết (Đối Tác) Mới:</label>
+                    <div class="flex gap-2">
+                        <input type="text" x-model="newPartnerNameInTab" @keydown.enter.prevent="addPartnerFromTab()" placeholder="Nhập tên đối tác, trường học, doanh nghiệp ký kết..." class="flex-grow border border-emerald-300 rounded-lg p-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button type="button" @click="addPartnerFromTab()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap shadow-sm flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Thêm Đơn Vị</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BẢNG DANH SÁCH ĐƠN VỊ KÝ KẾT -->
+                <div class="border rounded-xl bg-white shadow-2xs overflow-hidden">
+                    <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex justify-between items-center text-xs">
+                        <span class="font-bold text-slate-700 uppercase">Danh Sách Đối Tác Hiện Có (<span x-text="config.contractPartners?.length || 0"></span>)</span>
+                        <span class="text-[11px] text-slate-400 italic">* Các đơn vị đã có hợp đồng sẽ được bảo vệ, không cho xóa</span>
+                    </div>
+                    <div class="max-h-72 overflow-y-auto custom-scroll">
+                        <table class="w-full text-left text-xs border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-semibold border-b sticky top-0 z-10 select-none">
+                                <tr>
+                                    <th class="p-2.5 w-12 text-center border-r">TT</th>
+                                    <th class="p-2.5 border-r">Tên đơn vị ký kết (Đối tác)</th>
+                                    <th class="p-2.5 w-36 text-center border-r">Số HĐ liên kết</th>
+                                    <th class="p-2.5 w-32 text-center">Thao tác</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                <template x-for="(cp, idx) in config.contractPartners" :key="typeof cp === 'object' ? (cp.id || cp.name) : cp">
+                                    <tr class="hover:bg-slate-50 transition">
+                                        <td class="p-2.5 text-center font-bold text-slate-400 border-r" x-text="idx + 1"></td>
+                                        <td class="p-2.5 font-bold text-slate-800 border-r" x-text="typeof cp === 'object' ? cp.name : cp"></td>
+                                        <td class="p-2.5 text-center border-r">
+                                            <span class="badge-fixed px-2.5 py-0.5 rounded text-[11px] font-bold" 
+                                                  :class="getPartnerContractsCount(cp) > 0 ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' : 'bg-slate-100 text-slate-500 border border-slate-200'"
+                                                  x-text="getPartnerContractsCount(cp) + ' hợp đồng'"></span>
+                                        </td>
+                                        <td class="p-2.5 text-center">
+                                            <div class="flex items-center justify-center gap-1.5">
+                                                <button type="button" @click="editPartnerFromTab(cp)" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded text-xs font-semibold" title="Đổi tên đơn vị ký kết">
+                                                    <i class="fa-solid fa-pen-to-square"></i> Sửa
+                                                </button>
+                                                <!-- NÚT XÓA: NẾU ĐÃ CÓ HỢP ĐỒNG THÌ KHÔNG CHO PHÉP XÓA -->
+                                                <button type="button" 
+                                                        @click="deletePartnerFromTab(cp)" 
+                                                        :class="getPartnerContractsCount(cp) > 0 ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200' : 'bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200'"
+                                                        class="px-2.5 py-1 rounded text-xs font-semibold transition flex items-center gap-1"
+                                                        :title="getPartnerContractsCount(cp) > 0 ? 'Đơn vị đã có ' + getPartnerContractsCount(cp) + ' hợp đồng, không thể xóa!' : 'Xóa đối tác này'">
+                                                    <i :class="getPartnerContractsCount(cp) > 0 ? 'fa-solid fa-lock text-[10px]' : 'fa-regular fa-trash-can'"></i>
+                                                    <span>Xóa</span>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end rounded-b-2xl">
+                <button type="button" @click="showPartnerModal = false" class="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-bold transition">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ======================= THÔNG BÁO TOAST ======================= -->
+    <div x-show="toastMessage" x-cloak
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 translate-y-3 scale-95"
+         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+         x-transition:leave-end="opacity-0 translate-y-3 scale-95"
+         class="fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-slate-900/95 text-white px-4 py-3 rounded-xl shadow-2xl border border-slate-700/80 backdrop-blur-sm max-w-md pointer-events-auto">
+        <div class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-sm shrink-0">
+            <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div class="text-xs font-medium text-slate-100 leading-snug" x-text="toastMessage"></div>
+        <button @click="toastMessage = ''" class="text-slate-400 hover:text-white ml-auto shrink-0"><i class="fa-solid fa-xmark text-xs"></i></button>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC TỔNG THỂ -->

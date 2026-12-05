@@ -1,0 +1,1986 @@
+<script>
+/**
+ * AppProjectsJs.html - Logic nghiệp vụ Frontend cho Module Quản Lý Dự Án & Tiến Độ CNTT
+ * Căn cứ: Luật Đấu thầu (VBHN 74), NĐ 214/2025/NĐ-CP, NĐ 349/2026/NĐ-CP, TT 79/2025/TT-BTC
+ */
+window.AppProjectsModule = {
+    // State phân hệ
+    projectsSubTab: 'overview', // 'overview' | 'detail' | 'templates'
+    overviewViewMode: 'projects', // 'projects' (theo dự án) | 'packages' (toàn bộ gói thầu)
+    expandedOverviewProjectCode: null, // Mã dự án đang mở rộng danh sách gói ở Trang 1
+    
+    // Khởi tạo tức thì không độ trễ từ Seed Data
+    projectList: (typeof window !== 'undefined' && window.PROJECTS_SEED_DATA && window.PROJECTS_SEED_DATA.projects) ? JSON.parse(JSON.stringify(window.PROJECTS_SEED_DATA.projects)) : [],
+    packageList: (typeof window !== 'undefined' && window.PROJECTS_SEED_DATA && window.PROJECTS_SEED_DATA.packages) ? JSON.parse(JSON.stringify(window.PROJECTS_SEED_DATA.packages)) : [],
+    checklistData: (typeof window !== 'undefined' && window.PROJECTS_SEED_DATA && window.PROJECTS_SEED_DATA.checklist) ? JSON.parse(JSON.stringify(window.PROJECTS_SEED_DATA.checklist)) : [],
+    templateWorkflows: (typeof window !== 'undefined' && window.PROJECTS_SEED_DATA && window.PROJECTS_SEED_DATA.masterWorkflows) ? JSON.parse(JSON.stringify(window.PROJECTS_SEED_DATA.masterWorkflows)) : [],
+    projectCategories: (typeof window !== 'undefined' && window.PROJECTS_SEED_DATA && window.PROJECTS_SEED_DATA.categories) ? JSON.parse(JSON.stringify(window.PROJECTS_SEED_DATA.categories)) : { projectTypes: [], procurementMethods: [] },
+
+    // State Modal Sửa thuộc tính Dự án
+    showEditProjectModal: false,
+    editingProject: null,
+    showEditPackageModal: false,
+    editingPackage: null,
+    isSyncingDb: false,
+
+    // State Kéo thả và đổi thứ tự công việc trong gói thầu
+    draggedChecklistStep: null,
+    dragOverChecklistStepId: null,
+
+    // State chi tiết dự án (Trang 2)
+    selectedProjectCode: 'DA01',
+    selectedPackageCode: 'ALL',
+    detailStageFilter: 'ALL',
+    detailStatusFilter: 'ALL',
+    detailSearchQuery: '',
+    detailViewMode: 'table', // 'table' | 'timeline'
+    showUnappliedSteps: false, // Mặc định ẩn các bước không áp dụng theo quy trình
+
+    // State mẫu quy trình (Trang 3)
+    selectedTemplateCode: 'QT-CBDT',
+    templateSearchQuery: '',
+    templateApplyFilter: 'all', // 'all' | 'applied' | 'unapplied'
+    showEditTemplateStepModal: false,
+    editingTemplateStep: null,
+
+    // State tổng quan (Trang 1)
+    overviewTypeFilter: 'ALL',
+    overviewDeptFilter: 'ALL',
+    overviewSearchQuery: '',
+
+    // Modal state
+    showEditStepModal: false,
+    // State Modal Thêm việc mới vào Dự án (Bảo toàn Mẫu gốc)
+    showAddChecklistStepModal: false,
+    newChecklistStepForm: {
+        projectCode: '',
+        packageCode: '',
+        stage: 'Lựa chọn nhà thầu',
+        stepCode: '',
+        stepName: '',
+        taskContent: '',
+        department: '',
+        leadPerson: '',
+        collabPerson: '',
+        approver: '',
+        date: '',
+        docNumber: '',
+        status: 'Đang thực hiện',
+        legalBase: '',
+        docForm: '',
+        note: ''
+    },
+
+    editingStep: null,
+    showNewProjectModal: false,
+    newProjectForm: {
+        name: '',
+        shortName: '',
+        typeCode: 'LH01',
+        investor: 'Cục KHCNTT',
+        budgetTotal: 0,
+        packages: []
+    },
+    showAddTemplateStepModal: false,
+    // Bộ nhớ đệm KPI & thống kê tốc độ cao (tránh re-filter mảng hàng nghìn lần)
+    _projectStatsCache: {},
+    _packageStatsCache: {},
+    _projectsInitialized: false,
+
+    invalidateStatsCache() {
+        this._projectStatsCache = {};
+        this._packageStatsCache = {};
+    },
+
+    templateStepForm: {},
+
+        cleanNumber(val) {
+        if (val === undefined || val === null || val === '') return 0;
+        if (typeof val === 'number') return isNaN(val) ? 0 : Math.round(val);
+        // Loại bỏ mọi ký tự không phải số nguyên (dấu chấm, phẩy, chữ cái)
+        const digits = String(val).replace(/\D/g, '');
+        if (!digits) return 0;
+        const num = Number(digits);
+        return isNaN(num) ? 0 : num;
+    },
+
+    // Định dạng số hiển thị có dấu chấm tài chính (VD: 4.986.981.167)
+        // Định dạng số chuẩn tài chính Việt Nam (dấu chấm ngăn cách hàng nghìn: 4.986.981.167)
+    formatNumberInput(val) {
+        if (val === undefined || val === null || val === '') return '';
+        const digits = String(val).replace(/\D/g, '');
+        if (!digits) return '';
+        // Phân tách hàng nghìn bằng dấu chấm thuần túy, không phụ thuộc locale trình duyệt
+        return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    },
+
+    // Chuyển đổi mọi định dạng ngày sang yyyy-MM-dd để gán vào input date
+    toInputDateFormat(dateStr) {
+        if (!dateStr) return '2026-12-31';
+        const str = String(dateStr).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+        if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(str)) {
+            const parts = str.split('/');
+            return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+        }
+        return '2026-12-31';
+    },
+
+    getNextPackageCode(projectCode) {
+        const pkgs = (this.packageList || []).filter(p => p.projectCode === projectCode);
+        let maxNum = 0;
+        pkgs.forEach(p => {
+            const m = String(p.packageCode || '').match(/G(\d+)/i);
+            if (m && m[1]) {
+                const num = parseInt(m[1], 10);
+                if (num > maxNum) maxNum = num;
+            }
+        });
+        const nextNum = String(maxNum + 1).padStart(2, '0');
+        return `${projectCode}-G${nextNum}`;
+    },
+
+    // Lấy số lượng gói thầu thực tế tính động theo projectCode
+    getProjectPackageCount(projectCode) {
+        if (!this.packageList) return 0;
+        return this.packageList.filter(p => p.projectCode === projectCode).length;
+    },
+
+    // State cho Modal Thêm Gói Thầu Mới
+    showAddPackageModal: false,
+    newPackageForm: {
+        packageCode: '',
+        projectCode: '',
+        packageName: '',
+        shortName: '',
+        packageType: 'Tư vấn',
+        methodCode: 'CDT-RG',
+        budget: 0,
+        duration: '30 ngày',
+        biddingDuration: '45 ngày',
+        legalBase: '',
+        nd349Check: '',
+        note: '',
+        workflowCode: 'QT-CDT-RG'
+    },
+
+    // State cho Modal Sao Chép Gói Thầu Sang Dự Án Khác
+    showCopyPackageModal: false,
+    copyPackageForm: {
+        sourcePkgCode: '',
+        sourcePkgName: '',
+        sourceProjectCode: '',
+        sourceMethodCode: '',
+        sourceBudget: 0,
+        sourceDuration: '',
+        sourceBiddingDuration: '',
+        sourceStepCount: 0,
+        targetProjectCode: '',
+        newPkgCode: '',
+        newPkgName: '',
+        newBudget: 0,
+        newDuration: '',
+        newBiddingDuration: '',
+        resetStatus: true
+    },
+
+
+    // Khởi tạo Module Dự án (Tốc độ cao 0ms, không blocking thread)
+    initProjectsModule() {
+        if (this._projectsInitialized) return;
+        this._projectsInitialized = true;
+
+        // 1. Nạp tức thì từ window.PROJECTS_SEED_DATA (Client-side Seed Data)
+        const seed = window.PROJECTS_SEED_DATA || (typeof PROJECTS_SEED_DATA !== 'undefined' ? PROJECTS_SEED_DATA : null);
+        if (seed) {
+            if (!this.projectList || this.projectList.length === 0) {
+                this.projectList = (seed.projects || []).map(p => ({ ...p }));
+            }
+            if (!this.packageList || this.packageList.length === 0) {
+                this.packageList = (seed.packages || []).map(p => ({ ...p }));
+            }
+            if (!this.checklistData || this.checklistData.length === 0) {
+                this.checklistData = (seed.checklist || []).map(c => ({
+                    ...c,
+                    isApplied: c.isApplied !== false
+                }));
+            }
+            if (!this.templateWorkflows || this.templateWorkflows.length === 0) {
+                this.templateWorkflows = (seed.masterWorkflows || []).map(w => ({
+                    ...w,
+                    isApplied: w.isApplied !== false
+                }));
+            }
+            if (!this.projectCategories || Object.keys(this.projectCategories).length === 0) {
+                this.projectCategories = seed.categories || {};
+            }
+            // Đồng bộ số gói thầu và hạn chót cho từng dự án
+            this.projectList.forEach(p => {
+                p.packageCount = this.getProjectPackageCount(p.code);
+                if (!p.deadlineDate) p.deadlineDate = '2026-12-31';
+            });
+            this.invalidateStatsCache();
+        }
+
+        // 2. Tải nền bất đồng bộ dữ liệu mới nhất từ Google Apps Script (không làm chậm giao diện)
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            setTimeout(() => {
+                google.script.run
+                    .withSuccessHandler(res => {
+                        if (res && res.success && res.data) {
+                            if (res.data.projects && res.data.projects.length > 0) this.projectList = res.data.projects;
+                            if (res.data.packages && res.data.packages.length > 0) this.packageList = res.data.packages;
+                            this.projectList.forEach(p => {
+                                p.packageCount = this.getProjectPackageCount(p.code);
+                                if (!p.deadlineDate) p.deadlineDate = '2026-12-31';
+                            });
+                            if (res.data.checklist && res.data.checklist.length > 0) {
+                                this.checklistData = res.data.checklist.map(c => ({
+                                    ...c,
+                                    isApplied: c.isApplied !== false
+                                }));
+                                this.checkAndFixCbdt10_1Position();
+                            }
+                            if (res.data.masterWorkflows && res.data.masterWorkflows.length > 0) {
+                                this.templateWorkflows = res.data.masterWorkflows.map(w => ({
+                                    ...w,
+                                    isApplied: w.isApplied !== false
+                                }));
+                            }
+                            if (res.data.categories) this.projectCategories = res.data.categories;
+                            this.invalidateStatsCache();
+                        }
+                    })
+                    .withFailureHandler(err => {
+                        console.warn('Lấy dữ liệu dự án từ server thất bại, đang dùng dữ liệu cục bộ:', err);
+                    })
+                    .fetchProjectsData();
+            }, 100);
+        }
+    },
+
+    // ==================== CÁC HÀM TÍNH TOÁN & THỐNG KÊ (KPI) ====================
+
+    get selectedProject() {
+        return this.projectList.find(p => p.code === this.selectedProjectCode) || this.projectList[0] || {};
+    },
+
+    get projectPackages() {
+        if (!this.selectedProjectCode) return [];
+        return this.packageList.filter(p => p.projectCode === this.selectedProjectCode);
+    },
+
+    get totalProjectsCount() {
+        return this.projectList.length;
+    },
+
+    get totalPackagesCount() {
+        return this.packageList.length;
+    },
+
+    get totalProjectsBudget() {
+        return this.packageList.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+    },
+
+    get overallProgressPercent() {
+        const activeSteps = this.checklistData.filter(s => s.isApplied !== false);
+        if (activeSteps.length === 0) return 0;
+        const done = activeSteps.filter(s => s.status === 'Hoàn thành' || s.status === 'Đã thực hiện').length;
+        return Math.round((done / activeSteps.length) * 100);
+    },
+
+    get totalNeedReviewSteps() {
+        return this.checklistData.filter(s => s.isApplied !== false && (s.status === 'Cần cập nhật' || s.status === 'Cần xem xét')).length;
+    },
+
+    // Tính toán tiến độ động cho từng dự án (CHỈ TÍNH TRÊN BƯỚC ĐƯỢC ÁP DỤNG, CÓ CACHE TỐC ĐỘ CAO O(1))
+    calcProjectStats(projectCode) {
+        if (!this._projectStatsCache) this._projectStatsCache = {};
+        if (this._projectStatsCache[projectCode]) {
+            return this._projectStatsCache[projectCode];
+        }
+
+        const allSteps = (this.checklistData || []).filter(c => c.projectCode === projectCode);
+        const pkgs = (this.packageList || []).filter(p => p.projectCode === projectCode);
+        
+        // Lọc bước ĐƯỢC ÁP DỤNG
+        const appliedSteps = allSteps.filter(s => s.isApplied !== false);
+        const completed = appliedSteps.filter(s => s.status === 'Hoàn thành' || s.status === 'Đã thực hiện').length;
+        const inProgress = appliedSteps.filter(s => s.status === 'Đang thực hiện' || s.status === 'Kế hoạch').length;
+        const needReview = appliedSteps.filter(s => s.status === 'Cần cập nhật' || s.status === 'Cần xem xét').length;
+        const pending = appliedSteps.filter(s => s.status === 'Chưa thực hiện').length;
+        const percent = appliedSteps.length > 0 ? Math.round((completed / appliedSteps.length) * 100) : 0;
+        const budget = pkgs.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+
+        const res = {
+            totalSteps: appliedSteps.length,
+            allStepsCount: allSteps.length,
+            unappliedCount: allSteps.length - appliedSteps.length,
+            completed,
+            inProgress,
+            needReview,
+            pending,
+            percent,
+            packageCount: pkgs.length,
+            budget
+        };
+        this._projectStatsCache[projectCode] = res;
+        return res;
+    },
+
+    // Tính toán tiến độ theo từng gói thầu (CÓ CACHE TỐC ĐỘ CAO O(1))
+    calcPackageStats(pkgCode) {
+        if (!this._packageStatsCache) this._packageStatsCache = {};
+        if (this._packageStatsCache[pkgCode]) {
+            return this._packageStatsCache[pkgCode];
+        }
+
+        const allSteps = (this.checklistData || []).filter(c => c.packageCode === pkgCode && c.isApplied !== false);
+        const completed = allSteps.filter(s => s.status === 'Hoàn thành' || s.status === 'Đã thực hiện').length;
+        const percent = allSteps.length > 0 ? Math.round((completed / allSteps.length) * 100) : 0;
+        const res = {
+            total: allSteps.length,
+            totalSteps: allSteps.length,
+            completed,
+            percent
+        };
+        this._packageStatsCache[pkgCode] = res;
+        return res;
+    },
+
+    // Lọc danh sách dự án ở Trang 1
+    getFilteredProjects() {
+        let list = this.projectList || [];
+        if (this.overviewTypeFilter !== 'ALL') {
+            list = list.filter(p => p.typeCode === this.overviewTypeFilter);
+        }
+        if (this.overviewDeptFilter !== 'ALL') {
+            list = list.filter(p => p.investor && p.investor.includes(this.overviewDeptFilter));
+        }
+        if (this.overviewSearchQuery && this.overviewSearchQuery.trim()) {
+            const q = this.overviewSearchQuery.trim().toLowerCase();
+            list = list.filter(p => 
+                (p.name && p.name.toLowerCase().includes(q)) ||
+                (p.shortName && p.shortName.toLowerCase().includes(q)) ||
+                (p.code && p.code.toLowerCase().includes(q))
+            );
+        }
+        return list;
+    },
+
+    // Lọc Checklist ở Trang 2 (Có tùy chọn ẩn bước không áp dụng)
+    getFilteredChecklist() {
+        let list = this.checklistData.filter(c => c.projectCode === this.selectedProjectCode);
+
+        // Trong danh sách tiến độ, chỉ hiển thị các bước được áp dụng (cấu hình áp dụng chỉ thuộc về Mẫu)
+        list = list.filter(c => c.isApplied !== false);
+
+        // Lọc theo gói thầu
+        if (this.selectedPackageCode !== 'ALL') {
+            if (this.selectedPackageCode === 'COMMON') {
+                list = list.filter(c => !c.packageCode || c.packageCode === '');
+            } else {
+                list = list.filter(c => c.packageCode === this.selectedPackageCode);
+            }
+        }
+
+        // Lọc theo giai đoạn
+        if (this.detailStageFilter !== 'ALL') {
+            list = list.filter(c => c.stage && c.stage.includes(this.detailStageFilter));
+        }
+
+        // Lọc theo trạng thái
+        if (this.detailStatusFilter !== 'ALL') {
+            list = list.filter(c => c.status === this.detailStatusFilter);
+        }
+
+        // Tìm kiếm từ khóa
+        if (this.detailSearchQuery && this.detailSearchQuery.trim()) {
+            const q = this.detailSearchQuery.trim().toLowerCase();
+            list = list.filter(c => 
+                (c.stepName && c.stepName.toLowerCase().includes(q)) ||
+                (c.taskContent && c.taskContent.toLowerCase().includes(q)) ||
+                (c.docNumber && c.docNumber.toLowerCase().includes(q)) ||
+                (c.department && c.department.toLowerCase().includes(q)) ||
+                (c.leadPerson && c.leadPerson.toLowerCase().includes(q)) ||
+                (c.approver && c.approver.toLowerCase().includes(q))
+            );
+        }
+
+        return list;
+    },
+
+    selectProject(projectCode) {
+        this.selectedProjectCode = projectCode;
+        this.selectedPackageCode = 'ALL';
+        this.detailStageFilter = 'ALL';
+        this.detailStatusFilter = 'ALL';
+        this.projectsSubTab = 'detail';
+        this.checkAndFixCbdt10_1Position();
+    },
+
+    // Chọn gói thầu và cuộn mượt xuống bảng checklist
+    selectPackage(pkgCode) {
+        this.selectedPackageCode = pkgCode;
+        this.$nextTick(() => {
+            const el = document.getElementById('project-checklist-table-section');
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    },
+
+    // Tự động đổi căn cứ pháp lý & hạn mức khi đổi hình thức LCNT trong Modal
+    onPackageMethodChange() {
+        if (!this.editingPackage) return;
+        const m = this.editingPackage.methodCode;
+        const budget = Number(this.editingPackage.budget) || 0;
+
+        // 1. Căn cứ pháp lý áp dụng
+        const LEGAL_BASES = {
+            'CDT-RG': 'Khoản 2, 3, 4 Điều 78; Điều 80 NĐ 214/2025/NĐ-CP; NĐ 349/2026/NĐ-CP; Điều 23 Luật Đấu thầu (VBHN 74)',
+            'DTRR': 'Điều 21 Luật Đấu thầu (VBHN 74/VBHN-VPQH); Điều 98 NĐ 214/2025/NĐ-CP; NĐ 349/2026/NĐ-CP',
+            'DTRR-2T': 'Điều 21, Điều 31 Luật Đấu thầu; NĐ 214/2025/NĐ-CP (Đấu thầu rộng rãi 1 giai đoạn 2 túi hồ sơ)',
+            'CHCT': 'Điều 24 Luật Đấu thầu (VBHN 74); NĐ 214/2025/NĐ-CP; khoản 1 Điều 45 Luật ĐT sửa bởi NĐ 349',
+            'CDT-TT': 'Điều 23 Luật Đấu thầu; Điều 78, Điều 79 NĐ 214/2025/NĐ-CP (sửa bởi NĐ 349/2026/NĐ-CP)',
+            'MS100': 'Khoản 4 Điều 80 NĐ 214/2025/NĐ-CP (sửa đổi bởi NĐ 349/2026/NĐ-CP nâng hạn mức lên 100 triệu)',
+            'MSTT': 'Điều 25 Luật Đấu thầu (VBHN 74); NĐ 214/2025/NĐ-CP'
+        };
+        if (LEGAL_BASES[m]) {
+            this.editingPackage.legalBase = LEGAL_BASES[m];
+        }
+
+        // 2. Đánh giá hạn mức NĐ 349
+        const ND349_LIMITS = {
+            'CDT-RG': 'Hạn mức NĐ 349: Mua sắm TX ≤ 01 tỷ; Tư vấn DA ≤ 03 tỷ; Phi tư vấn/Hàng hóa/Xây lắp DA ≤ 05 tỷ',
+            'DTRR': 'Áp dụng chung, không giới hạn hạn mức tối đa theo Luật Đấu thầu',
+            'DTRR-2T': 'Áp dụng gói thầu có tính chất kỹ thuật cao / phức tạp',
+            'CHCT': 'Theo hạn mức Chào hàng cạnh tranh NĐ 214; thời gian chuẩn bị HSDT tối thiểu 05 ngày làm việc',
+            'CDT-TT': 'Áp dụng các trường hợp điểm e1 k2, điểm d, đ, e, g, h k5 và k6 Điều 78 NĐ 214 sửa bởi NĐ 349',
+            'MS100': 'Hạn mức ≤ 100 triệu đồng (NĐ 349 nâng từ 50tr lên 100tr)',
+            'MSTT': 'Áp dụng mua sắm trực tiếp đối với gói thầu tương tự đã ký hợp đồng trước đó'
+        };
+        if (ND349_LIMITS[m]) {
+            this.editingPackage.nd349Check = ND349_LIMITS[m];
+        }
+
+        // 3. Gợi ý ghi chú theo quy trình mẫu mới
+        const WORKFLOW_NAMES = {
+            'CDT-RG': 'Quy trình Chỉ định thầu rút gọn (12 bước chuẩn hóa theo NĐ 349)',
+            'DTRR': 'Quy trình Đấu thầu rộng rãi qua mạng 1 túi HS (19 bước chuẩn hóa)',
+            'DTRR-2T': 'Quy trình Đấu thầu rộng rãi qua mạng 2 túi HS (24 bước chuẩn hóa)',
+            'CHCT': 'Quy trình Chào hàng cạnh tranh qua mạng (19 bước chuẩn hóa)',
+            'CDT-TT': 'Quy trình Chỉ định thầu thông thường (12 bước chuẩn hóa)',
+            'MS100': 'Quy trình Mua sắm nhỏ ≤ 100 triệu (4 bước đơn giản hóa)',
+            'MSTT': 'Quy trình Mua sắm trực tiếp (6 bước chuẩn hóa)'
+        };
+        if (WORKFLOW_NAMES[m]) {
+            this.editingPackage.note = WORKFLOW_NAMES[m];
+        }
+    },
+
+    // Kiểm tra có bước nào đang được điền ngày tự động hay không
+    hasAutoFilledDates() {
+        return this.checklistData.some(c => c.projectCode === this.selectedProjectCode && c._isAutoFilled);
+    },
+
+    // Tự động tính toán và điền ngày cho các bước chưa có ngày theo quy định thầu & deadline dự án
+    autoFillChecklistDates(targetPkgCode) {
+        const pkgCode = targetPkgCode || (this.selectedPackageCode !== 'ALL' ? this.selectedPackageCode : null);
+        const prj = this.selectedProject;
+        const projectDeadline = prj.deadlineDate || '2026-12-31';
+
+        // Lấy danh sách các bước của gói (hoặc của dự án)
+        let steps = this.checklistData.filter(c => c.projectCode === this.selectedProjectCode && c.isApplied !== false);
+        if (pkgCode && pkgCode !== 'ALL') {
+            steps = steps.filter(c => c.packageCode === pkgCode);
+        }
+
+        if (steps.length === 0) {
+            alert('Không có bước công việc nào để điền ngày!');
+            return;
+        }
+
+        // Tìm bước gần nhất đã có ngày
+        let lastDateStep = null;
+        for (let i = steps.length - 1; i >= 0; i--) {
+            if (steps[i].date && steps[i].date.trim() && !steps[i]._isAutoFilled) {
+                lastDateStep = steps[i];
+                break;
+            }
+        }
+
+        let startDate = new Date();
+        if (lastDateStep && lastDateStep.date) {
+            const d = new Date(lastDateStep.date);
+            if (!isNaN(d.getTime())) startDate = d;
+        }
+
+        const endDate = new Date(projectDeadline);
+        if (isNaN(endDate.getTime())) {
+            alert('Mốc deadline dự án không hợp lệ: ' + projectDeadline);
+            return;
+        }
+
+        // Các bước chưa có ngày thực tế
+        const emptySteps = steps.filter(s => !s.date || s._isAutoFilled);
+        if (emptySteps.length === 0) {
+            alert('Tất cả các bước đều đã có ngày thực tế!');
+            return;
+        }
+
+        const startTimestamp = startDate.getTime();
+        const endTimestamp = endDate.getTime();
+
+        if (endTimestamp <= startTimestamp) {
+            alert(`Hạn deadline hoàn thành dự án (${projectDeadline}) phải lớn hơn ngày của bước gần nhất (${startDate.toISOString().slice(0, 10)})!`);
+            return;
+        }
+
+        const totalDiffDays = Math.max(1, Math.floor((endTimestamp - startTimestamp) / (1000 * 60 * 60 * 24)));
+        const stepInterval = Math.max(1, Math.floor(totalDiffDays / emptySteps.length));
+
+        let currentDayOffset = 0;
+        const updatedSteps = [];
+
+        emptySteps.forEach((s, idx) => {
+            if (s._originalDate === undefined) {
+                s._originalDate = s.date || '';
+            }
+            s._isAutoFilled = true;
+
+            let stepDate;
+            if (idx === emptySteps.length - 1) {
+                // Bước cuối cùng đúng mốc deadline dự án
+                stepDate = new Date(endDate);
+            } else {
+                currentDayOffset += stepInterval;
+                stepDate = new Date(startTimestamp + currentDayOffset * 24 * 60 * 60 * 1000);
+            }
+
+            const yyyy = stepDate.getFullYear();
+            const mm = String(stepDate.getMonth() + 1).padStart(2, '0');
+            const dd = String(stepDate.getDate()).padStart(2, '0');
+            s.date = `${yyyy}-${mm}-${dd}`;
+            if (!s.status || s.status === 'Chưa thực hiện') {
+                s.status = 'Kế hoạch';
+            }
+            updatedSteps.push(s);
+        });
+
+        this.triggerToast(`Đã tự động tính toán và điền ngày cho ${emptySteps.length} bước (Hạn chót: ${projectDeadline})!`);
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run.batchUpdateChecklistDates(updatedSteps.map(s => ({ id: s.id, date: s.date, status: s.status })));
+        }
+    },
+
+    // Hủy các ngày vừa tự động điền
+    cancelAutoFilledDates(targetPkgCode) {
+        const pkgCode = targetPkgCode || (this.selectedPackageCode !== 'ALL' ? this.selectedPackageCode : null);
+        let steps = this.checklistData.filter(c => c.projectCode === this.selectedProjectCode && c._isAutoFilled);
+        if (pkgCode && pkgCode !== 'ALL') {
+            steps = steps.filter(c => c.packageCode === pkgCode);
+        }
+
+        if (steps.length === 0) {
+            alert('Không có bước nào được điền ngày tự động để hủy!');
+            return;
+        }
+
+        const clearedSteps = [];
+        steps.forEach(s => {
+            s.date = s._originalDate || '';
+            delete s._isAutoFilled;
+            delete s._originalDate;
+            if (s.status === 'Kế hoạch') {
+                s.status = 'Chưa thực hiện';
+            }
+            clearedSteps.push(s);
+        });
+
+        this.triggerToast(`Đã hủy tự động điền ngày cho ${clearedSteps.length} bước!`);
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run.batchUpdateChecklistDates(clearedSteps.map(s => ({ id: s.id, date: s.date, status: s.status })));
+        }
+    },
+
+    // Cập nhật mốc deadline hoàn thành dự án
+    updateProjectDeadline(newDeadline) {
+        if (!newDeadline) return;
+        const prj = this.selectedProject;
+        prj.deadlineDate = newDeadline;
+        this.triggerToast(`Đã cập nhật Deadline dự án: ${newDeadline}`);
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run.saveProjectProperties(prj);
+        }
+    },
+
+    // Mở Modal Sửa thông tin Gói thầu
+    openEditPackageModal(pkgCode) {
+        const code = pkgCode || this.selectedPackageCode;
+        const pkg = this.packageList.find(p => p.packageCode === code);
+        if (!pkg) {
+            alert('Không tìm thấy thông tin gói thầu: ' + code);
+            return;
+        }
+        this.editingPackage = JSON.parse(JSON.stringify(pkg));
+        if (!this.editingPackage.biddingDuration) {
+            this.editingPackage.biddingDuration = this.editingPackage.methodCode === 'CDT-RG' ? '30 ngày' : (this.editingPackage.methodCode === 'MS100' ? '15 ngày' : '45 ngày');
+        }
+        if (!this.editingPackage.duration) {
+            this.editingPackage.duration = '30 ngày';
+        }
+        this.editingPackage._originalMethodCode = pkg.methodCode;
+        this.showEditPackageModal = true;
+    },
+
+    // Đóng Modal Sửa Gói thầu
+    closeEditPackageModal() {
+        this.showEditPackageModal = false;
+        this.editingPackage = null;
+    },
+
+    // Lưu thông tin Gói thầu & Tự động đổi checklist khi đổi hình thức áp dụng
+    savePackageProperties() {
+        if (!this.editingPackage || !this.editingPackage.packageName) {
+            alert('Vui lòng nhập tên đầy đủ của gói thầu!');
+            return;
+        }
+        this.editingPackage.budget = this.cleanNumber(this.editingPackage.budget);
+
+        const pkgCode = this.editingPackage.packageCode;
+        const isMethodChanged = this.editingPackage.methodCode !== this.editingPackage._originalMethodCode;
+        let newChecklist = null;
+
+        if (isMethodChanged) {
+            const confirmChange = confirm(
+                'Bạn đang thay đổi hình thức LCNT từ "' + this.editingPackage._originalMethodCode + '" sang "' + this.editingPackage.methodCode + '".\n\nHệ thống sẽ tự động TẠO LẠI toàn bộ các bước checklist của gói thầu này theo quy trình mẫu chuẩn mới. Bạn có chắc chắn muốn áp dụng?'
+            );
+            if (!confirmChange) {
+                return;
+            }
+
+            // Ánh xạ Hình thức LCNT sang Mã quy trình mẫu
+            const METHOD_TO_WORKFLOW = {
+                'CDT-RG': 'QT-CDT-RG',
+                'DTRR': 'QT-DTRR-1T',
+                'DTRR-1T': 'QT-DTRR-1T',
+                'DTRR-2T': 'QT-DTRR-2T',
+                'CHCT': 'QT-CHCT',
+                'CDT-TT': 'QT-CDT-TT',
+                'MSTT': 'QT-MSTT',
+                'MS100': 'QT-MS100'
+            };
+
+            const targetWfCode = METHOD_TO_WORKFLOW[this.editingPackage.methodCode] || this.editingPackage.workflowCode || 'QT-CDT-RG';
+            this.editingPackage.workflowCode = targetWfCode;
+
+            // Lấy các bước mẫu chuẩn (chỉ lấy bước có isApplied !== false trong mẫu)
+            const templateSteps = this.templateWorkflows.filter(w => w.workflowCode === targetWfCode && w.isApplied !== false);
+
+            if (templateSteps.length > 0) {
+                // Xóa bước cũ của riêng gói này khỏi checklistData
+                this.checklistData = this.checklistData.filter(c => c.packageCode !== pkgCode);
+
+                // Sinh danh sách bước mới cho gói thầu theo mẫu
+                newChecklist = templateSteps.map((ts, idx) => ({
+                    id: 'CL_' + pkgCode.replace(/[^a-zA-Z0-9]/g, '') + '_' + (idx + 1) + '_' + Date.now().toString().slice(-4),
+                    projectCode: this.editingPackage.projectCode,
+                    packageCode: pkgCode,
+                    stage: 'Lựa chọn nhà thầu',
+                    workflowCode: targetWfCode,
+                    stepCode: ts.stepCode,
+                    stepName: ts.stepName,
+                    taskContent: ts.stepName,
+                    department: ts.assignedTo || 'Chủ đầu tư',
+                    leadPerson: '',
+                    collabPerson: '',
+                    approver: ts.approvedBy || '',
+                    date: '',
+                    docNumber: '',
+                    status: 'Chưa thực hiện',
+                    legalBase: ts.lawRef || '',
+                    docForm: ts.formDoc || '',
+                    note: '',
+                    deadlineConstraint: ts.deadlineConstraint || '',
+                    isRequired: ts.isRequired || 'Bắt buộc',
+                    publishOnline: ts.publishOnline || 'Không',
+                    newInNd349: ts.newInNd349 || '',
+                    classification: ts.classification || '',
+                    isApplied: true
+                }));
+
+                this.checklistData.push(...newChecklist);
+            }
+        }
+
+        // Cập nhật package trong packageList
+        const idx = this.packageList.findIndex(p => p.packageCode === pkgCode);
+        if (idx !== -1) {
+            this.packageList[idx] = JSON.parse(JSON.stringify(this.editingPackage));
+        }
+
+        const updatedPkg = JSON.parse(JSON.stringify(this.editingPackage));
+        this.showEditPackageModal = false;
+        this.editingPackage = null;
+
+        this.triggerToast(
+            isMethodChanged && newChecklist
+                ? 'Đã lưu gói [' + pkgCode + '] và tạo lại ' + newChecklist.length + ' bước checklist theo mẫu mới!'
+                : 'Đã lưu thông tin gói thầu [' + pkgCode + '] thành công!'
+        );
+
+        // Đồng bộ lên Google Apps Script
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('Package synced on server:', res);
+                })
+                .withFailureHandler(err => {
+                    console.error('Lỗi khi lưu gói thầu:', err);
+                })
+                .savePackageWithChecklist(updatedPkg, newChecklist, this.currentUser);
+        }
+    },
+
+    // Mở Modal Sửa thuộc tính Dự án
+    openEditProjectModal(projectCode) {
+        const code = projectCode || this.selectedProjectCode;
+        const prj = this.projectList.find(p => p.code === code);
+        if (!prj) {
+            alert('Không tìm thấy thông tin dự án: ' + code);
+            return;
+        }
+        this.editingProject = JSON.parse(JSON.stringify(prj));
+        if (this.editingProject.num === undefined) {
+            this.editingProject.num = this.editingProject.code.replace('DA', '');
+        }
+        if (this.editingProject.budgetTotal === undefined) {
+            this.editingProject.budgetTotal = 0;
+        }
+        // Luôn tính động số lượng gói thầu của dự án
+        this.editingProject.packageCount = this.getProjectPackageCount(this.editingProject.code);
+        // Định dạng chuẩn yyyy-MM-dd cho input date
+        this.editingProject.deadlineDate = this.toInputDateFormat(this.editingProject.deadlineDate);
+        this.showEditProjectModal = true;
+    },
+
+    // Đóng Modal Sửa thuộc tính Dự án
+    closeEditProjectModal() {
+        this.showEditProjectModal = false;
+        this.editingProject = null;
+    },
+
+    // Lưu thuộc tính Dự án
+    saveProjectProperties() {
+        if (!this.editingProject || !this.editingProject.name) {
+            alert('Vui lòng nhập tên đầy đủ của dự án!');
+            return;
+        }
+        this.editingProject.budgetTotal = this.cleanNumber(this.editingProject.budgetTotal);
+        this.editingProject.packageCount = this.getProjectPackageCount(this.editingProject.code);
+        if (!this.editingProject.deadlineDate) {
+            this.editingProject.deadlineDate = '2026-12-31';
+        }
+
+        const idx = this.projectList.findIndex(p => p.code === this.editingProject.code);
+        if (idx !== -1) {
+            this.projectList[idx] = JSON.parse(JSON.stringify(this.editingProject));
+        }
+
+        const updatedProject = JSON.parse(JSON.stringify(this.editingProject));
+        this.showEditProjectModal = false;
+        this.editingProject = null;
+
+        if (typeof this.triggerToast === 'function') {
+            this.triggerToast('Đã lưu thuộc tính dự án ' + updatedProject.code + ' thành công!');
+        }
+
+        // Đồng bộ lên Google Apps Script & Cache
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('Project updated on server:', res);
+                })
+                .withFailureHandler(err => {
+                    console.error('Lỗi khi lưu thuộc tính dự án:', err);
+                })
+                .saveProjectProperties(updatedProject);
+        }
+    },
+
+    // Cập nhật trạng thái trực tiếp của từng việc trong checklist
+    updateStepStatus(item, newStatus) {
+        if (!item || !newStatus) return;
+        const oldStatus = item.status;
+        this.invalidateStatsCache();
+        item.status = newStatus;
+        this.triggerToast(`Bước [${item.stepCode}]: Đã đổi sang "${newStatus}"`);
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('Step status updated on server:', res);
+                })
+                .withFailureHandler(err => {
+                    console.error('Lỗi cập nhật trạng thái bước:', err);
+                    item.status = oldStatus;
+                    this.triggerToast('Lỗi cập nhật trạng thái lên máy chủ!');
+                })
+                .updateChecklistStepStatus(item.id, newStatus, item.note, this.currentUser);
+        }
+    },
+
+    // Cập nhật ghi chú chung của từng việc trong checklist
+    updateStepNote(item, newNote) {
+        if (!item) return;
+        item.note = newNote;
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('Step note updated on server:', res);
+                })
+                .withFailureHandler(err => {
+                    console.error('Lỗi cập nhật ghi chú:', err);
+                })
+                .updateChecklistStepStatus(item.id, item.status, newNote, this.currentUser);
+        }
+    },
+
+    // Khởi tạo / Đồng bộ CSDL 4 Sheet vật lý trên Google Spreadsheet
+    initSheetsDatabase(forceRecreate = false) {
+        if (!confirm(forceRecreate 
+            ? 'Bạn có chắc chắn muốn TÁI TẠO LẠI toàn bộ 4 bảng CSDL Module 6 trên Google Sheets (dữ liệu mẫu sẽ ghi đè)?' 
+            : 'Hệ thống sẽ kiểm tra và tạo 4 bảng CSDL Module 6 (DM_DU_AN, DM_GOI_THAU, CHECKLIST_DU_AN, QUY_TRINH_MAU) trên Google Sheets nếu chưa có. Tiếp tục?')) {
+            return;
+        }
+
+        this.isSyncingDb = true;
+        this.triggerToast('Đang kết nối Google Sheets để khởi tạo CSDL...');
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    this.isSyncingDb = false;
+                    if (res && res.success) {
+                        alert(res.message || 'Khởi tạo CSDL Google Sheets thành công!');
+                        this.triggerToast('Đã khởi tạo thành công 4 Sheet CSDL trên Google Sheets!');
+                    } else {
+                        alert('Thông báo: ' + (res?.message || 'Có lỗi xảy ra'));
+                    }
+                })
+                .withFailureHandler(err => {
+                    this.isSyncingDb = false;
+                    alert('Lỗi khởi tạo CSDL: ' + err);
+                })
+                .setupProjectDatabaseSheets(forceRecreate);
+        } else {
+            this.isSyncingDb = false;
+            alert('Môi trường cục bộ không có kết nối Google Apps Script!');
+        }
+    },
+
+    // Mở rộng/thu gọn danh sách gói thầu của 1 dự án ở Trang 1
+    toggleOverviewProjectExpand(prjCode) {
+        if (this.expandedOverviewProjectCode === prjCode) {
+            this.expandedOverviewProjectCode = null;
+        } else {
+            this.expandedOverviewProjectCode = prjCode;
+        }
+    },
+
+    // Lấy danh sách gói thầu thuộc một dự án
+    getPackagesByProject(prjCode) {
+        if (!prjCode) return [];
+        return this.packageList.filter(p => p.projectCode === prjCode);
+    },
+
+    // Lọc danh sách toàn bộ 39 gói thầu theo bộ lọc tổng quan
+    getFilteredOverviewPackages() {
+        let list = this.packageList || [];
+        if (this.overviewDeptFilter !== 'ALL') {
+            const projectCodes = this.projectList.filter(p => p.investor === this.overviewDeptFilter).map(p => p.code);
+            list = list.filter(pkg => projectCodes.includes(pkg.projectCode));
+        }
+        if (this.overviewTypeFilter !== 'ALL') {
+            const projectCodes = this.projectList.filter(p => p.typeCode === this.overviewTypeFilter).map(p => p.code);
+            list = list.filter(pkg => projectCodes.includes(pkg.projectCode));
+        }
+        if (this.overviewSearchQuery && this.overviewSearchQuery.trim()) {
+            const q = this.overviewSearchQuery.toLowerCase().trim();
+            list = list.filter(pkg => 
+                (pkg.packageCode && pkg.packageCode.toLowerCase().includes(q)) ||
+                (pkg.packageName && pkg.packageName.toLowerCase().includes(q)) ||
+                (pkg.shortName && pkg.shortName.toLowerCase().includes(q)) ||
+                (pkg.methodCode && pkg.methodCode.toLowerCase().includes(q)) ||
+                (pkg.projectCode && pkg.projectCode.toLowerCase().includes(q))
+            );
+        }
+        return list;
+    },
+
+    // Bật/tắt áp dụng nhanh bước trong Checklist dự án
+    toggleChecklistStepApplied(stepId) {
+        const item = this.checklistData.find(c => c.id === stepId);
+        if (!item) return;
+        this.invalidateStatsCache();
+        item.isApplied = !(item.isApplied !== false);
+        const statusText = item.isApplied ? 'áp dụng' : 'lược bỏ (không áp dụng)';
+        this.triggerToast(`Đã chuyển bước [${item.stepCode}] sang: ${statusText}`);
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run.saveChecklistStepToSheet(item, this.currentUser);
+        }
+    },
+
+    // ==================== CẤU HÌNH MẪU DỰ ÁN (TRANG 3) ====================
+
+    get uniqueTemplateCodes() {
+        const seen = new Set();
+        const list = [];
+        this.templateWorkflows.forEach(w => {
+            if (!seen.has(w.workflowCode)) {
+                seen.add(w.workflowCode);
+                list.push({ code: w.workflowCode, name: w.workflowName });
+            }
+        });
+        return list;
+    },
+
+    // Lọc danh sách bước của quy trình mẫu (kèm bộ lọc Áp dụng / Không áp dụng)
+    getTemplateSteps() {
+        let list = this.templateWorkflows.filter(w => w.workflowCode === this.selectedTemplateCode);
+
+        // Lọc theo tùy chọn áp dụng
+        if (this.templateApplyFilter === 'applied') {
+            list = list.filter(w => w.isApplied !== false);
+        } else if (this.templateApplyFilter === 'unapplied') {
+            list = list.filter(w => w.isApplied === false);
+        }
+
+        // Tìm kiếm
+        if (this.templateSearchQuery && this.templateSearchQuery.trim()) {
+            const q = this.templateSearchQuery.trim().toLowerCase();
+            list = list.filter(w => 
+                (w.stepName && w.stepName.toLowerCase().includes(q)) ||
+                (w.stepCode && w.stepCode.toLowerCase().includes(q)) ||
+                (w.lawRef && w.lawRef.toLowerCase().includes(q)) ||
+                (w.formDoc && w.formDoc.toLowerCase().includes(q))
+            );
+        }
+        return list.sort((a, b) => a.stepOrder - b.stepOrder);
+    },
+
+    // BẬT / TẮT ÁP DỤNG BƯỚC MẪU (1-CLICK TOGGLE)
+    toggleTemplateStepApplied(stepId) {
+        const st = this.templateWorkflows.find(w => w.id === stepId);
+        if (!st) return;
+        st.isApplied = !(st.isApplied !== false);
+        const statusText = st.isApplied ? 'BẬT ÁP DỤNG' : 'TẮT ÁP DỤNG (Không hiển thị trong quy trình)';
+        this.triggerToast(`Đã ${statusText} bước [${st.stepCode}]`);
+    },
+
+    // Mở popup Sửa Bước Quy Trình Mẫu
+    openEditTemplateStep(step) {
+        this.editingTemplateStep = JSON.parse(JSON.stringify(step));
+        if (this.editingTemplateStep.isApplied === undefined) {
+            this.editingTemplateStep.isApplied = true;
+        }
+        this.showEditTemplateStepModal = true;
+    },
+
+    // Lưu chỉnh sửa bước quy trình mẫu
+    saveTemplateStepEdit() {
+        if (!this.editingTemplateStep) return;
+        if (!this.editingTemplateStep.stepCode || !this.editingTemplateStep.stepName) {
+            alert('Vui lòng nhập Mã bước và Tên bước');
+            return;
+        }
+
+        const idx = this.templateWorkflows.findIndex(w => w.id === this.editingTemplateStep.id);
+        if (idx !== -1) {
+            this.templateWorkflows[idx] = JSON.parse(JSON.stringify(this.editingTemplateStep));
+            this.triggerToast(`Đã cập nhật cấu hình bước mẫu [${this.editingTemplateStep.stepCode}] thành công!`);
+        }
+
+        this.showEditTemplateStepModal = false;
+        this.editingTemplateStep = null;
+    },
+
+    openAddTemplateStep() {
+        const currentSteps = this.templateWorkflows.filter(w => w.workflowCode === this.selectedTemplateCode);
+        const maxOrder = currentSteps.reduce((max, s) => Math.max(max, s.stepOrder || 0), 0);
+        this.templateStepForm = {
+            id: 'QTM_NEW_' + Date.now(),
+            workflowCode: this.selectedTemplateCode,
+            workflowName: (this.uniqueTemplateCodes.find(t => t.code === this.selectedTemplateCode) || {}).name || this.selectedTemplateCode,
+            stepOrder: maxOrder + 1,
+            stepCode: '',
+            stepName: '',
+            assignedTo: '',
+            approvedBy: '',
+            outputDoc: '',
+            formDoc: '',
+            deadlineConstraint: '',
+            prevStepCode: '',
+            isRequired: 'Bắt buộc',
+            publishOnline: 'Không',
+            lawRef: '',
+            newInNd349: '',
+            isApplied: true
+        };
+        this.showAddTemplateStepModal = true;
+    },
+
+    saveTemplateStep() {
+        if (!this.templateStepForm.stepCode || !this.templateStepForm.stepName) {
+            alert('Vui lòng nhập Mã bước và Tên bước');
+            return;
+        }
+
+        if (this.templateStepForm.isApplied === undefined) {
+            this.templateStepForm.isApplied = true;
+        }
+
+        this.templateWorkflows.push(JSON.parse(JSON.stringify(this.templateStepForm)));
+        this.triggerToast(`Đã thêm bước [${this.templateStepForm.stepCode}] vào quy trình mẫu`);
+        this.showAddTemplateStepModal = false;
+    },
+
+    deleteTemplateStep(stepId) {
+        if (!confirm('Bạn có chắc chắn muốn xóa bước này khỏi quy trình mẫu?')) return;
+        this.templateWorkflows = this.templateWorkflows.filter(w => w.id !== stepId);
+        this.triggerToast('Đã xóa bước khỏi quy trình mẫu');
+    },
+
+    // ==================== CẬP NHẬT TIẾN ĐỘ BƯỚC CÔNG VIỆC THỰC TẾ ====================
+
+    
+    
+    // ==================== THÊM / XÓA BƯỚC CÔNG VIỆC TRONG DỰ ÁN (BẢO TOÀN MẪU GỐC) ====================
+    openAddChecklistStepModal(afterStep = null) {
+        const todayStr = new Date().toISOString().slice(0, 10);
+        let targetPkg = (this.selectedPackageCode && this.selectedPackageCode !== 'ALL' && this.selectedPackageCode !== 'COMMON') ? this.selectedPackageCode : '';
+        let targetStage = targetPkg ? 'Lựa chọn nhà thầu' : 'A. Chuẩn bị đầu tư';
+        let targetDept = (this.selectedProject && this.selectedProject.investor) ? this.selectedProject.investor : 'Cục KHCNTT';
+        let targetLead = this.currentUser ? this.currentUser.name : '';
+        let targetStepCode = 'CV-' + Date.now().toString().slice(-4);
+        let afterStepId = '';
+        let afterStepInfo = null;
+
+        if (afterStep && afterStep.id) {
+            afterStepId = afterStep.id;
+            afterStepInfo = {
+                id: afterStep.id,
+                stepCode: afterStep.stepCode || '',
+                stepName: afterStep.stepName || afterStep.taskContent || '',
+                packageCode: afterStep.packageCode || ''
+            };
+            if (afterStep.packageCode) targetPkg = afterStep.packageCode;
+            if (afterStep.stage) targetStage = afterStep.stage;
+            if (afterStep.department) targetDept = afterStep.department;
+            if (afterStep.leadPerson) targetLead = afterStep.leadPerson;
+            if (afterStep.stepCode) {
+                targetStepCode = afterStep.stepCode + '.1';
+            }
+        }
+
+        this.newChecklistStepForm = {
+            afterStepId: afterStepId,
+            afterStepInfo: afterStepInfo,
+            projectCode: this.selectedProjectCode,
+            packageCode: targetPkg,
+            stage: targetStage,
+            stepCode: targetStepCode,
+            stepName: '',
+            taskContent: '',
+            department: targetDept,
+            leadPerson: targetLead,
+            collabPerson: '',
+            approver: '',
+            date: todayStr,
+            docNumber: '',
+            status: 'Đang thực hiện',
+            legalBase: '',
+            docForm: '',
+            note: ''
+        };
+        this.showAddChecklistStepModal = true;
+    },
+
+    saveNewChecklistStep() {
+        if (!this.newChecklistStepForm.stepName || !this.newChecklistStepForm.stepName.trim()) {
+            alert('Vui lòng nhập Tên công việc!');
+            return;
+        }
+
+        const newStep = {
+            id: 'CL_CUSTOM_' + Date.now(),
+            projectCode: this.selectedProjectCode,
+            packageCode: this.newChecklistStepForm.packageCode || '',
+            stage: this.newChecklistStepForm.stage || 'Lựa chọn nhà thầu',
+            workflowCode: '',
+            stepCode: this.newChecklistStepForm.stepCode || ('CV-' + Date.now().toString().slice(-4)),
+            stepName: String(this.newChecklistStepForm.stepName).trim(),
+            taskContent: String(this.newChecklistStepForm.taskContent || this.newChecklistStepForm.stepName).trim(),
+            department: this.newChecklistStepForm.department || '',
+            leadPerson: this.newChecklistStepForm.leadPerson || '',
+            collabPerson: this.newChecklistStepForm.collabPerson || '',
+            approver: this.newChecklistStepForm.approver || '',
+            date: this.newChecklistStepForm.date || '',
+            docNumber: this.newChecklistStepForm.docNumber || '',
+            status: this.newChecklistStepForm.status || 'Đang thực hiện',
+            legalBase: this.newChecklistStepForm.legalBase || '',
+            docForm: this.newChecklistStepForm.docForm || '',
+            note: this.newChecklistStepForm.note || '',
+            isRequired: 'Bắt buộc',
+            publishOnline: 'Không',
+            isApplied: true,
+            isCustom: true
+        };
+
+        // Chèn vào vị trí ngay sau dòng đã chọn
+        const afterId = this.newChecklistStepForm.afterStepId;
+        let inserted = false;
+        if (afterId) {
+            const targetIdx = this.checklistData.findIndex(c => String(c.id).trim() === String(afterId).trim());
+            if (targetIdx !== -1) {
+                this.invalidateStatsCache();
+                this.checklistData.splice(targetIdx + 1, 0, newStep);
+                inserted = true;
+            }
+        }
+        if (!inserted) {
+            this.invalidateStatsCache();
+            this.checklistData.push(newStep);
+        }
+
+        this.showAddChecklistStepModal = false;
+        const msg = (afterId && this.newChecklistStepForm.afterStepInfo)
+            ? 'Đã chèn việc mới [' + newStep.stepCode + '] ngay sau bước [' + (this.newChecklistStepForm.afterStepInfo.stepCode || '') + '] thành công!'
+            : 'Đã thêm việc mới [' + newStep.stepCode + '] vào dự án thành công!';
+        this.triggerToast(msg);
+
+        newStep.afterStepId = afterId || '';
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('New step saved to sheet:', res);
+                })
+                .saveChecklistStepToSheet(newStep, afterId, this.currentUser);
+        }
+    },
+
+    deleteChecklistStep(item) {
+        if (!item) return;
+        const itemName = item.stepName || item.taskContent || item.stepCode;
+        if (!confirm('Bạn có chắc chắn muốn xóa việc [' + item.stepCode + ' - ' + itemName + '] khỏi dự án này?\n\n(LƯU Ý: Thao tác này chỉ xóa việc trong dự án hiện tại, hoàn toàn KHÔNG làm thay đổi Mẫu dự án gốc).')) {
+            return;
+        }
+
+        const idx = this.checklistData.findIndex(c => c.id === item.id);
+        if (idx !== -1) {
+            this.invalidateStatsCache();
+            this.checklistData.splice(idx, 1);
+            this.triggerToast('Đã xóa việc [' + item.stepCode + '] khỏi dự án thành công!');
+
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(res => {
+                        console.log('Step deleted on server:', res);
+                    })
+                    .deleteChecklistStepFromSheet(item.id, this.currentUser);
+            }
+        }
+    },
+
+    openEditStep(step) {
+        this.editingStep = JSON.parse(JSON.stringify(step));
+        if (this.editingStep.isApplied === undefined) {
+            this.editingStep.isApplied = true;
+        }
+        this.showEditStepModal = true;
+    },
+
+    saveStep() {
+        if (!this.editingStep) return;
+
+        if (this.editingStep.docNumber && this.editingStep.docNumber.trim() !== '') {
+            if (this.editingStep.status === 'Chưa thực hiện' || this.editingStep.status === 'Cần cập nhật') {
+                this.editingStep.status = 'Hoàn thành';
+            }
+        }
+
+        const idx = this.checklistData.findIndex(s => s.id === this.editingStep.id);
+        if (idx !== -1) {
+            this.invalidateStatsCache();
+            this.checklistData[idx] = JSON.parse(JSON.stringify(this.editingStep));
+        }
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    if (res && res.success) {
+                        this.triggerToast('Đã lưu tiến độ bước công việc thành công');
+                    }
+                })
+                .withFailureHandler(err => {
+                    this.triggerToast('Lưu server thất bại: ' + err, 'error');
+                })
+                .saveChecklistStepToSheet(this.editingStep, this.currentUser);
+        } else {
+            this.triggerToast('Đã cập nhật tiến độ bước công việc (cục bộ)');
+        }
+
+        this.showEditStepModal = false;
+        this.editingStep = null;
+    },
+
+    checkAndFixCbdt10_1Position() {
+        if (!this.checklistData || this.checklistData.length === 0) return;
+        const targetStep = this.checklistData.find(c => c.stepCode === 'CBDT-10.1' || (c.stepName && c.stepName.includes('Tờ trình thẩm định lần 2')));
+        if (!targetStep) return;
+
+        const parentStep = this.checklistData.find(c => c.projectCode === targetStep.projectCode && c.stepCode === 'CBDT-10');
+        if (!parentStep) return;
+
+        const targetIdx = this.checklistData.findIndex(c => c.id === targetStep.id);
+        const parentIdx = this.checklistData.findIndex(c => c.id === parentStep.id);
+
+        if (targetIdx !== -1 && parentIdx !== -1 && targetIdx !== parentIdx + 1) {
+            const item = this.checklistData.splice(targetIdx, 1)[0];
+            const newIdx = this.checklistData.findIndex(c => c.id === parentStep.id) + 1;
+            this.checklistData.splice(newIdx, 0, item);
+            this.invalidateStatsCache();
+            this.syncPackageReorder(item);
+        }
+    },
+
+    // ==================== ĐỔI THỨ TỰ & DI CHUYỂN CÔNG VIỆC TRONG GÓI THẦU ====================
+    getPackageChecklistSteps(item) {
+        if (!item) return [];
+        const pkgCode = item.packageCode || '';
+        const prjCode = item.projectCode || this.selectedProjectCode;
+        return (this.checklistData || []).filter(c => 
+            c.projectCode === prjCode && 
+            ((!pkgCode && (!c.packageCode || c.packageCode === '')) || (pkgCode && c.packageCode === pkgCode)) &&
+            c.isApplied !== false
+        );
+    },
+
+    isFirstInPackage(item) {
+        const steps = this.getPackageChecklistSteps(item);
+        return steps.length === 0 || steps[0].id === item.id;
+    },
+
+    isLastInPackage(item) {
+        const steps = this.getPackageChecklistSteps(item);
+        return steps.length === 0 || steps[steps.length - 1].id === item.id;
+    },
+
+    moveChecklistStep(item, direction) {
+        if (!item || !direction) return;
+        const pkgSteps = this.getPackageChecklistSteps(item);
+        const curIdx = pkgSteps.findIndex(c => c.id === item.id);
+        if (curIdx === -1) return;
+
+        let targetStep = null;
+        if (direction === 'UP') {
+            if (curIdx <= 0) return;
+            targetStep = pkgSteps[curIdx - 1];
+        } else if (direction === 'DOWN') {
+            if (curIdx >= pkgSteps.length - 1) return;
+            targetStep = pkgSteps[curIdx + 1];
+        }
+
+        if (!targetStep) return;
+
+        const fromIdx = this.checklistData.findIndex(c => c.id === item.id);
+        const toIdx = this.checklistData.findIndex(c => c.id === targetStep.id);
+        if (fromIdx !== -1 && toIdx !== -1) {
+            const moved = this.checklistData.splice(fromIdx, 1)[0];
+            this.checklistData.splice(toIdx, 0, moved);
+            this.invalidateStatsCache();
+
+            const stepName = item.stepCode ? `[${item.stepCode}]` : (item.stepName || 'công việc');
+            const newPos = direction === 'UP' ? curIdx : curIdx + 2;
+            this.triggerToast(`Đã chuyển ${stepName} ${direction === 'UP' ? 'lên' : 'xuống'} vị trí ${newPos}!`);
+
+            this.syncPackageReorder(item);
+        }
+    },
+
+    moveChecklistStepToIndex(item, targetIndex1Based) {
+        if (!item) return;
+        const pkgSteps = this.getPackageChecklistSteps(item);
+        const curIdx = pkgSteps.findIndex(c => c.id === item.id);
+        if (curIdx === -1) return;
+
+        const targetIdx = targetIndex1Based - 1;
+        if (targetIdx < 0 || targetIdx >= pkgSteps.length || targetIdx === curIdx) return;
+
+        const targetStep = pkgSteps[targetIdx];
+        const fromIdx = this.checklistData.findIndex(c => c.id === item.id);
+        const toIdx = this.checklistData.findIndex(c => c.id === targetStep.id);
+
+        if (fromIdx !== -1 && toIdx !== -1) {
+            const moved = this.checklistData.splice(fromIdx, 1)[0];
+            this.checklistData.splice(toIdx, 0, moved);
+            this.invalidateStatsCache();
+
+            const stepName = item.stepCode ? `[${item.stepCode}]` : (item.stepName || 'công việc');
+            this.triggerToast(`Đã chuyển ${stepName} đến vị trí số ${targetIndex1Based}!`);
+
+            this.syncPackageReorder(item);
+        }
+    },
+
+    promptMoveChecklistStep(item) {
+        if (!item) return;
+        const pkgSteps = this.getPackageChecklistSteps(item);
+        const curIdx = pkgSteps.findIndex(c => c.id === item.id) + 1;
+        const pkgLabel = item.packageCode ? `gói thầu [${item.packageCode}]` : 'thủ tục chung';
+        const val = prompt(`Chuyển công việc [${item.stepCode || item.stepName}] trong ${pkgLabel}\n\nNhập số thứ tự mới muốn chuyển đến (từ 1 đến ${pkgSteps.length}):`, curIdx);
+        if (!val) return;
+        const target = parseInt(val, 10);
+        if (isNaN(target) || target < 1 || target > pkgSteps.length) {
+            alert(`Số thứ tự không hợp lệ! Vui lòng nhập số từ 1 đến ${pkgSteps.length}.`);
+            return;
+        }
+        if (target === curIdx) return;
+        this.moveChecklistStepToIndex(item, target);
+    },
+
+    onChecklistDragStart(e, item) {
+        this.draggedChecklistStep = item;
+        if (e.dataTransfer) {
+            e.dataTransfer.setData('text/plain', item.id);
+            e.dataTransfer.effectAllowed = 'move';
+        }
+    },
+
+    onChecklistDragOver(e, item) {
+        e.preventDefault();
+        if (this.draggedChecklistStep && item && this.draggedChecklistStep.id !== item.id) {
+            const isSamePkg = (!this.draggedChecklistStep.packageCode && !item.packageCode) || (this.draggedChecklistStep.packageCode === item.packageCode);
+            if (isSamePkg) {
+                this.dragOverChecklistStepId = item.id;
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                return;
+            }
+        }
+        this.dragOverChecklistStepId = null;
+    },
+
+    onChecklistDragLeave(e, item) {
+        if (this.dragOverChecklistStepId === item.id) {
+            this.dragOverChecklistStepId = null;
+        }
+    },
+
+    onChecklistDrop(e, targetItem) {
+        e.preventDefault();
+        this.dragOverChecklistStepId = null;
+        const sourceItem = this.draggedChecklistStep;
+        this.draggedChecklistStep = null;
+
+        if (!sourceItem || !targetItem || sourceItem.id === targetItem.id) return;
+
+        // Chỉ cho phép kéo thả đổi thứ tự trong CÙNG gói thầu
+        const isSamePkg = (!sourceItem.packageCode && !targetItem.packageCode) || (sourceItem.packageCode === targetItem.packageCode);
+        if (!isSamePkg) {
+            this.triggerToast('Chỉ cho phép kéo thả đổi thứ tự các việc trong cùng 1 gói thầu!', 'warning');
+            return;
+        }
+
+        const fromIdx = this.checklistData.findIndex(c => c.id === sourceItem.id);
+        const toIdx = this.checklistData.findIndex(c => c.id === targetItem.id);
+        if (fromIdx !== -1 && toIdx !== -1) {
+            const moved = this.checklistData.splice(fromIdx, 1)[0];
+            this.checklistData.splice(toIdx, 0, moved);
+            this.invalidateStatsCache();
+
+            const pkgSteps = this.getPackageChecklistSteps(targetItem);
+            const newPos = pkgSteps.findIndex(c => c.id === sourceItem.id) + 1;
+            const stepName = sourceItem.stepCode ? `[${sourceItem.stepCode}]` : (sourceItem.stepName || 'công việc');
+            this.triggerToast(`Đã chuyển ${stepName} đến vị trí ${newPos}!`);
+
+            this.syncPackageReorder(sourceItem);
+        }
+    },
+
+    syncPackageReorder(item) {
+        const pkgCode = item.packageCode || 'COMMON';
+        const prjCode = item.projectCode || this.selectedProjectCode;
+        const isSamePkg = (c) => (pkgCode === 'COMMON' || !pkgCode) ? (!c.packageCode || c.packageCode === '') : (c.packageCode === pkgCode);
+        const orderedStepIds = this.checklistData.filter(c => c.projectCode === prjCode && isSamePkg(c)).map(c => c.id);
+
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('Package reorder synced to sheet successfully:', res);
+                })
+                .withFailureHandler(err => {
+                    console.warn('Package reorder sync failed:', err);
+                })
+                .reorderPackageChecklist(prjCode, pkgCode, orderedStepIds, this.currentUser);
+        }
+    },
+
+
+    // Khởi tạo dự án mới từ mẫu chuẩn
+    openNewProjectModal() {
+        const nextNum = String(this.projectList.length + 1).padStart(2, '0');
+        this.newProjectForm = {
+            code: 'DA' + nextNum,
+            num: nextNum,
+            name: '',
+            shortName: '',
+            typeCode: 'LH01',
+            investor: 'Cục KHCNTT',
+            budgetTotal: 0,
+            packages: [
+                {
+                    packageCode: 'DA' + nextNum + '-G01',
+                    packageName: 'Gói thầu số 01',
+                    shortName: 'Gói 01',
+                    methodCode: 'CDT-RG',
+                    workflowCode: 'QT-CDT-RG',
+                    budget: 0
+                }
+            ]
+        };
+        this.showNewProjectModal = true;
+    },
+
+    addNewPackageToForm() {
+        const count = this.newProjectForm.packages.length + 1;
+        const gNum = String(count).padStart(2, '0');
+        this.newProjectForm.packages.push({
+            packageCode: `${this.newProjectForm.code}-G${gNum}`,
+            packageName: `Gói thầu số ${count}`,
+            shortName: `Gói ${gNum}`,
+            methodCode: 'CDT-RG',
+            workflowCode: 'QT-CDT-RG',
+            budget: 0
+        });
+    },
+
+    removePackageFromForm(idx) {
+        if (this.newProjectForm.packages.length <= 1) {
+            alert('Dự án phải có tối thiểu 1 gói thầu');
+            return;
+        }
+        this.newProjectForm.packages.splice(idx, 1);
+    },
+
+    createProjectFromTemplate() {
+        if (!this.newProjectForm.name) {
+            alert('Vui lòng nhập Tên dự án');
+            return;
+        }
+
+        const prjCode = this.newProjectForm.code;
+        const newPrj = {
+            code: prjCode,
+            num: this.newProjectForm.num,
+            name: this.newProjectForm.name,
+            shortName: this.newProjectForm.shortName || this.newProjectForm.name,
+            typeCode: this.newProjectForm.typeCode,
+            packageCount: this.newProjectForm.packages.length,
+            investor: this.newProjectForm.investor,
+            budgetTotal: this.newProjectForm.packages.reduce((sum, p) => sum + (Number(p.budget) || 0), 0),
+            currentStage: 'Khởi tạo',
+            note: 'Dự án mới tạo từ quy trình mẫu'
+        };
+
+        this.projectList.push(newPrj);
+
+        // Sinh gói thầu
+        this.newProjectForm.packages.forEach(pkg => {
+            this.packageList.push({
+                packageCode: pkg.packageCode,
+                projectCode: prjCode,
+                packageName: pkg.packageName,
+                shortName: pkg.shortName,
+                budget: Number(pkg.budget) || 0,
+                methodCode: pkg.methodCode,
+                workflowCode: pkg.workflowCode,
+                source: 'Tạo từ mẫu'
+            });
+
+            // Tự động sinh checklist từ QUY_TRINH_MAU tương ứng (CHỈ SINH BƯỚC isApplied !== false)
+            const stepsInWf = this.templateWorkflows.filter(w => w.workflowCode === pkg.workflowCode);
+            stepsInWf.forEach((step, sIdx) => {
+                this.checklistData.push({
+                    id: `CL_GEN_${prjCode}_${pkg.packageCode}_${sIdx + 1}`,
+                    projectCode: prjCode,
+                    packageCode: pkg.packageCode,
+                    stage: 'Lựa chọn nhà thầu',
+                    workflowCode: pkg.workflowCode,
+                    stepCode: step.stepCode,
+                    stepName: step.stepName,
+                    rawOrder: step.stepOrder,
+                    taskContent: step.stepName,
+                    department: step.assignedTo,
+                    leadPerson: '',
+                    approver: step.approvedBy,
+                    date: '',
+                    docNumber: '',
+                    status: 'Chưa thực hiện',
+                    legalBase: step.lawRef,
+                    docForm: step.formDoc,
+                    deadlineConstraint: step.deadlineConstraint,
+                    isRequired: step.isRequired,
+                    publishOnline: step.publishOnline,
+                    newInNd349: step.newInNd349,
+                    isApplied: step.isApplied !== false
+                });
+            });
+        });
+
+        // Nếu là LH01, sinh thêm các bước chuẩn bị đầu tư (QT-CBDT)
+        if (newPrj.typeCode === 'LH01') {
+            const cbdtSteps = this.templateWorkflows.filter(w => w.workflowCode === 'QT-CBDT');
+            cbdtSteps.forEach((step, sIdx) => {
+                this.checklistData.push({
+                    id: `CL_GEN_${prjCode}_CBDT_${sIdx + 1}`,
+                    projectCode: prjCode,
+                    packageCode: '',
+                    stage: 'A. Chuẩn bị đầu tư',
+                    workflowCode: 'QT-CBDT',
+                    stepCode: step.stepCode,
+                    stepName: step.stepName,
+                    rawOrder: step.stepOrder,
+                    taskContent: step.stepName,
+                    department: step.assignedTo,
+                    leadPerson: '',
+                    approver: step.approvedBy,
+                    date: '',
+                    docNumber: '',
+                    status: 'Chưa thực hiện',
+                    legalBase: step.lawRef,
+                    docForm: step.formDoc,
+                    deadlineConstraint: step.deadlineConstraint,
+                    isRequired: step.isRequired,
+                    publishOnline: step.publishOnline,
+                    newInNd349: step.newInNd349,
+                    isApplied: step.isApplied !== false
+                });
+            });
+        }
+
+        this.triggerToast(`Đã khởi tạo thành công Dự án [${prjCode}] kèm toàn bộ checklist công việc!`);
+        this.showNewProjectModal = false;
+        this.selectProject(prjCode);
+    },
+
+    // Xuất báo cáo Excel
+    exportProjectExcel() {
+        try {
+            if (typeof XLSX === 'undefined') {
+                alert('Thư viện SheetJS (XLSX) chưa sẵn sàng!');
+                return;
+            }
+
+            // Nếu đang ở tab Tổng quan (overview): Xuất danh sách toàn bộ dự án & gói thầu
+            if (this.projectsSubTab === 'overview') {
+                const projects = this.filteredProjects || this.projectList || [];
+                const excelRows = [];
+                let pIdx = 0;
+
+                projects.forEach(p => {
+                    pIdx++;
+                    const pkgs = this.getProjectPackages(p.code) || [];
+                    excelRows.push({
+                        'STT': pIdx,
+                        'Mã DA': p.code,
+                        'Tên dự án': p.name,
+                        'Tên viết tắt': p.shortName || '',
+                        'Loại hình': p.type || '',
+                        'Chủ đầu tư': p.investor || '',
+                        'Số gói thầu': this.formatExportNumber(pkgs.length || p.packageCount || 0),
+                        'Tổng ngân sách (VNĐ)': this.formatExportNumber(p.budget),
+                        'Hạn chót DA': this.formatDateDisplay(p.deadline) || '',
+                        'Giai đoạn': p.stage || '',
+                        'Trạng thái': p.status || '',
+                        'Năm thực hiện': p.year || '',
+                        'Ghi chú': p.note || ''
+                    });
+
+                    // Chi tiết các gói thầu thuộc dự án
+                    if (pkgs.length > 0) {
+                        pkgs.forEach((pkg, kIdx) => {
+                            excelRows.push({
+                                'STT': `${pIdx}.${kIdx + 1}`,
+                                'Mã DA': p.code,
+                                'Tên dự án': `[Gói thầu] ${pkg.packageName}`,
+                                'Tên viết tắt': pkg.packageCode,
+                                'Loại hình': pkg.biddingForm || 'Đấu thầu',
+                                'Chủ đầu tư': p.investor || '',
+                                'Số gói thầu': '-',
+                                'Tổng ngân sách (VNĐ)': this.formatExportNumber(pkg.budget || 0),
+                                'Hạn chót DA': this.formatDateDisplay(pkg.endDate) || '',
+                                'Giai đoạn': 'Thực hiện gói thầu',
+                                'Trạng thái': pkg.status || '',
+                                'Năm thực hiện': p.year || '',
+                                'Ghi chú': `TG TH HĐ: ${pkg.duration || '-'} ngày | TG LCNT: ${pkg.biddingDuration || '-'} ngày`
+                            });
+                        });
+                    }
+                });
+
+                const ws = XLSX.utils.json_to_sheet(excelRows);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Danh_Sach_Du_An_CNTT');
+                const fileName = `Danh_Sach_Du_An_CNTT_${new Date().toISOString().slice(0, 10)}.xlsx`;
+                XLSX.writeFile(wb, fileName);
+                this.triggerToast(`Đã xuất Excel danh sách dự án (${excelRows.length} dòng)!`);
+                return;
+            }
+
+            const currentPrj = this.selectedProject || {};
+            const items = this.getFilteredChecklist();
+
+            const excelRows = items.map((item, idx) => ({
+                'STT': idx + 1,
+                'ID': item.id,
+                'Mã dự án': item.projectCode,
+                'Mã gói thầu': item.packageCode || 'Chung',
+                'Giai đoạn': item.stage,
+                'Mã bước chuẩn': item.stepCode,
+                'Tên bước': item.stepName,
+                'Nội dung công việc thực tế': item.taskContent,
+                'Áp dụng': item.isApplied !== false ? 'Có' : 'Không',
+                'Đơn vị thực hiện': item.department,
+                'Chủ trì': item.leadPerson,
+                'Cấp phê duyệt/ký': item.approver,
+                'Ngày thực hiện': item.date,
+                'Số văn bản / Sản phẩm': item.docNumber,
+                'Trạng thái': item.status,
+                'Căn cứ pháp lý': item.legalBase,
+                'Mẫu văn bản TT 79/2025': item.docForm,
+                'Thời hạn / ràng buộc': item.deadlineConstraint,
+                'Đăng tải Hệ thống': item.publishOnline,
+                'Điểm mới NĐ 349/2026': item.newInNd349,
+                'Ghi chú chuẩn hoá': item.claudeNote || item.note
+            }));
+
+            const ws = XLSX.utils.json_to_sheet(excelRows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Tien_Do_Du_An');
+
+            const fileName = `Tien_do_${currentPrj.code || 'DuAn'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+            XLSX.writeFile(wb, fileName);
+            this.triggerToast(`Đã xuất báo cáo Excel: ${fileName}`);
+        } catch(e) {
+            alert('Lỗi xuất Excel: ' + e.message);
+        }
+    },
+
+    formatCurrency(val) {
+        if (!val || isNaN(val)) return '0 đ';
+        return Number(val).toLocaleString('vi-VN') + ' đ';
+    },
+
+    formatDateDisplay(dateStr) {
+        if (!dateStr) return '';
+        if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(dateStr)) return dateStr;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+            const parts = dateStr.split('-');
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+        return dateStr;
+    },
+
+    // Mở Modal Thêm Gói Thầu Mới (Tự động sinh mã tiếp theo)
+    openAddPackageModal() {
+        const prjCode = this.selectedProjectCode || (this.projectList[0] ? this.projectList[0].code : 'DA01');
+        const nextCode = this.getNextPackageCode(prjCode);
+
+        this.newPackageForm = {
+            packageCode: nextCode,
+            projectCode: prjCode,
+            packageName: '',
+            shortName: '',
+            packageType: 'Tư vấn',
+            methodCode: 'CDT-RG',
+            budget: 0,
+            duration: '30 ngày',
+            biddingDuration: '30 ngày',
+            legalBase: 'Hình thức đấu thầu theo khoản 4, Điều 78, NĐ214',
+            nd349Check: 'Trong hạn mức chỉ định thầu',
+            note: '',
+            workflowCode: 'QT-CDT-RG'
+        };
+        this.showAddPackageModal = true;
+    },
+
+    // Khi thay đổi Hình thức LCNT trong form Thêm gói thầu
+    onNewPackageMethodChange() {
+        const METHOD_TO_WORKFLOW = {
+            'CDT-RG': 'QT-CDT-RG',
+            'DTRR': 'QT-DTRR-1T',
+            'DTRR-1T': 'QT-DTRR-1T',
+            'DTRR-2T': 'QT-DTRR-2T',
+            'CHCT': 'QT-CHCT',
+            'CDT-TT': 'QT-CDT-TT',
+            'MSTT': 'QT-MSTT',
+            'MS100': 'QT-MS100'
+        };
+        this.newPackageForm.workflowCode = METHOD_TO_WORKFLOW[this.newPackageForm.methodCode] || 'QT-CDT-RG';
+    },
+
+    // Lưu tạo mới gói thầu kèm danh sách checklist từ mẫu
+    saveNewPackage() {
+        if (!this.newPackageForm.packageName || !this.newPackageForm.packageName.trim()) {
+            alert('Vui lòng nhập tên đầy đủ của gói thầu!');
+            return;
+        }
+        if (!this.newPackageForm.packageCode || !this.newPackageForm.packageCode.trim()) {
+            alert('Vui lòng nhập mã gói thầu!');
+            return;
+        }
+
+        this.newPackageForm.budget = this.cleanNumber(this.newPackageForm.budget);
+        const newPkg = JSON.parse(JSON.stringify(this.newPackageForm));
+        if (!newPkg.biddingDuration) newPkg.biddingDuration = '45 ngày';
+        if (!newPkg.duration) newPkg.duration = '30 ngày';
+
+        // 1. Cập nhật packageList cục bộ
+        this.packageList.push(newPkg);
+
+        // Cập nhật số lượng gói thầu của dự án
+        const prj = this.projectList.find(p => p.code === newPkg.projectCode);
+        if (prj) {
+            prj.packageCount = this.getProjectPackageCount(prj.code);
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run.saveProjectProperties(prj);
+            }
+        }
+
+        // 2. Lấy checklist mẫu tương ứng
+        const templateSteps = (this.templateWorkflows || []).filter(w => 
+            w.workflowCode === newPkg.workflowCode && w.isApplied !== false
+        );
+
+        const newSteps = [];
+        templateSteps.forEach((ts, idx) => {
+            const stepId = 'CL_' + newPkg.packageCode.replace(/[^a-zA-Z0-9]/g, '_') + '_' + String(idx + 1).padStart(2, '0');
+            newSteps.push({
+                id: stepId,
+                projectCode: newPkg.projectCode,
+                packageCode: newPkg.packageCode,
+                stage: 'B. Thực hiện dự án',
+                stepCode: ts.stepCode || ('BC-' + (idx + 1)),
+                stepName: ts.stepName || '',
+                taskContent: ts.taskContent || ts.stepName || '',
+                department: ts.department || '',
+                leadPerson: '',
+                approver: ts.approver || '',
+                date: '',
+                docNumber: '',
+                status: 'Chưa thực hiện',
+                legalBase: ts.legalBase || '',
+                docForm: ts.docForm || '',
+                deadlineConstraint: ts.deadlineConstraint || '',
+                isRequired: ts.isRequired || 'Bắt buộc',
+                publishOnline: ts.publishOnline || 'Không',
+                note: ts.note || '',
+                isApplied: true
+            });
+        });
+
+        if (newSteps.length > 0) {
+            this.checklistData.push(...newSteps);
+        }
+
+        // Tự động chọn xem gói thầu mới tạo
+        this.selectedPackageCode = newPkg.packageCode;
+        this.showAddPackageModal = false;
+        this.invalidateStatsCache();
+
+        this.triggerToast(`Đã thêm gói [${newPkg.packageCode}] và tự động tạo ${newSteps.length} bước công việc theo mẫu chuẩn!`);
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('addPackageWithTemplate success:', res);
+                })
+                .withFailureHandler(err => {
+                    console.error('addPackageWithTemplate error:', err);
+                })
+                .addPackageWithTemplate(newPkg, newPkg.workflowCode, this.currentUser);
+        }
+    },
+
+    // Mở Modal Sao Chép Gói Thầu Sang Dự Án Khác
+    openCopyPackageModal(pkgCode) {
+        const pkg = this.packageList.find(p => p.packageCode === pkgCode);
+        if (!pkg) {
+            alert('Không tìm thấy thông tin gói thầu: ' + pkgCode);
+            return;
+        }
+
+        // Tìm các dự án đích khác với dự án hiện tại của gói này
+        const otherProjects = (this.projectList || []).filter(p => p.code !== pkg.projectCode);
+        const defaultTargetPrj = otherProjects.length > 0 ? otherProjects[0].code : '';
+        const nextCode = defaultTargetPrj ? this.getNextPackageCode(defaultTargetPrj) : '';
+
+        // Đếm số bước checklist hiện có của gói nguồn
+        const stepCount = (this.checklistData || []).filter(c => c.packageCode === pkgCode).length;
+
+        this.copyPackageForm = {
+            sourcePkgCode: pkg.packageCode,
+            sourcePkgName: pkg.packageName,
+            sourceProjectCode: pkg.projectCode,
+            sourceMethodCode: pkg.methodCode,
+            sourceBudget: pkg.budget || 0,
+            sourceDuration: pkg.duration || '30 ngày',
+            sourceBiddingDuration: pkg.biddingDuration || '45 ngày',
+            sourceStepCount: stepCount,
+            targetProjectCode: defaultTargetPrj,
+            newPkgCode: nextCode,
+            newPkgName: pkg.packageName,
+            newBudget: pkg.budget || 0,
+            newDuration: pkg.duration || '30 ngày',
+            newBiddingDuration: pkg.biddingDuration || '45 ngày',
+            resetStatus: true
+        };
+
+        this.showCopyPackageModal = true;
+    },
+
+    // Khi chọn dự án đích khác trong form sao chép
+    onCopyTargetProjectChange() {
+        if (!this.copyPackageForm.targetProjectCode) return;
+        this.copyPackageForm.newPkgCode = this.getNextPackageCode(this.copyPackageForm.targetProjectCode);
+    },
+
+    // Thực hiện sao chép gói thầu sang dự án đích
+    executeCopyPackage() {
+        const f = this.copyPackageForm;
+        if (!f.targetProjectCode) {
+            alert('Vui lòng chọn dự án đích cần sao chép sang!');
+            return;
+        }
+        if (!f.newPkgCode || !f.newPkgCode.trim()) {
+            alert('Vui lòng nhập mã gói thầu mới!');
+            return;
+        }
+        if (!f.newPkgName || !f.newPkgName.trim()) {
+            alert('Vui lòng nhập tên gói thầu!');
+            return;
+        }
+
+        const sourcePkg = this.packageList.find(p => p.packageCode === f.sourcePkgCode);
+        if (!sourcePkg) {
+            alert('Không tìm thấy gói thầu nguồn!');
+            return;
+        }
+
+        const budgetVal = this.cleanNumber(f.newBudget);
+
+        // 1. Tạo gói thầu mới tại dự án đích
+        const newPkg = {
+            packageCode: f.newPkgCode.trim(),
+            projectCode: f.targetProjectCode,
+            packageName: f.newPkgName.trim(),
+            shortName: sourcePkg.shortName || '',
+            packageType: sourcePkg.packageType || 'Tư vấn',
+            methodCode: sourcePkg.methodCode || 'CDT-RG',
+            budget: budgetVal,
+            duration: f.newDuration || sourcePkg.duration || '30 ngày',
+            biddingDuration: f.newBiddingDuration || sourcePkg.biddingDuration || '45 ngày',
+            nd349Check: sourcePkg.nd349Check || '',
+            note: `Sao chép từ gói ${f.sourcePkgCode} (${f.sourceProjectCode})`,
+            workflowCode: sourcePkg.workflowCode || ''
+        };
+
+        this.packageList.push(newPkg);
+
+        // Cập nhật số gói thầu cho dự án đích
+        const targetPrj = this.projectList.find(p => p.code === f.targetProjectCode);
+        if (targetPrj) {
+            targetPrj.packageCount = this.getProjectPackageCount(targetPrj.code);
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run.saveProjectProperties(targetPrj);
+            }
+        }
+
+        // 2. Nhân bản các bước checklist
+        const sourceSteps = (this.checklistData || []).filter(c => c.packageCode === f.sourcePkgCode);
+        const clonedSteps = [];
+
+        sourceSteps.forEach((sc, idx) => {
+            const stepId = 'CL_' + newPkg.packageCode.replace(/[^a-zA-Z0-9]/g, '_') + '_' + String(idx + 1).padStart(2, '0');
+            const isReset = f.resetStatus !== false;
+            clonedSteps.push({
+                id: stepId,
+                projectCode: newPkg.projectCode,
+                packageCode: newPkg.packageCode,
+                stage: sc.stage || 'B. Thực hiện dự án',
+                stepCode: sc.stepCode || ('BC-' + (idx + 1)),
+                stepName: sc.stepName || '',
+                taskContent: sc.taskContent || sc.stepName || '',
+                department: sc.department || '',
+                leadPerson: sc.leadPerson || '',
+                approver: sc.approver || '',
+                date: isReset ? '' : (sc.date || ''),
+                docNumber: isReset ? '' : (sc.docNumber || ''),
+                status: isReset ? 'Chưa thực hiện' : (sc.status || 'Chưa thực hiện'),
+                legalBase: sc.legalBase || '',
+                docForm: sc.docForm || '',
+                deadlineConstraint: sc.deadlineConstraint || '',
+                isRequired: sc.isRequired || 'Bắt buộc',
+                publishOnline: sc.publishOnline || 'Không',
+                note: sc.note || '',
+                isApplied: sc.isApplied !== false
+            });
+        });
+
+        if (clonedSteps.length > 0) {
+            this.checklistData.push(...clonedSteps);
+        }
+
+        const targetPrjCode = f.targetProjectCode;
+        const newPkgCodeStr = newPkg.packageCode;
+        this.showCopyPackageModal = false;
+        this.invalidateStatsCache();
+
+        this.triggerToast(`Đã sao chép gói thầu sang dự án ${targetPrjCode} thành công (${clonedSteps.length} bước việc)!`);
+
+        // Đồng bộ server
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+            google.script.run
+                .withSuccessHandler(res => {
+                    console.log('copyPackageToProject success:', res);
+                })
+                .withFailureHandler(err => {
+                    console.error('copyPackageToProject error:', err);
+                })
+                .copyPackageToProject(
+                    f.sourcePkgCode,
+                    f.targetProjectCode,
+                    newPkg.packageCode,
+                    newPkg.packageName,
+                    newPkg.budget,
+                    newPkg.duration,
+                    newPkg.biddingDuration,
+                    f.resetStatus,
+                    this.currentUser
+                );
+        }
+    },
+
+};
+</script>

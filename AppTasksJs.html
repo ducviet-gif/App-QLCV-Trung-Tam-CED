@@ -1,0 +1,3274 @@
+<script>
+window.AppTasksModule = {
+login() {
+                    this.loginError = '';
+                    const u = (this.loginForm.username || '').trim().toLowerCase();
+                    const p = String(this.loginForm.password !== undefined && this.loginForm.password !== null ? this.loginForm.password : '').trim();
+                    
+                    if (!u || !p) {
+                        this.loginError = 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!';
+                        return;
+                    }
+
+                    // So sánh an toàn: không phân biệt hoa thường tên đăng nhập, hỗ trợ password dạng number và trim khoảng trắng thừa
+                    const found = this.config.staff.find(s => {
+                        const sUser = String(s.username || '').trim().toLowerCase();
+                        const sPass = String(s.password !== undefined && s.password !== null ? s.password : '').trim();
+                        return sUser === u && sPass === p;
+                    });
+
+                    if (found) {
+                        this.currentUserId = found.id;
+                        this.isLoggedIn = true;
+                        this.loginError = '';
+                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
+                        this.loadColPreferences();
+                        this.applySavedTheme();
+                        this.expandAllTasks();
+                        
+                        if (this.loginForm.remember) {
+                            localStorage.setItem('WK_REMEMBER_USER_ID', String(found.id));
+                            localStorage.setItem('WK_SAVED_AUTH', JSON.stringify({
+                                username: this.loginForm.username.trim(),
+                                password: this.loginForm.password.trim(),
+                                remember: true
+                            }));
+                        } else {
+                            localStorage.removeItem('WK_REMEMBER_USER_ID');
+                            localStorage.removeItem('WK_SAVED_AUTH');
+                        }
+                    } else {
+                        this.loginError = 'Tên đăng nhập hoặc mật khẩu không chính xác! Vui lòng kiểm tra lại.';
+                    }
+                },
+
+                logout() {
+                    this.isLoggedIn = false;
+                    sessionStorage.removeItem('WK_LOGGED_USER_ID');
+                    localStorage.removeItem('WK_REMEMBER_USER_ID');
+                    
+                    // Giữ lại thông tin điền sẵn nếu đã bật ghi nhớ để tiện đăng nhập lại
+                    const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
+                    if (savedAuthStr) {
+                        try {
+                            const saved = JSON.parse(savedAuthStr);
+                            if (saved && saved.remember) {
+                                this.loginForm.username = saved.username || '';
+                                this.loginForm.password = saved.password || '';
+                                this.loginForm.remember = true;
+                            }
+                        } catch(e) {}
+                    }
+                },
+
+                openChangePasswordModal() {
+                    this.passwordForm = { newPass: '', confirmPass: '', error: '' };
+                    this.showChangePasswordModal = true;
+                },
+
+                submitChangePassword() {
+                    if (!this.passwordForm.newPass || this.passwordForm.newPass.trim().length < 3) {
+                        this.passwordForm.error = 'Mật khẩu phải có tối thiểu 3 ký tự!';
+                        return;
+                    }
+                    if (this.passwordForm.newPass !== this.passwordForm.confirmPass) {
+                        this.passwordForm.error = 'Mật khẩu xác nhận không trùng!';
+                        return;
+                    }
+
+                    const self = this;
+                    const newP = this.passwordForm.newPass.trim();
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    self.currentUser.password = newP;
+                                    self.showChangePasswordModal = false;
+                                    alert('Đổi mật khẩu thành công!');
+                                } else {
+                                    self.passwordForm.error = res.message || 'Lỗi đổi mật khẩu';
+                                }
+                            })
+                            .changePasswordInSheet(self.currentUserId, newP);
+                    } else {
+                        self.currentUser.password = newP;
+                        self.showChangePasswordModal = false;
+                        alert('Đổi mật khẩu thành công!');
+                    }
+                },
+
+                // XỬ LÝ Ý KIẾN CHỈ ĐẠO (CHO PHÉP SỬA)
+                openDirectionModal(task) {
+                    this.currentDirectionTask = task;
+                    this.newDirectionText = '';
+                    this.editingDirectionId = null;
+                    this.showDirectionModal = true;
+                },
+
+                startEditDirection(d) {
+                    this.editingDirectionId = d.id;
+                    this.newDirectionText = d.text;
+                },
+
+                cancelEditDirection() {
+                    this.editingDirectionId = null;
+                    this.newDirectionText = '';
+                },
+
+                submitDirection() {
+                    if (!this.newDirectionText.trim()) return alert('Chưa nhập nội dung!');
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    self.currentDirectionTask.directionsList = res.directionsList;
+                                    self.newDirectionText = '';
+                                    self.editingDirectionId = null;
+                                    const taskId = self.currentDirectionTask?.id;
+                                    const parentId = self.currentDirectionTask?.parentId;
+                                    self.loadDataFromSheets(() => {
+                                        self.highlightAndLocateTask(taskId, parentId);
+                                        self.showToast('Đã lưu ý kiến chỉ đạo thành công!');
+                                    });
+                                }
+                            })
+                            .addOrUpdateDirection(self.currentDirectionTask.id, self.editingDirectionId, self.newDirectionText, self.currentUser);
+                    }
+                },
+
+                // THEO DÕI NHIỆM VỤ (BOOKMARK)
+                isTaskWatched(task) {
+                    if (!task || !task.watchers || !this.currentUserId) return false;
+                    let watchers = task.watchers;
+                    if (typeof watchers === 'string') {
+                        try { watchers = JSON.parse(watchers); } catch(e) { watchers = watchers.split(',').map(s => s.trim()); }
+                    }
+                    if (!Array.isArray(watchers)) return false;
+                    const uid = String(this.currentUserId).trim();
+                    return watchers.some(w => String(w).trim() === uid);
+                },
+
+                toggleWatchTask(task) {
+                    if (!task) return;
+                    let watchers = task.watchers;
+                    if (typeof watchers === 'string') {
+                        try { watchers = JSON.parse(watchers); } catch(e) { watchers = watchers.split(',').map(s => s.trim()); }
+                    }
+                    if (!Array.isArray(watchers)) watchers = [];
+                    const uid = String(this.currentUserId).trim();
+                    const idx = watchers.findIndex(w => String(w).trim() === uid);
+                    if (idx !== -1) {
+                        watchers.splice(idx, 1);
+                    } else {
+                        watchers.push(uid);
+                    }
+                    task.watchers = [...watchers];
+                    
+                    // Kích hoạt tính phản ứng tức thì cho Alpine.js
+                    if (Array.isArray(this.workTasks)) {
+                        this.workTasks = [...this.workTasks];
+                    }
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.toggleWatchTaskInSheet(task.id, this.currentUserId);
+                    }
+                },
+
+                // CHECKLIST
+                openChecklistModal(task) {
+                    this.currentChecklistTask = task;
+                    if (!this.currentChecklistTask.checklist) this.currentChecklistTask.checklist = [];
+                    this.newChecklistItem = '';
+                    this.editingChecklistIndex = null;
+                    this.editingChecklistText = '';
+                    this.showChecklistModal = true;
+                },
+
+                addChecklistItem() {
+                    if (!this.newChecklistItem.trim()) return;
+                    this.currentChecklistTask.checklist.push({
+                        id: Date.now(),
+                        text: this.newChecklistItem.trim(),
+                        done: false
+                    });
+                    this.newChecklistItem = '';
+                    this.saveChecklist();
+                },
+
+                startEditChecklistItem(i, text) {
+                    this.editingChecklistIndex = i;
+                    this.editingChecklistText = text || '';
+                },
+
+                confirmEditChecklistItem(i) {
+                    if (this.editingChecklistIndex !== i) return;
+                    const trimmed = (this.editingChecklistText || '').trim();
+                    if (!trimmed) {
+                        alert('Nội dung việc trong checklist không được để trống!');
+                        return;
+                    }
+                    if (this.currentChecklistTask && this.currentChecklistTask.checklist && this.currentChecklistTask.checklist[i]) {
+                        this.currentChecklistTask.checklist[i].text = trimmed;
+                        this.saveChecklist();
+                    }
+                    this.editingChecklistIndex = null;
+                    this.editingChecklistText = '';
+                },
+
+                cancelEditChecklistItem() {
+                    this.editingChecklistIndex = null;
+                    this.editingChecklistText = '';
+                },
+
+                removeChecklistItem(i) {
+                    if (this.editingChecklistIndex === i) {
+                        this.cancelEditChecklistItem();
+                    } else if (this.editingChecklistIndex !== null && this.editingChecklistIndex > i) {
+                        this.editingChecklistIndex--;
+                    }
+                    this.currentChecklistTask.checklist.splice(i, 1);
+                    this.saveChecklist();
+                },
+
+                saveChecklist() {
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.updateChecklistInSheet(this.currentChecklistTask.id, this.currentChecklistTask.checklist);
+                    }
+                },
+
+                getChecklistProgress(task) {
+                    if (!task.checklist || task.checklist.length === 0) return '0 việc con';
+                    const doneCount = task.checklist.filter(c => c.done).length;
+                    return `${doneCount}/${task.checklist.length} (${Math.round((doneCount/task.checklist.length)*100)}%)`;
+                },
+
+                // HỢP ĐỒNG & HÓA ĐƠN
+                canAccessContractActions() {
+                    if (!this.currentUser) return false;
+                    if (this.currentUser.role === 'Admin' || this.currentUser.role === 'Trưởng phòng') return true;
+                    if (this.hasMenuAccess('contracts')) return true;
+                    const uName = String(this.currentUser.name || '').trim().toLowerCase();
+                    return uName !== '' && (this.contractsList || []).some(c => String(c.manager || '').trim().toLowerCase() === uName);
+                },
+
+                canManageContract(ctr) {
+                    if (!this.currentUser) return false;
+                    if (this.currentUser.role === 'Admin' || this.currentUser.role === 'Trưởng phòng') return true;
+                    const uName = String(this.currentUser.name || '').trim().toLowerCase();
+                    if (ctr && uName && String(ctr.manager || '').trim().toLowerCase() === uName) return true;
+                    return this.hasMenuAccess('contracts');
+                },
+
+                canManageInvoice(inv) {
+                    if (!this.currentUser) return false;
+                    if (this.currentUser.role === 'Admin' || this.currentUser.role === 'Trưởng phòng') return true;
+                    const uName = String(this.currentUser.name || '').trim().toLowerCase();
+                    if (inv && uName && String(inv.createdBy || '').trim().toLowerCase() === uName) return true;
+                    if (inv && inv.contract_id) {
+                        const ctr = this.getContractById(inv.contract_id);
+                        if (ctr && uName && String(ctr.manager || '').trim().toLowerCase() === uName) return true;
+                    }
+                    return this.hasMenuAccess('contracts');
+                },
+
+                get filteredContracts() {
+                    const ioType = (this.contractTabSub === 'IN') ? 'IN' : 'OUT';
+                    const q = (this.contractSearchQuery || '').trim().toLowerCase();
+                    const mgr = this.contractManagerFilter || 'all';
+                    return (this.contractsList || []).filter(c => {
+                        if (c.contract_type_io !== ioType) return false;
+                        if (mgr !== 'all' && String(c.manager || '').trim() !== mgr) return false;
+                        if (q) {
+                            const hay = `${c.code || ''} ${c.name || ''} ${c.partner || ''} ${c.product || ''} ${c.manager || ''} ${c.note || ''}`.toLowerCase();
+                            if (!hay.includes(q)) return false;
+                        }
+                        return true;
+                    });
+                },
+
+                get filteredInvoices() {
+                    const q = (this.invoiceFilter.search || '').trim().toLowerCase();
+                    const io = this.invoiceFilter.io || 'all';
+                    const cid = this.invoiceFilter.contractId || 'all';
+                    const st = this.invoiceFilter.status || 'all';
+                    const vat = this.invoiceFilter.vat || 'all';
+
+                    return (this.invoicesList || []).filter(inv => {
+                        if (io !== 'all' && inv.invoice_type_io !== io) return false;
+                        if (cid !== 'all') {
+                            const directMatch = String(inv.contract_id) === String(cid);
+                            const childIds = this.getChildInputContracts(cid).map(c => String(c.id));
+                            if (!directMatch && !childIds.includes(String(inv.contract_id))) return false;
+                        }
+                        if (st !== 'all' && inv.status !== st) return false;
+                        if (vat !== 'all' && Number(inv.vat_rate) !== Number(vat)) return false;
+                        if (q) {
+                            const ctr = this.getContractById(inv.contract_id);
+                            const hay = `${inv.symbol || ''} ${inv.invoice_no || ''} ${inv.contract_code || ''} ${ctr?.name || ''} ${inv.partner_name || ''} ${inv.note || ''} ${inv.createdBy || ''}`.toLowerCase();
+                            if (!hay.includes(q)) return false;
+                        }
+                        return true;
+                    });
+                },
+
+                resetInvoiceFilter() {
+                    this.invoiceFilter = {
+                        search: '',
+                        io: 'all',
+                        contractId: 'all',
+                        status: 'all',
+                        vat: 'all'
+                    };
+                },
+
+                getContractById(cid) {
+                    if (!cid) return null;
+                    return (this.contractsList || []).find(c => String(c.id) === String(cid) || (c.code && String(c.code) === String(cid))) || null;
+                },
+
+                getContractDisplayLabel(cid) {
+                    const c = this.getContractById(cid);
+                    if (!c) return cid || '-';
+                    return (c.code ? '[' + c.code + '] ' : '') + c.name;
+                },
+
+                getChildInputContracts(outContractId) {
+                    if (!outContractId) return [];
+                    const outCtr = this.getContractById(outContractId);
+                    return (this.contractsList || []).filter(c =>
+                        c.contract_type_io === 'IN' &&
+                        c.parent_contract_id &&
+                        (String(c.parent_contract_id) === String(outContractId) || (outCtr && outCtr.code && String(c.parent_contract_id) === String(outCtr.code)))
+                    );
+                },
+
+                // Lấy tất cả Hóa đơn đầu vào phục vụ cho 1 Hợp đồng đầu ra (trực tiếp hoặc qua HĐ đầu vào con)
+                getInputInvoicesForOutContract(outContractId) {
+                    if (!outContractId) return [];
+                    const outCtr = this.getContractById(outContractId);
+                    const childIds = this.getChildInputContracts(outContractId).map(c => String(c.id));
+                    const validIds = [String(outContractId), ...childIds];
+
+                    return (this.invoicesList || []).filter(inv => {
+                        if (inv.invoice_type_io !== 'IN') return false;
+                        if (validIds.includes(String(inv.contract_id))) return true;
+                        if (outCtr && outCtr.code && String(inv.contract_code) === String(outCtr.code)) return true;
+                        return false;
+                    });
+                },
+
+                // Kiểm tra Hợp đồng đầu ra đã có ít nhất 1 hóa đơn đầu vào chưa
+                hasInputInvoiceForContract(outContractId) {
+                    return this.getInputInvoicesForOutContract(outContractId).length > 0;
+                },
+
+                getOutContractsMissingInputInvoiceCount() {
+                    return (this.contractsList || []).filter(c => c.contract_type_io === 'OUT' && !this.hasInputInvoiceForContract(c.id)).length;
+                },
+
+                getContractInvoices(cid, io) {
+                    return (this.invoicesList || []).filter(i => String(i.contract_id) === String(cid) && (!io || i.invoice_type_io === io));
+                },
+
+                getContractInvoicesByStatus(cid, io, status) {
+                    return this.getContractInvoices(cid, io).filter(i => i.status === status);
+                },
+
+                getContractInvoicesTotal(cid, io) {
+                    return this.getContractInvoices(cid, io).reduce((sum, i) => sum + (Number(i.total_amount) || 0), 0);
+                },
+
+                getTotalInvoiceValue(io) {
+                    return (this.invoicesList || []).filter(i => i.invoice_type_io === io).reduce((sum, i) => sum + (Number(i.total_amount) || 0), 0);
+                },
+
+                getTotalContractValue(type) {
+                    return this.contractsList.filter(c => c.contract_type_io === type).reduce((sum, c) => sum + (Number(c.value) || 0), 0);
+                },
+
+                getExpiringContractsCount() {
+                    return this.contractsList.filter(c => this.isContractExpiringSoon(c.end_date)).length;
+                },
+
+                isContractExpiringSoon(dateStr) {
+                    if (!dateStr) return false;
+                    const end = new Date(dateStr).getTime();
+                    const now = new Date().getTime();
+                    const diff = (end - now) / (1000 * 3600 * 24);
+                    return diff >= 0 && diff <= 30;
+                },
+
+                openCreateContractModal() {
+                    const defaultIo = (this.contractTabSub === 'IN') ? 'IN' : 'OUT';
+                    this.contractForm = {
+                        id: null,
+                        contract_type_io: defaultIo,
+                        code: '',
+                        name: '',
+                        partner: this.config.contractPartners[0] || '',
+                        form: this.config.contractForms[0] || 'Trọn gói',
+                        category: this.config.contractTypes[0] || 'Xây dựng phần mềm',
+                        signed_date: '2026-10-01',
+                        end_date: '2027-04-01',
+                        value: 500000000,
+                        status: 'Đang thực hiện',
+                        parent_contract_id: '',
+                        manager: this.currentUser?.name || '',
+                        product: '',
+                        note: ''
+                    };
+                    this.showContractModal = true;
+                },
+
+                openEditContractModal(ctr) {
+                    this.contractForm = JSON.parse(JSON.stringify(ctr));
+                    if (!this.contractForm.manager) this.contractForm.manager = '';
+                    if (!this.contractForm.parent_contract_id) this.contractForm.parent_contract_id = '';
+                    this.showContractModal = true;
+                },
+
+                saveContract() {
+                    if (!this.contractForm.name || !this.contractForm.name.trim()) {
+                        return alert('Vui lòng nhập tên hợp đồng!');
+                    }
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function() {
+                                self.isLoading = false;
+                                self.showContractModal = false;
+                                self.loadDataFromSheets();
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi lưu hợp đồng: ' + (err.message || err));
+                            })
+                            .saveContractToSheet(self.contractForm, self.currentUser);
+                    }
+                },
+
+                deleteContract(cid) {
+                    if (!confirm('Xác nhận xóa hợp đồng này?')) return;
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withSuccessHandler(() => self.loadDataFromSheets())
+                            .withFailureHandler(err => alert('Lỗi xóa hợp đồng: ' + (err.message || err)))
+                            .deleteContractFromSheet(cid, self.currentUser);
+                    }
+                },
+
+                // QUẢN LÝ HÓA ĐƠN THEO HỢP ĐỒNG
+                getAvailableContractsForInvoice() {
+                    if (this.invoiceForm.invoice_type_io === 'OUT') {
+                        return (this.contractsList || []).filter(c => c.contract_type_io === 'OUT');
+                    }
+                    // Với hóa đơn đầu vào: ưu tiên hiển thị HĐ Đầu Vào trước, sau đó tới HĐ Đầu Ra (để có thể gắn trực tiếp)
+                    const inCtrs = (this.contractsList || []).filter(c => c.contract_type_io === 'IN');
+                    const outCtrs = (this.contractsList || []).filter(c => c.contract_type_io === 'OUT');
+                    return [...inCtrs, ...outCtrs];
+                },
+
+                openCreateInvoiceModal() {
+                    const defaultIo = (this.contractTabSub === 'IN') ? 'IN' : 'OUT';
+                    const avail = (this.contractsList || []).filter(c => c.contract_type_io === defaultIo);
+                    const firstCtr = avail[0] || this.contractsList[0] || null;
+                    const preTax = firstCtr ? Number(firstCtr.value) || 0 : 0;
+                    const vatRate = 10;
+                    const vatAmt = Math.round(preTax * vatRate / 100);
+
+                    this.invoiceForm = {
+                        id: null,
+                        invoice_type_io: defaultIo,
+                        contract_id: firstCtr ? firstCtr.id : '',
+                        contract_code: firstCtr ? firstCtr.code : '',
+                        date: new Date().toISOString().slice(0, 10),
+                        symbol: '1C26TBB',
+                        invoice_no: '',
+                        pre_tax_amount: preTax,
+                        vat_rate: vatRate,
+                        vat_amount: vatAmt,
+                        total_amount: preTax + vatAmt,
+                        status: defaultIo === 'IN' ? 'Đã xuất' : 'Chưa xuất',
+                        partner_name: firstCtr ? firstCtr.partner : '',
+                        note: ''
+                    };
+                    this.showInvoiceModal = true;
+                },
+
+                openCreateInvoiceModalForContract(ctr) {
+                    if (!ctr) return this.openCreateInvoiceModal();
+                    const io = ctr.contract_type_io === 'IN' ? 'IN' : 'OUT';
+                    const preTax = Number(ctr.value) || 0;
+                    const vatRate = 10;
+                    const vatAmt = Math.round(preTax * vatRate / 100);
+
+                    this.invoiceForm = {
+                        id: null,
+                        invoice_type_io: io,
+                        contract_id: ctr.id,
+                        contract_code: ctr.code || '',
+                        date: new Date().toISOString().slice(0, 10),
+                        symbol: '1C26TBB',
+                        invoice_no: '',
+                        pre_tax_amount: preTax,
+                        vat_rate: vatRate,
+                        vat_amount: vatAmt,
+                        total_amount: preTax + vatAmt,
+                        status: io === 'IN' ? 'Đã xuất' : 'Chưa xuất',
+                        partner_name: ctr.partner || '',
+                        note: ''
+                    };
+                    this.showInvoiceModal = true;
+                },
+
+                switchToCreateInputInvoice(outContractId) {
+                    const children = this.getChildInputContracts(outContractId);
+                    const targetCtr = children[0] || this.getContractById(outContractId);
+                    const preTax = targetCtr ? (Number(targetCtr.value) || 0) : 0;
+                    const vatRate = 10;
+                    const vatAmt = Math.round(preTax * vatRate / 100);
+
+                    this.invoiceForm = {
+                        id: null,
+                        invoice_type_io: 'IN',
+                        contract_id: targetCtr ? targetCtr.id : outContractId,
+                        contract_code: targetCtr ? (targetCtr.code || '') : '',
+                        date: new Date().toISOString().slice(0, 10),
+                        symbol: '1C26TBB',
+                        invoice_no: '',
+                        pre_tax_amount: preTax,
+                        vat_rate: vatRate,
+                        vat_amount: vatAmt,
+                        total_amount: preTax + vatAmt,
+                        status: 'Đã xuất',
+                        partner_name: targetCtr ? (targetCtr.partner || '') : '',
+                        note: 'Hóa đơn đầu vào phục vụ HĐ ' + (this.getContractById(outContractId)?.code || '')
+                    };
+                },
+
+                viewInvoicesOfContract(ctr) {
+                    if (!ctr) return;
+                    this.invoiceFilter = {
+                        search: '',
+                        io: 'all',
+                        contractId: ctr.id,
+                        status: 'all',
+                        vat: 'all'
+                    };
+                    this.contractTabSub = 'INVOICES';
+                },
+
+                openEditInvoiceModal(inv) {
+                    this.invoiceForm = JSON.parse(JSON.stringify(inv));
+                    this.showInvoiceModal = true;
+                },
+
+                onInvoiceTypeChange() {
+                    const avail = this.getAvailableContractsForInvoice();
+                    if (!avail.some(c => String(c.id) === String(this.invoiceForm.contract_id))) {
+                        const first = avail[0] || null;
+                        this.invoiceForm.contract_id = first ? first.id : '';
+                        this.onInvoiceContractChange();
+                    }
+                    if (this.invoiceForm.invoice_type_io === 'IN' && !this.invoiceForm.id) {
+                        this.invoiceForm.status = 'Đã xuất';
+                    }
+                },
+
+                onInvoiceContractChange() {
+                    const ctr = this.getContractById(this.invoiceForm.contract_id);
+                    if (ctr) {
+                        this.invoiceForm.contract_code = ctr.code || '';
+                        this.invoiceForm.partner_name = ctr.partner || '';
+                        if (!this.invoiceForm.id && (!this.invoiceForm.pre_tax_amount || this.invoiceForm.pre_tax_amount === 0)) {
+                            this.invoiceForm.pre_tax_amount = Number(ctr.value) || 0;
+                            this.recalculateInvoiceAmounts();
+                        }
+                    }
+                },
+
+                recalculateInvoiceAmounts() {
+                    const pre = Number(this.invoiceForm.pre_tax_amount) || 0;
+                    const rate = Number(this.invoiceForm.vat_rate) || 0;
+                    const vat = Math.round(pre * rate / 100);
+                    this.invoiceForm.vat_amount = vat;
+                    this.invoiceForm.total_amount = pre + vat;
+                },
+
+                saveInvoice() {
+                    if (!this.invoiceForm.contract_id) {
+                        return alert('Vui lòng chọn hợp đồng tương ứng với hóa đơn!');
+                    }
+
+                    // KIỂM SOÁT NGHIỆP VỤ: Chỉ chặn khi chuyển hóa đơn Đầu Ra sang trạng thái "Đã xuất" mà chưa có ít nhất 1 hóa đơn đầu vào
+                    if (this.invoiceForm.invoice_type_io === 'OUT' && this.invoiceForm.status === 'Đã xuất') {
+                        if (!this.hasInputInvoiceForContract(this.invoiceForm.contract_id)) {
+                            const ctr = this.getContractById(this.invoiceForm.contract_id);
+                            alert(
+                                '⚠️ KHÔNG THỂ XUẤT HÓA ĐƠN (CHẶN TRẠNG THÁI "ĐÃ XUẤT")!\n\n' +
+                                'Hợp đồng đầu ra "' + (ctr ? (ctr.code || ctr.name) : this.invoiceForm.contract_id) + '" hiện chưa có bất kỳ Hóa đơn đầu vào nào được ghi nhận.\n\n' +
+                                '👉 Theo quy định kiểm soát:\n' +
+                                '- Phải có ít nhất 01 hóa đơn đầu vào trước khi chuyển hóa đơn đầu ra sang "Đã xuất".\n' +
+                                '- Bạn có thể chọn trạng thái "Chưa xuất" hoặc "Đã xuất nháp" để lưu tạm, hoặc bổ sung hóa đơn đầu vào trước.'
+                            );
+                            return;
+                        }
+                    }
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && !res.success) {
+                                    alert(res.message || 'Không thể lưu hóa đơn!');
+                                    return;
+                                }
+                                self.showInvoiceModal = false;
+                                self.loadDataFromSheets();
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi lưu hóa đơn: ' + (err.message || err));
+                            })
+                            .saveInvoiceToSheet(self.invoiceForm, self.currentUser);
+                    }
+                },
+
+                quickChangeInvoiceStatus(inv, newStatus, event) {
+                    if (!inv) return;
+                    if (inv.invoice_type_io === 'OUT' && newStatus === 'Đã xuất') {
+                        if (!this.hasInputInvoiceForContract(inv.contract_id)) {
+                            if (event && event.target) event.target.value = inv.status;
+                            const ctr = this.getContractById(inv.contract_id);
+                            alert(
+                                '⚠️ CHẶN CHUYỂN TRẠNG THÁI "ĐÃ XUẤT"!\n\n' +
+                                'Hợp đồng đầu ra "' + (ctr ? (ctr.code || ctr.name) : inv.contract_code) + '" chưa có ít nhất 01 hóa đơn đầu vào tương ứng.\n\n' +
+                                'Vui lòng cập nhật hóa đơn đầu vào cho hợp đồng này trước khi chuyển sang "Đã xuất"!'
+                            );
+                            return;
+                        }
+                    }
+
+                    const updated = JSON.parse(JSON.stringify(inv));
+                    updated.status = newStatus;
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && !res.success) {
+                                    if (event && event.target) event.target.value = inv.status;
+                                    alert(res.message || 'Không thể cập nhật trạng thái hóa đơn!');
+                                    return;
+                                }
+                                inv.status = newStatus;
+                                self.loadDataFromSheets();
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                if (event && event.target) event.target.value = inv.status;
+                                alert('Lỗi cập nhật trạng thái: ' + (err.message || err));
+                            })
+                            .saveInvoiceToSheet(updated, self.currentUser);
+                    }
+                },
+
+                deleteInvoice(invId) {
+                    if (!confirm('Xác nhận xóa hóa đơn này?')) return;
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && !res.success) {
+                                    alert(res.message || 'Không thể xóa hóa đơn!');
+                                    return;
+                                }
+                                self.loadDataFromSheets();
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi xóa hóa đơn: ' + (err.message || err));
+                            })
+                            .deleteInvoiceFromSheet(invId, self.currentUser);
+                    }
+                },
+
+                // QUẢN LÝ ĐƠN VỊ KÝ KẾT TRỰC TIẾP TỪ MODULE HỢP ĐỒNG
+                openManagePartnersModal() {
+                    this.newPartnerNameInTab = '';
+                    this.showPartnerModal = true;
+                },
+
+                getPartnerContractsCount(partner) {
+                    if (!partner) return 0;
+                    const pName = typeof partner === 'object' ? partner.name : partner;
+                    if (!pName) return 0;
+                    const cleanP = String(pName).trim().toLowerCase();
+                    return (this.contractsList || []).filter(c => String(c.partner || '').trim().toLowerCase() === cleanP).length;
+                },
+
+                addPartnerFromTab() {
+                    if (!this.newPartnerNameInTab || !this.newPartnerNameInTab.trim()) {
+                        return alert('Vui lòng nhập tên đơn vị ký kết (đối tác)!');
+                    }
+                    const name = this.newPartnerNameInTab.trim();
+                    if (!this.config.contractPartners) this.config.contractPartners = [];
+                    const exists = this.config.contractPartners.some(p => {
+                        const cur = typeof p === 'object' ? p.name : p;
+                        return String(cur).trim().toLowerCase() === name.toLowerCase();
+                    });
+                    if (exists) {
+                        return alert('Đơn vị ký kết "' + name + '" đã tồn tại trong danh mục!');
+                    }
+
+                    this.config.contractPartners.push(name);
+                    this.newPartnerNameInTab = '';
+                    this.syncPartnersToSheet();
+                },
+
+                editPartnerFromTab(oldPartner) {
+                    const oldName = typeof oldPartner === 'object' ? oldPartner.name : oldPartner;
+                    const newName = prompt('Nhập tên mới cho đơn vị ký kết:', oldName);
+                    if (!newName || !newName.trim() || newName.trim() === oldName) return;
+
+                    const trimmedNew = newName.trim();
+                    const idx = this.config.contractPartners.findIndex(p => {
+                        const cur = typeof p === 'object' ? p.name : p;
+                        return String(cur).trim().toLowerCase() === oldName.trim().toLowerCase();
+                    });
+                    if (idx !== -1) {
+                        if (typeof this.config.contractPartners[idx] === 'object') {
+                            this.config.contractPartners[idx].name = trimmedNew;
+                        } else {
+                            this.config.contractPartners[idx] = trimmedNew;
+                        }
+                        // Đồng bộ tên mới trong danh sách hợp đồng hiện tại
+                        this.contractsList.forEach(c => {
+                            if (String(c.partner || '').trim().toLowerCase() === oldName.trim().toLowerCase()) {
+                                c.partner = trimmedNew;
+                            }
+                        });
+                        this.syncPartnersToSheet();
+                    }
+                },
+
+                deletePartnerFromTab(partner) {
+                    const pName = typeof partner === 'object' ? partner.name : partner;
+                    const count = this.getPartnerContractsCount(pName);
+                    if (count > 0) {
+                        alert('KHÔNG THỂ XÓA!\n\nĐơn vị ký kết "' + pName + '" hiện đang có ' + count + ' hợp đồng liên kết trong hệ thống.\nHệ thống bảo vệ dữ liệu không cho phép xóa đơn vị đã có hợp đồng!');
+                        return;
+                    }
+                    if (!confirm('Bạn có chắc chắn muốn xóa đơn vị ký kết "' + pName + '"?')) return;
+
+                    this.config.contractPartners = this.config.contractPartners.filter(p => {
+                        const cur = typeof p === 'object' ? p.name : p;
+                        return String(cur).trim().toLowerCase() !== String(pName).trim().toLowerCase();
+                    });
+                    this.syncPartnersToSheet();
+                },
+
+                syncPartnersToSheet() {
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run
+                            .withSuccessHandler(function() {})
+                            .withFailureHandler(function(err) {
+                                alert('Lỗi khi lưu đơn vị ký kết lên Sheets: ' + (err?.message || err));
+                            })
+                            .saveContractPartnersInSheet(self.config.contractPartners);
+                    }
+                },
+
+                getDefaultDeadlinePlusDays(days = 15) {
+                    const d = new Date();
+                    d.setDate(d.getDate() + days);
+                    const yyyy = d.getFullYear();
+                    const mm = String(d.getMonth() + 1).padStart(2, '0');
+                    const dd = String(d.getDate()).padStart(2, '0');
+                    return `${yyyy}-${mm}-${dd}`;
+                },
+
+                matchesDeadlineFilter(task, filterVal) {
+                    if (filterVal === 'all') return true;
+                    if (!task.deadline || !String(task.deadline).trim()) return false;
+                    const dStr = String(task.deadline).trim();
+                    const dParts = dStr.includes('-') ? dStr.split('-') : dStr.split('/');
+                    if (dParts.length < 3) return false;
+                    let dObj;
+                    if (dParts[0].length === 4) {
+                        dObj = new Date(parseInt(dParts[0]), parseInt(dParts[1]) - 1, parseInt(dParts[2]));
+                    } else {
+                        dObj = new Date(parseInt(dParts[2]), parseInt(dParts[1]) - 1, parseInt(dParts[0]));
+                    }
+                    if (isNaN(dObj.getTime())) return false;
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const targetDate = new Date(dObj);
+                    targetDate.setHours(0, 0, 0, 0);
+                    const diffDays = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
+                    
+                    if (filterVal === 'overdue') {
+                        return diffDays < 0 && task.status !== 'Đã hoàn thành';
+                    } else if (filterVal === 'due-soon' || filterVal === 'due_soon') {
+                        return diffDays >= 0 && diffDays <= 5 && task.status !== 'Đã hoàn thành';
+                    } else if (filterVal === 'today') {
+                        return diffDays === 0;
+                    } else if (filterVal === 'this-week' || filterVal === 'this_week') {
+                        return diffDays >= 0 && diffDays <= 7;
+                    } else if (filterVal === 'next-week' || filterVal === 'next_week') {
+                        return diffDays > 7 && diffDays <= 14;
+                    } else if (filterVal === 'this-month' || filterVal === 'this_month') {
+                        return targetDate.getMonth() === today.getMonth() && targetDate.getFullYear() === today.getFullYear();
+                    }
+                    return true;
+                },
+
+                showToast(msg) {
+                    this.toastMessage = msg;
+                    if (this.toastTimer) clearTimeout(this.toastTimer);
+                    this.toastTimer = setTimeout(() => {
+                        this.toastMessage = '';
+                    }, 4000);
+                },
+
+                getPriorityScore(p) {
+                    if (!p) return 2;
+                    const s = String(p).trim().toLowerCase();
+                    if (s === 'cao' || s === 'high' || s === 'khẩn cấp' || s === 'khan cap') return 1;
+                    if (s === 'trung bình' || s === 'trung binh' || s === 'medium') return 2;
+                    if (s === 'thấp' || s === 'thap' || s === 'low') return 3;
+                    return 2;
+                },
+
+                getDeadlineTimestamp(deadlineStr) {
+                    if (!deadlineStr || String(deadlineStr).trim() === '') return Infinity;
+                    const s = String(deadlineStr).trim().toLowerCase();
+                    if (s === 'không có hạn' || s === 'không hạn' || s === 'khong co han' || s === 'khong han') return Infinity;
+                    let dObj = null;
+                    if (s.includes('-')) {
+                        const parts = s.split('-');
+                        if (parts.length >= 3) {
+                            if (parts[0].length === 4) {
+                                dObj = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+                            } else {
+                                dObj = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+                            }
+                        }
+                    } else if (s.includes('/')) {
+                        const parts = s.split('/');
+                        if (parts.length >= 3) {
+                            if (parts[0].length === 4) {
+                                dObj = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+                            } else {
+                                dObj = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+                            }
+                        }
+                    }
+                    if (!dObj || isNaN(dObj.getTime())) return Infinity;
+                    return dObj.getTime();
+                },
+
+                // SẮP XẾP NHIỆM VỤ THEO ĐỘ ƯU TIÊN -> HẠN HOÀN THÀNH -> THỜI GIAN TẠO MỚI NHẤT
+                sortTasksByPriorityAndDeadline(tasks) {
+                    if (!tasks || !Array.isArray(tasks)) return [];
+                    return [...tasks].sort((a, b) => {
+                        const pA = this.getPriorityScore(a.priority);
+                        const pB = this.getPriorityScore(b.priority);
+                        if (pA !== pB) return pA - pB;
+
+                        const tA = this.getDeadlineTimestamp(a.deadline);
+                        const tB = this.getDeadlineTimestamp(b.deadline);
+                        if (tA !== tB) return tA - tB;
+
+                        const cA = Number(a.createdAt || 0) || Number(a.id || 0) || 0;
+                        const cB = Number(b.createdAt || 0) || Number(b.id || 0) || 0;
+                        return cB - cA;
+                    });
+                },
+
+                // TỰ ĐỘNG CHUYỂN TRANG, MỞ CẤP 2, HIGHLIGHT VÀ CUỘN MÀN HÌNH TỚI NHIỆM VỤ VỪA SỬA
+                highlightAndLocateTask(taskId, parentId) {
+                    if (!taskId) return;
+                    const tId = String(taskId);
+                    this.lastEditedTaskId = tId;
+
+                    // 1. Nếu là Cấp 2, đảm bảo Cấp 1 cha của nó được mở rộng
+                    if (parentId) {
+                        const pIdStr = String(parentId);
+                        if (!this.expandedTaskIds.includes(pIdStr)) {
+                            this.expandedTaskIds.push(pIdStr);
+                        }
+                    }
+
+                    // 2. Chuyển trang phù hợp ở Tab 1 (Danh sách công việc)
+                    const targetLookupId = parentId ? String(parentId) : tId;
+                    const workIdx = this.filteredWorkTasks.findIndex(t => String(t.id) === targetLookupId);
+                    if (workIdx !== -1) {
+                        const targetPage = Math.floor(workIdx / this.workPagination.pageSize) + 1;
+                        this.workPagination.currentPage = targetPage;
+                    }
+
+                    // 3. Chuyển trang phù hợp ở Tab 2 (Việc của tôi)
+                    const personalIdx = this.filteredPersonalTasks.findIndex(t => String(t.id) === tId);
+                    if (personalIdx !== -1) {
+                        const targetPage = Math.floor(personalIdx / this.personalPagination.pageSize) + 1;
+                        this.personalPagination.currentPage = targetPage;
+                    }
+
+                    // 4. Cuộn màn hình tới dòng vừa cập nhật
+                    setTimeout(() => {
+                        const elWork = document.getElementById('work-row-' + tId);
+                        const elPersonal = document.getElementById('personal-row-' + tId);
+                        const targetEl = (this.mainTab === 'personal' ? elPersonal : elWork) || elWork || elPersonal;
+                        if (targetEl) {
+                            targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                    }, 250);
+
+                    // 5. Tự động tắt highlight sau 5 giây
+                    if (this.highlightTimer) clearTimeout(this.highlightTimer);
+                    this.highlightTimer = setTimeout(() => {
+                        this.lastEditedTaskId = null;
+                    }, 5000);
+                },
+
+                // LỌC NHIỆM VỤ (BẢNG TAB 1)
+                get filteredWorkTasks() {
+                    const list = this.workTasks.filter(t => {
+                        // 1. Cấp nhiệm vụ (levelFilter: 'all', '1', '2')
+                        if (this.workFilter.levelFilter === '1') {
+                            if (t.parentId) return false;
+                        } else if (this.workFilter.levelFilter === '2') {
+                            if (!t.parentId) return false;
+                        } else {
+                            if (t.parentId) return false;
+                        }
+
+                        // 2. Tìm kiếm từ khóa
+                        if (this.workFilter.search && this.workFilter.search.trim()) {
+                            const q = this.workFilter.search.trim().toLowerCase();
+                            const match = String(t.title || '').toLowerCase().includes(q) ||
+                                          String(t.lead || '').toLowerCase().includes(q) ||
+                                          String(t.collab || '').toLowerCase().includes(q) ||
+                                          String(t.department || '').toLowerCase().includes(q) ||
+                                          String(t.result || '').toLowerCase().includes(q) ||
+                                          String(t.product || '').toLowerCase().includes(q) ||
+                                          String(t.issues || '').toLowerCase().includes(q);
+                            if (!match) return false;
+                        }
+
+                        // 3. Các thuộc tính bộ lọc
+                        if (this.workFilter.quickBox && this.workFilter.quickBox !== 'all') {
+                            const qb = this.workFilter.quickBox;
+                            if (qb === 'overdue') {
+                                const isOvd = this.isTaskOverdue(t) || t.status === 'Chậm tiến độ' || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskOverdue(s)));
+                                if (!isOvd) return false;
+                            } else if (qb === 'dueSoon') {
+                                const isDs = this.isTaskDueSoon(t) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskDueSoon(s)));
+                                if (!isDs) return false;
+                            } else if (qb === 'recent') {
+                                const isRec = (this.recentTaskIds && this.recentTaskIds.has(String(t.id))) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.recentTaskIds && this.recentTaskIds.has(String(s.id))));
+                                if (!isRec) return false;
+                            } else if (qb === 'hasDirection') {
+                                const isDir = this.hasTaskDirection(t) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.hasTaskDirection(s)));
+                                if (!isDir) return false;
+                            }
+                        }
+                        if (this.workFilter.hideCompleted && t.status === 'Đã hoàn thành') return false;
+                        if (this.workFilter.onlyWatched && !this.isTaskWatched(t)) return false;
+                        if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter)) return false;
+                        if (this.workFilter.status !== 'all' && t.status !== this.workFilter.status) return false;
+                        if (this.workFilter.department !== 'all' && (t.department || '').trim().toLowerCase() !== this.workFilter.department.trim().toLowerCase()) return false;
+                        if (this.workFilter.workType !== 'all' && (t.workType || '').trim().toLowerCase() !== this.workFilter.workType.trim().toLowerCase()) return false;
+                        if (this.workFilter.person !== 'all') {
+                            const p = this.workFilter.person.toLowerCase();
+                            const hasPerson = String(t.lead || '').toLowerCase().includes(p) || String(t.collab || '').toLowerCase().includes(p);
+                            if (!hasPerson) return false;
+                        }
+
+                        // 4. Lọc theo thời gian: Năm, Tháng, Tuần
+                        if (this.workFilter.year !== 'all') {
+                            const info = this.parseTaskDate(t);
+                            if (info.year !== parseInt(this.workFilter.year)) return false;
+                        }
+                        if (this.workFilter.month !== 'all') {
+                            const info = this.parseTaskDate(t);
+                            if (info.month !== parseInt(this.workFilter.month)) return false;
+                        }
+                        if (this.workFilter.week !== 'all') {
+                            const info = this.parseTaskDate(t);
+                            if (info.week !== parseInt(this.workFilter.week)) return false;
+                        }
+
+                        // 5. Lọc theo hạn hoàn thành
+                        if (this.workFilter.deadlineFilter !== 'all') {
+                            if (!this.matchesDeadlineFilter(t, this.workFilter.deadlineFilter)) return false;
+                        }
+
+                        return true;
+                    });
+                    return this.sortTasksByPriorityAndDeadline(list);
+                },
+
+                // HELPERS PHÂN CẤP CẤP 1 & CẤP 2 (REACTIVITY CHUẨN)
+                getSubtasks(parentId) {
+                    if (!parentId) return [];
+                    const subs = this.workTasks.filter(t => String(t.parentId) === String(parentId));
+                    return this.sortTasksByPriorityAndDeadline(subs);
+                },
+
+                getSubtasksCount(parentId) {
+                    return this.getSubtasks(parentId).length;
+                },
+
+                isSubtasksExpanded(parentId) {
+                    return this.expandedTaskIds.includes(String(parentId));
+                },
+
+                toggleExpandTask(parentId) {
+                    const idStr = String(parentId);
+                    if (this.expandedTaskIds.includes(idStr)) {
+                        this.expandedTaskIds = this.expandedTaskIds.filter(id => id !== idStr);
+                    } else {
+                        this.expandedTaskIds = [...this.expandedTaskIds, idStr];
+                    }
+                },
+
+                expandAllTasks() {
+                    const parentIds = this.workTasks
+                        .filter(t => !t.parentId && this.getSubtasksCount(t.id) > 0)
+                        .map(t => String(t.id));
+                    this.expandedTaskIds = Array.from(new Set([...this.expandedTaskIds, ...parentIds]));
+                },
+
+                collapseAllTasks() {
+                    this.expandedTaskIds = [];
+                },
+
+                get isAllSubtasksExpanded() {
+                    const parentIdsWithChildren = this.workTasks
+                        .filter(t => !t.parentId && this.getSubtasksCount(t.id) > 0)
+                        .map(t => String(t.id));
+                    if (parentIdsWithChildren.length === 0) return false;
+                    return parentIdsWithChildren.every(id => this.expandedTaskIds.includes(id));
+                },
+
+                toggleExpandAllTasks() {
+                    if (this.isAllSubtasksExpanded) {
+                        this.collapseAllTasks();
+                    } else {
+                        this.expandAllTasks();
+                    }
+                },
+
+                getAvailableParentTasks() {
+                    const curId = this.editForm?.id ? String(this.editForm.id) : null;
+                    return this.workTasks.filter(t => !t.parentId && String(t.id) !== curId);
+                },
+
+                getFilteredParentTasks() {
+                    const list = this.getAvailableParentTasks();
+                    if (!this.parentTaskSearchQuery || !this.parentTaskSearchQuery.trim()) return list;
+                    const q = this.parentTaskSearchQuery.trim().toLowerCase();
+                    return list.filter(t => 
+                        String(t.title || '').toLowerCase().includes(q) ||
+                        String(t.department || '').toLowerCase().includes(q) ||
+                        String(t.lead || '').toLowerCase().includes(q)
+                    );
+                },
+
+                isCollabSelected(name) {
+                    if (!this.editForm || !this.editForm.collab) return false;
+                    const parts = this.editForm.collab.split(',').map(s => s.trim().toLowerCase());
+                    return parts.includes(name.trim().toLowerCase());
+                },
+
+                toggleCollabPerson(name) {
+                    if (!this.editForm) return;
+                    if (!this.editForm.collab) this.editForm.collab = '';
+                    const parts = this.editForm.collab.split(',').map(s => s.trim()).filter(Boolean);
+                    const idx = parts.findIndex(p => p.toLowerCase() === name.trim().toLowerCase());
+                    if (idx !== -1) {
+                        parts.splice(idx, 1);
+                    } else {
+                        parts.push(name.trim());
+                    }
+                    this.editForm.collab = parts.join(', ');
+                },
+
+                onSelectParentTask() {
+                    if (this.editForm.parentId) {
+                        const parent = this.workTasks.find(t => String(t.id) === String(this.editForm.parentId));
+                        if (parent) {
+                            if (!this.editForm.department) this.editForm.department = parent.department;
+                            if (!this.editForm.workType) this.editForm.workType = parent.workType;
+                        }
+                    }
+                },
+
+                openCreateSubtaskModal(parentTask) {
+                    this.editForm = {
+                        id: null,
+                        isSubtask: true,
+                        parentId: parentTask.id,
+                        department: parentTask.department,
+                        workType: parentTask.workType || 'Theo kế hoạch',
+                        weight: 3,
+                        title: '',
+                        lead: this.currentUser.name,
+                        collab: '',
+                        deadline: parentTask.deadline || this.getDefaultDeadlinePlusDays(15),
+                        priority: parentTask.priority || 'Trung bình',
+                        status: 'Đang thực hiện',
+                        result: '',
+                        product: '',
+                        issues: '',
+                        watchers: [],
+                        checklist: []
+                    };
+                    this.showEditModal = true;
+                },
+
+                get currentUserTasks() {
+                    const myName = (this.currentUser?.name || '').toLowerCase();
+                    return this.workTasks.filter(t => String(t.lead || '').toLowerCase().includes(myName) || String(t.collab || '').toLowerCase().includes(myName))
+                        .map(t => ({ ...t, userRoleInTask: String(t.lead || '').toLowerCase().includes(myName) ? 'Chủ trì' : 'Phối hợp' }));
+                },
+
+                get currentUserStats() {
+                    const allMyTasks = this.currentUserTasks;
+                    const myName = (this.currentUser?.name || '').toLowerCase();
+                    let leadCount = 0, collabCount = 0, inProgress = 0, completed = 0, overdue = 0;
+                    allMyTasks.forEach(t => {
+                        if (String(t.lead || '').toLowerCase().includes(myName)) leadCount++;
+                        else collabCount++;
+                        if (t.status === 'Đã hoàn thành') completed++;
+                        else if (t.status === 'Chậm tiến độ') overdue++;
+                        else inProgress++;
+                    });
+                    const total = allMyTasks.length;
+                    const rate = total > 0 ? Math.round((completed / total) * 100) : 0;
+                    return { total, leadCount, collabCount, inProgress, completed, overdue, rate };
+                },
+
+                // BỘ LỌC ĐA TIÊU CHÍ VIỆC CỦA TÔI
+                setPersonalQuickFilter(type) {
+                    this.resetPersonalFilter();
+                    if (type === 'all') {
+                        this.personalFilter.hideCompleted = false;
+                    } else if (type === 'lead') {
+                        this.personalFilter.hideCompleted = false;
+                        this.personalFilter.roleFilter = 'lead';
+                    } else if (type === 'collab') {
+                        this.personalFilter.hideCompleted = false;
+                        this.personalFilter.roleFilter = 'collab';
+                    } else if (type === 'inProgress') {
+                        this.personalFilter.status = 'Đang thực hiện';
+                    } else if (type === 'completed') {
+                        this.personalFilter.hideCompleted = false;
+                        this.personalFilter.status = 'Đã hoàn thành';
+                    } else if (type === 'overdue') {
+                        this.personalFilter.status = 'Chậm tiến độ';
+                    }
+                    this.personalPagination.currentPage = 1;
+                },
+
+                resetPersonalFilter() {
+                    this.personalFilter = {
+                        search: '',
+                        deadlineFilter: 'all',
+                        levelFilter: 'all',
+                        roleFilter: 'all',
+                        department: 'all',
+                        workType: 'all',
+                        weightFilter: 'all',
+                        year: 'all',
+                        month: 'all',
+                        week: 'all',
+                        status: 'all',
+                        hideCompleted: true,
+                        onlyWatched: false
+                    };
+                    this.personalPagination.currentPage = 1;
+                },
+
+                get filteredPersonalTasks() {
+                    let list = this.currentUserTasks;
+                    const f = this.personalFilter;
+
+                    // 1. Cấp nhiệm vụ
+                    if (f.levelFilter === '1') {
+                        list = list.filter(t => !t.parentId);
+                    } else if (f.levelFilter === '2') {
+                        list = list.filter(t => !!t.parentId);
+                    }
+
+                    // 2. Vai trò (Chủ trì / Phối hợp)
+                    if (f.roleFilter === 'lead') {
+                        const myName = (this.currentUser?.name || '').toLowerCase();
+                        list = list.filter(t => String(t.lead || '').toLowerCase().includes(myName));
+                    } else if (f.roleFilter === 'collab') {
+                        const myName = (this.currentUser?.name || '').toLowerCase();
+                        list = list.filter(t => !String(t.lead || '').toLowerCase().includes(myName) && String(t.collab || '').toLowerCase().includes(myName));
+                    }
+
+                    // 3. Phòng ban
+                    if (f.department !== 'all') {
+                        list = list.filter(t => (t.department || '').trim().toLowerCase() === f.department.trim().toLowerCase());
+                    }
+
+                    // 4. Loại nhiệm vụ
+                    if (f.workType !== 'all') {
+                        list = list.filter(t => (t.workType || '').trim().toLowerCase() === f.workType.trim().toLowerCase());
+                    }
+
+                    // 5. Trọng số KPI
+                    if (f.weightFilter !== 'all') {
+                        list = list.filter(t => Number(t.weight) === Number(f.weightFilter));
+                    }
+
+                    // 6. Trạng thái
+                    if (f.status !== 'all') {
+                        list = list.filter(t => t.status === f.status);
+                    }
+
+                    // 7. Ẩn việc hoàn thành
+                    if (f.hideCompleted) {
+                        list = list.filter(t => t.status !== 'Đã hoàn thành');
+                    }
+
+                    // 8. Đánh dấu theo dõi
+                    if (f.onlyWatched) {
+                        list = list.filter(t => this.isTaskWatched(t));
+                    }
+
+                    // 9. Lọc thời gian: Năm, Tháng, Tuần
+                    if (f.year !== 'all') {
+                        list = list.filter(t => this.parseTaskDate(t).year === parseInt(f.year));
+                    }
+                    if (f.month !== 'all') {
+                        list = list.filter(t => this.parseTaskDate(t).month === parseInt(f.month));
+                    }
+                    if (f.week !== 'all') {
+                        list = list.filter(t => this.parseTaskDate(t).week === parseInt(f.week));
+                    }
+
+                    // 10. Mốc hạn hoàn thành
+                    if (f.deadlineFilter !== 'all') {
+                        list = list.filter(t => this.matchesDeadlineFilter(t, f.deadlineFilter));
+                    }
+
+                    // 11. Tìm kiếm từ khóa
+                    if (f.search && f.search.trim()) {
+                        const q = f.search.trim().toLowerCase();
+                        list = list.filter(t => 
+                            String(t.title || '').toLowerCase().includes(q) ||
+                            String(t.result || '').toLowerCase().includes(q) ||
+                            String(t.product || '').toLowerCase().includes(q) ||
+                            String(t.issues || '').toLowerCase().includes(q) ||
+                            String(t.department || '').toLowerCase().includes(q) ||
+                            String(t.lead || '').toLowerCase().includes(q) ||
+                            String(t.collab || '').toLowerCase().includes(q)
+                        );
+                    }
+
+                    return this.sortTasksByPriorityAndDeadline(list);
+                },
+
+                get totalPersonalPages() {
+                    return Math.max(1, Math.ceil(this.filteredPersonalTasks.length / this.personalPagination.pageSize));
+                },
+
+                get totalWorkPages() { return Math.max(1, Math.ceil(this.filteredWorkTasks.length / this.workPagination.pageSize)); },
+                get paginatedWorkTasks() {
+                    const s = (this.workPagination.currentPage - 1) * this.workPagination.pageSize;
+                    return this.filteredWorkTasks.slice(s, s + this.workPagination.pageSize);
+                },
+
+                // DANH SÁCH DÒNG HIỂN THỊ PHẲNG TRÊN BẢNG (KHÔNG LỒNG TBODY, KHỚP 100% CỘT VỚI THEAD)
+                get displayWorkRows() {
+                    const rows = [];
+                    const baseTasks = this.paginatedWorkTasks;
+                    const startIndex = (this.workPagination.currentPage - 1) * this.workPagination.pageSize;
+
+                    baseTasks.forEach((task, index) => {
+                        const isChild = !!task.parentId;
+                        const mainIdx = startIndex + index + 1;
+
+                        // Dòng nhiệm vụ chính trong danh sách
+                        rows.push({
+                            isSubtaskRow: isChild,
+                            task: task,
+                            taskIndex: mainIdx,
+                            taskIndexStr: String(mainIdx),
+                            rowKey: 'main_' + task.id
+                        });
+
+                        // Nếu là Cấp 1 và người dùng chọn mở rộng Cấp 2 của nó:
+                        if (!isChild && this.isSubtasksExpanded(task.id)) {
+                            const subs = this.getSubtasks(task.id);
+                            subs.forEach((sub, sIdx) => {
+                                rows.push({
+                                    isSubtaskRow: true,
+                                    task: sub,
+                                    parentTask: task,
+                                    subIndex: sIdx + 1,
+                                    taskIndexStr: mainIdx + '.' + (sIdx + 1),
+                                    rowKey: 'sub_' + task.id + '_' + sub.id
+                                });
+                            });
+                        }
+                    });
+                    return rows;
+                },
+
+                get paginatedPersonalTasks() {
+                    const s = (this.personalPagination.currentPage - 1) * this.personalPagination.pageSize;
+                    return this.filteredPersonalTasks.slice(s, s + this.personalPagination.pageSize);
+                },
+
+                get baseWorkTasksForStats() {
+                    return this.workTasks.filter(t => {
+                        if (this.workFilter.levelFilter === '1') {
+                            if (t.parentId) return false;
+                        } else if (this.workFilter.levelFilter === '2') {
+                            if (!t.parentId) return false;
+                        } else {
+                            if (t.parentId) return false;
+                        }
+                        if (this.workFilter.search && this.workFilter.search.trim()) {
+                            const q = this.workFilter.search.trim().toLowerCase();
+                            const match = String(t.title || '').toLowerCase().includes(q) ||
+                                          String(t.lead || '').toLowerCase().includes(q) ||
+                                          String(t.collab || '').toLowerCase().includes(q) ||
+                                          String(t.department || '').toLowerCase().includes(q) ||
+                                          String(t.result || '').toLowerCase().includes(q) ||
+                                          String(t.product || '').toLowerCase().includes(q) ||
+                                          String(t.issues || '').toLowerCase().includes(q);
+                            if (!match) return false;
+                        }
+                        if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter)) return false;
+                        if (this.workFilter.department !== 'all' && (t.department || '').trim().toLowerCase() !== this.workFilter.department.trim().toLowerCase()) return false;
+                        if (this.workFilter.person !== 'all') {
+                            const p = this.workFilter.person.toLowerCase();
+                            const hasPerson = String(t.lead || '').toLowerCase().includes(p) || String(t.collab || '').toLowerCase().includes(p);
+                            if (!hasPerson) return false;
+                        }
+                        if (this.workFilter.year !== 'all') {
+                            const info = this.parseTaskDate(t);
+                            if (info.year !== parseInt(this.workFilter.year)) return false;
+                        }
+                        if (this.workFilter.month !== 'all') {
+                            const info = this.parseTaskDate(t);
+                            if (info.month !== parseInt(this.workFilter.month)) return false;
+                        }
+                        if (this.workFilter.week !== 'all') {
+                            const info = this.parseTaskDate(t);
+                            if (info.week !== parseInt(this.workFilter.week)) return false;
+                        }
+                        if (this.workFilter.deadlineFilter !== 'all') {
+                            if (!this.matchesDeadlineFilter(t, this.workFilter.deadlineFilter)) return false;
+                        }
+                        return true;
+                    });
+                },
+
+                
+                
+                // Helpers tính ngày quá hạn & sắp tới hạn
+                getOverdueDays(task) {
+                    if (!task || !task.deadline) return 1;
+                    const dStr = String(task.deadline).trim();
+                    const dParts = dStr.includes('-') ? dStr.split('-') : dStr.split('/');
+                    if (dParts.length < 3) return 1;
+                    let dObj;
+                    if (dParts[0].length === 4) {
+                        dObj = new Date(parseInt(dParts[0]), parseInt(dParts[1]) - 1, parseInt(dParts[2]));
+                    } else {
+                        dObj = new Date(parseInt(dParts[2]), parseInt(dParts[1]) - 1, parseInt(dParts[0]));
+                    }
+                    if (isNaN(dObj.getTime())) return 1;
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const targetDate = new Date(dObj);
+                    targetDate.setHours(0, 0, 0, 0);
+                    const diff = Math.round((today - targetDate) / 86400000);
+                    return diff > 0 ? diff : 1;
+                },
+
+                getDueDays(task) {
+                    if (!task || !task.deadline) return 0;
+                    const dStr = String(task.deadline).trim();
+                    const dParts = dStr.includes('-') ? dStr.split('-') : dStr.split('/');
+                    if (dParts.length < 3) return 0;
+                    let dObj;
+                    if (dParts[0].length === 4) {
+                        dObj = new Date(parseInt(dParts[0]), parseInt(dParts[1]) - 1, parseInt(dParts[2]));
+                    } else {
+                        dObj = new Date(parseInt(dParts[2]), parseInt(dParts[1]) - 1, parseInt(dParts[0]));
+                    }
+                    if (isNaN(dObj.getTime())) return 0;
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const targetDate = new Date(dObj);
+                    targetDate.setHours(0, 0, 0, 0);
+                    return Math.max(0, Math.round((targetDate - today) / 86400000));
+                },
+
+                formatTaskDateShort(dStr) {
+                    if (!dStr) return '';
+                    const s = String(dStr).trim();
+                    if (s.includes('-')) {
+                        const parts = s.split('-');
+                        if (parts.length >= 3) {
+                            return parts[0].length === 4 ? `${parts[2]}/${parts[1]}/${parts[0]}` : s;
+                        }
+                    }
+                    return s;
+                },
+
+                // Helper: Lấy mốc thời gian cập nhật/tạo mới nhất của nhiệm vụ (ms)
+                getTaskLatestUpdateTime(task) {
+                    if (!task) return 0;
+                    let maxTime = 0;
+
+                    // 1. History mới nhất (chứa lịch sử sửa việc, thêm chỉ đạo...)
+                    if (task.history && Array.isArray(task.history) && task.history.length > 0) {
+                        task.history.forEach(h => {
+                            const hIdNum = Number(h.id);
+                            if (!isNaN(hIdNum) && hIdNum > 1000000000000 && hIdNum > maxTime) {
+                                maxTime = hIdNum;
+                            }
+                            if (h.timestamp) {
+                                const s = String(h.timestamp).trim();
+                                if (s.includes('/')) {
+                                    const p = s.split(' ');
+                                    const dp = p[0].split('/');
+                                    const tp = (p[1] || '00:00:00').split(':');
+                                    if (dp.length === 3) {
+                                        const t = new Date(Number(dp[2]), Number(dp[1]) - 1, Number(dp[0]), Number(tp[0] || 0), Number(tp[1] || 0), Number(tp[2] || 0)).getTime();
+                                        if (!isNaN(t) && t > maxTime) maxTime = t;
+                                    }
+                                } else if (s.includes('-')) {
+                                    const t = new Date(s.replace(' ', 'T')).getTime();
+                                    if (!isNaN(t) && t > maxTime) maxTime = t;
+                                }
+                            }
+                        });
+                    }
+
+                    // 2. Ý kiến chỉ đạo (directionsList)
+                    if (task.directionsList && Array.isArray(task.directionsList) && task.directionsList.length > 0) {
+                        task.directionsList.forEach(d => {
+                            const dTime = this.getDirectionTimestamp(d);
+                            if (dTime > maxTime) maxTime = dTime;
+                        });
+                    }
+
+                    // 3. updatedAt
+                    if (task.updatedAt) {
+                        const u = Number(task.updatedAt);
+                        if (!isNaN(u) && u > maxTime) maxTime = u;
+                    }
+
+                    // 4. createdAt
+                    if (task.createdAt) {
+                        let c = Number(task.createdAt);
+                        if (isNaN(c) || c <= 0) {
+                            c = new Date(task.createdAt).getTime();
+                        }
+                        if (!isNaN(c) && c > maxTime) maxTime = c;
+                    }
+
+                    // 5. id nếu là Date.now() timestamp
+                    const idNum = Number(task.id);
+                    if (!isNaN(idNum) && idNum > 1000000000000 && idNum > maxTime) {
+                        maxTime = idNum;
+                    }
+
+                    // 6. Deadline của task
+                    if (task.deadline) {
+                        const dStr = String(task.deadline).trim();
+                        if (dStr.includes('/')) {
+                            const parts = dStr.split('/');
+                            if (parts.length === 3) {
+                                const dt = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0])).getTime();
+                                if (!isNaN(dt) && maxTime === 0) maxTime = dt;
+                            }
+                        } else if (dStr.includes('-')) {
+                            const dt = new Date(dStr).getTime();
+                            if (!isNaN(dt) && maxTime === 0) maxTime = dt;
+                        }
+                    }
+
+                    return maxTime;
+                },
+
+                // Danh sách việc Quá Hạn cho Box 1 (sắp xếp cập nhật mới nhất lên trên)
+                get overdueBoxTasks() {
+                    const list = [];
+                    const all = this.workTasks || [];
+                    all.forEach(t => {
+                        if (this.isTaskOverdue(t)) {
+                            const daysLate = this.getOverdueDays(t);
+                            let parentTitle = '';
+                            if (t.parentId) {
+                                const p = all.find(x => String(x.id) === String(t.parentId));
+                                if (p) parentTitle = p.title;
+                            }
+                            const upTime = this.getTaskLatestUpdateTime(t);
+                            list.push({
+                                id: t.id,
+                                parentId: t.parentId,
+                                level: t.parentId ? 'C2' : 'C1',
+                                title: t.title,
+                                workType: t.workType || t.department || '',
+                                parentTitle: parentTitle,
+                                deadlineStr: this.formatTaskDateShort(t.deadline),
+                                daysLate: daysLate,
+                                tagText: 'Trễ ' + daysLate + 'd',
+                                tagClass: 'bg-rose-50 text-rose-700 border border-rose-200',
+                                dateClass: 'text-rose-600',
+                                status: t.status,
+                                isDone: t.status === 'Đã hoàn thành',
+                                updateTime: upTime,
+                                rawTask: t
+                            });
+                        }
+                    });
+                    return list.sort((a, b) => (b.updateTime - a.updateTime) || (b.daysLate - a.daysLate));
+                },
+
+                // Danh sách việc Sắp Tới Hạn (≤ 7 ngày) cho Box 2 (sắp xếp cập nhật mới nhất lên trên)
+                get dueSoonBoxTasks() {
+                    const list = [];
+                    const all = this.workTasks || [];
+                    all.forEach(t => {
+                        if (this.isTaskDueSoon(t)) {
+                            const diff = this.getDueDays(t);
+                            let parentTitle = '';
+                            if (t.parentId) {
+                                const p = all.find(x => String(x.id) === String(t.parentId));
+                                if (p) parentTitle = p.title;
+                            }
+                            const upTime = this.getTaskLatestUpdateTime(t);
+                            list.push({
+                                id: t.id,
+                                parentId: t.parentId,
+                                level: t.parentId ? 'C2' : 'C1',
+                                title: t.title,
+                                workType: t.workType || t.department || '',
+                                parentTitle: parentTitle,
+                                deadlineStr: this.formatTaskDateShort(t.deadline),
+                                diffDays: diff,
+                                tagText: diff === 0 ? 'Hôm nay' : ('Còn ' + diff + 'd'),
+                                tagClass: diff === 0 ? 'bg-rose-100 text-rose-800 border border-rose-300 font-black' : 'bg-amber-50 text-amber-700 border border-amber-200',
+                                dateClass: diff === 0 ? 'text-rose-600' : 'text-amber-700',
+                                status: t.status,
+                                isDone: t.status === 'Đã hoàn thành',
+                                updateTime: upTime,
+                                rawTask: t
+                            });
+                        }
+                    });
+                    return list.sort((a, b) => (b.updateTime - a.updateTime) || (a.diffDays - b.diffDays));
+                },
+
+                // Danh sách việc Mới Thêm / Cập Nhật cho Box 3 (sắp xếp cập nhật mới nhất lên trên)
+                get recentBoxTasks() {
+                    const list = [];
+                    const all = this.workTasks || [];
+                    const recentSet = this.recentTaskIds;
+                    all.forEach(t => {
+                        if (recentSet.has(String(t.id))) {
+                            let parentTitle = '';
+                            if (t.parentId) {
+                                const p = all.find(x => String(x.id) === String(t.parentId));
+                                if (p) parentTitle = p.title;
+                            }
+                            const upTime = this.getTaskLatestUpdateTime(t);
+                            list.push({
+                                id: t.id,
+                                parentId: t.parentId,
+                                level: t.parentId ? 'C2' : 'C1',
+                                title: t.title,
+                                workType: t.workType || t.department || '',
+                                parentTitle: parentTitle,
+                                deadlineStr: this.formatTaskDateShort(t.deadline || t.createdAt),
+                                tagText: 'Mới',
+                                tagClass: 'bg-sky-50 text-sky-700 border border-sky-200',
+                                dateClass: 'text-slate-500',
+                                status: t.status,
+                                isDone: t.status === 'Đã hoàn thành',
+                                updateTime: upTime,
+                                rawTask: t
+                            });
+                        }
+                    });
+                    return list.sort((a, b) => b.updateTime - a.updateTime);
+                },
+
+                // Lấy timestamp phục vụ sắp xếp ý kiến chỉ đạo mới nhất
+                getDirectionTimestamp(d) {
+                    if (!d) return 0;
+                    if (d.id && String(d.id).startsWith('DIR_')) {
+                        const raw = String(d.id).replace('DIR_', '').split('_')[0];
+                        const n = Number(raw);
+                        if (!isNaN(n) && n > 1000000000) return n;
+                    }
+                    if (d.timestamp) {
+                        const s = String(d.timestamp).replace('(Đã sửa)', '').trim();
+                        if (s.includes('/')) {
+                            const p = s.split(' ');
+                            const dp = p[0].split('/');
+                            const tp = (p[1] || '00:00:00').split(':');
+                            if (dp.length === 3) {
+                                return new Date(Number(dp[2]), Number(dp[1]) - 1, Number(dp[0]), Number(tp[0] || 0), Number(tp[1] || 0), Number(tp[2] || 0)).getTime();
+                            }
+                        } else {
+                            const dt = new Date(s.replace(' ', 'T')).getTime();
+                            if (!isNaN(dt)) return dt;
+                        }
+                    }
+                    if (typeof d.id === 'number' && d.id > 1000000000) return d.id;
+                    return 0;
+                },
+
+                // Danh sách việc Có Ý Kiến Chỉ Đạo cho Box 4 (luôn sắp xếp chỉ đạo mới nhất lên trên cùng)
+                get directedBoxTasks() {
+                    const list = [];
+                    const all = this.workTasks || [];
+                    all.forEach(t => {
+                        if (t.directionsList && Array.isArray(t.directionsList) && t.directionsList.length > 0) {
+                            let parentTitle = '';
+                            if (t.parentId) {
+                                const p = all.find(x => String(x.id) === String(t.parentId));
+                                if (p) parentTitle = p.title;
+                            }
+                            // Đảm bảo lấy đúng ý kiến mới nhất trong danh sách chỉ đạo của nhiệm vụ
+                            const sortedDirs = [...t.directionsList].sort((a, b) => this.getDirectionTimestamp(b) - this.getDirectionTimestamp(a));
+                            const d = sortedDirs[0] || t.directionsList[0];
+                            const dirTime = this.getDirectionTimestamp(d) || this.getTaskLatestUpdateTime(t);
+
+                            list.push({
+                                id: t.id,
+                                parentId: t.parentId,
+                                level: t.parentId ? 'C2' : 'C1',
+                                title: t.title,
+                                workType: t.workType || t.department || '',
+                                parentTitle: parentTitle,
+                                directionText: d.text,
+                                directionAuthor: d.author,
+                                directionTimestamp: d.timestamp || '',
+                                dirTime: dirTime,
+                                updateTime: dirTime,
+                                deadlineStr: this.formatTaskDateShort(t.deadline),
+                                tagText: 'Chỉ đạo',
+                                tagClass: 'bg-purple-50 text-purple-700 border border-purple-200',
+                                dateClass: 'text-purple-700',
+                                status: t.status,
+                                isDone: t.status === 'Đã hoàn thành',
+                                rawTask: t
+                            });
+                        }
+                    });
+                    // Sắp xếp các nhiệm vụ có ý kiến chỉ đạo mới nhất lên trên cùng
+                    return list.sort((a, b) => b.updateTime - a.updateTime);
+                },
+
+                // TỰ ĐỘNG CHẠY CÁC NHIỆM VỤ, TASK TỪ DƯỚI LÊN TRONG 4 BOX TIÊU ĐIỂM
+                setupBoxAutoScroll(el) {
+                    if (!el || el._autoScrollSetupDone) return;
+                    el._autoScrollSetupDone = true;
+
+                    let isHovered = false;
+                    let isUserInteracting = false;
+                    let resumeTimer = null;
+                    let pauseTimer = null;
+                    let isPausedAtEnd = false;
+                    let accumulator = 0;
+
+                    const onUserAction = () => {
+                        isUserInteracting = true;
+                        clearTimeout(resumeTimer);
+                        resumeTimer = setTimeout(() => {
+                            isUserInteracting = false;
+                        }, 2500);
+                    };
+
+                    el.addEventListener('mouseenter', () => { isHovered = true; });
+                    el.addEventListener('mouseleave', () => { isHovered = false; });
+                    el.addEventListener('touchstart', onUserAction, { passive: true });
+                    el.addEventListener('wheel', onUserAction, { passive: true });
+
+                    const step = () => {
+                        if (!document.body.contains(el)) return;
+
+                        if (this.boxAutoScrollEnabled && !isHovered && !isUserInteracting && !isPausedAtEnd) {
+                            const maxScroll = el.scrollHeight - el.clientHeight;
+                            if (maxScroll > 15) {
+                                accumulator += 0.55; // Tốc độ cuộn êm dịu, dễ quan sát
+                                if (accumulator >= 1) {
+                                    const px = Math.floor(accumulator);
+                                    accumulator -= px;
+                                    el.scrollTop += px;
+
+                                    // Khi cuộn tới cuối danh sách
+                                    if (el.scrollTop >= maxScroll - 2) {
+                                        isPausedAtEnd = true;
+                                        clearTimeout(pauseTimer);
+                                        pauseTimer = setTimeout(() => {
+                                            // Cuộn mượt quay lại đầu danh sách
+                                            el.scrollTo({ top: 0, behavior: 'smooth' });
+                                            setTimeout(() => {
+                                                isPausedAtEnd = false;
+                                            }, 1500);
+                                        }, 2500); // Tạm dừng 2.5s ở đáy để người dùng đọc nốt nhiệm vụ cuối
+                                    }
+                                }
+                            }
+                        }
+
+                        requestAnimationFrame(step);
+                    };
+
+                    requestAnimationFrame(step);
+                },
+
+                // ==================== 4 BOX TIÊU ĐIỂM TRÊN CÙNG (MODULE 1) ====================
+                isTaskOverdue(task) {
+                    if (!task) return false;
+                    if (task.status === 'Đã hoàn thành') return false;
+                    if (task.status === 'Chậm tiến độ') return true;
+                    return this.matchesDeadlineFilter(task, 'overdue');
+                },
+
+                isTaskDueSoon(task) {
+                    if (!task) return false;
+                    if (task.status === 'Đã hoàn thành') return false;
+                    return this.matchesDeadlineFilter(task, 'due-soon');
+                },
+
+                hasTaskDirection(task) {
+                    if (!task) return false;
+                    return !!(task.directionsList && Array.isArray(task.directionsList) && task.directionsList.length > 0);
+                },
+
+                isTaskRecentStrict(task) {
+                    if (!task) return false;
+                    const now = Date.now();
+                    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+                    if (task.updatedAt) {
+                        const uTime = Number(task.updatedAt);
+                        if (!isNaN(uTime) && (now - uTime) <= sevenDaysMs) return true;
+                    }
+                    if (task.createdAt) {
+                        const cTime = Number(task.createdAt);
+                        if (!isNaN(cTime) && cTime > 0 && (now - cTime) <= sevenDaysMs) return true;
+                        const cDate = new Date(task.createdAt);
+                        if (!isNaN(cDate.getTime()) && (now - cDate.getTime()) <= sevenDaysMs) return true;
+                    }
+                    const idNum = Number(task.id);
+                    if (!isNaN(idNum) && idNum > 1700000000000 && (now - idNum) <= sevenDaysMs) return true;
+                    if (task.history && Array.isArray(task.history) && task.history.length > 0) {
+                        const latest = task.history[0];
+                        if (latest && latest.timestamp) {
+                            const str = String(latest.timestamp).trim();
+                            const parts = str.split(' ')[0].split('/');
+                            if (parts.length === 3) {
+                                const hDate = new Date(parseInt(parts[2]), parseInt(parts[1]) - 1, parseInt(parts[0]));
+                                if (!isNaN(hDate.getTime()) && (now - hDate.getTime()) <= sevenDaysMs) return true;
+                            }
+                        }
+                    }
+                    return false;
+                },
+
+                get recentTaskIds() {
+                    const list = (this.workTasks || []).filter(t => !t.parentId);
+                    const sorted = [...list].sort((a, b) => {
+                        return this.getTaskLatestUpdateTime(b) - this.getTaskLatestUpdateTime(a);
+                    });
+                    return new Set(sorted.slice(0, 30).map(t => String(t.id)));
+                },
+
+                get topBoxCounts() {
+                    const tasks = (this.workTasks || []).filter(t => !t.parentId);
+                    let overdue = 0, dueSoon = 0, recent = 0, hasDirection = 0;
+                    const recentSet = this.recentTaskIds;
+                    tasks.forEach(t => {
+                        if (this.isTaskOverdue(t) || this.getSubtasks(t.id).some(s => this.isTaskOverdue(s))) overdue++;
+                        if (this.isTaskDueSoon(t) || this.getSubtasks(t.id).some(s => this.isTaskDueSoon(s))) dueSoon++;
+                        if (recentSet.has(String(t.id)) || this.getSubtasks(t.id).some(s => recentSet.has(String(s.id)))) recent++;
+                        if (this.hasTaskDirection(t) || this.getSubtasks(t.id).some(s => this.hasTaskDirection(s))) hasDirection++;
+                    });
+                    return { overdue, dueSoon, recent, hasDirection };
+                },
+
+                setTopBoxFilter(boxType) {
+                    if (!this.workFilter) return;
+                    if (this.workFilter.quickBox === boxType) {
+                        this.workFilter.quickBox = 'all';
+                    } else {
+                        this.workFilter.quickBox = boxType;
+                        this.workFilter.status = 'all';
+                        this.workFilter.deadlineFilter = 'all';
+                        if (boxType === 'overdue' || boxType === 'dueSoon') {
+                            this.workFilter.hideCompleted = true;
+                        } else {
+                            this.workFilter.hideCompleted = false;
+                        }
+                    }
+                    this.workPagination.currentPage = 1;
+                },
+
+                getQuickBoxLabel(type) {
+                    if (type === 'overdue') return 'Việc Quá Hạn';
+                    if (type === 'dueSoon') return 'Việc Sắp Tới Hạn (≤ 5 ngày)';
+                    if (type === 'recent') return 'Việc Mới Thêm / Cập Nhật Gần Đây';
+                    if (type === 'hasDirection') return 'Việc Có Ý Kiến Chỉ Đạo';
+                    return '';
+                },
+
+                get quickStats() {
+                    const tasks = this.baseWorkTasksForStats;
+                    let completed = 0, inProgress = 0, overdue = 0, watchingCount = 0, cucTasks = 0;
+                    tasks.forEach(t => {
+                        if (t.status === 'Đã hoàn thành') completed++;
+                        if (t.status === 'Đang thực hiện') inProgress++;
+                        const isOverdue = this.isTaskOverdue(t) || t.status === 'Chậm tiến độ' || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskOverdue(s)));
+                        if (isOverdue) overdue++;
+                        if (this.isTaskWatched(t)) watchingCount++;
+                        if (t.workType && t.workType.includes('Cục')) cucTasks++;
+                    });
+
+                    // Đồng bộ số lượng chậm / quá hạn với danh sách box Quá Hạn nếu có
+                    if (this.overdueBoxTasks && this.overdueBoxTasks.length > overdue) {
+                        overdue = this.overdueBoxTasks.length;
+                    }
+                    // Đồng bộ số lượng đang theo dõi trên toàn bộ danh sách nhiệm vụ (kể cả việc con)
+                    const allWatched = (this.workTasks || []).filter(t => this.isTaskWatched(t)).length;
+                    if (allWatched > watchingCount) {
+                        watchingCount = allWatched;
+                    }
+
+                    return { total: tasks.length, completed, inProgress, overdue, watchingCount, cucTasks };
+                },
+
+                setWorkQuickFilter(type) {
+                    this.resetWorkFilter();
+                    if (type === 'all') {
+                        this.workFilter.hideCompleted = false;
+                    } else if (type === 'completed') {
+                        this.workFilter.hideCompleted = false;
+                        this.workFilter.status = 'Đã hoàn thành';
+                    } else if (type === 'inProgress') {
+                        this.workFilter.status = 'Đang thực hiện';
+                    } else if (type === 'overdue') {
+                        this.workFilter.status = 'Chậm tiến độ';
+                    } else if (type === 'watched') {
+                        this.workFilter.hideCompleted = false;
+                        this.workFilter.onlyWatched = true;
+                    } else if (type === 'cuc') {
+                        this.workFilter.hideCompleted = false;
+                        this.workFilter.workType = 'Nhiệm vụ Cục';
+                    }
+                    this.workPagination.currentPage = 1;
+                },
+
+                getDueWarnings() {
+                    return { overdue: this.workTasks.filter(t => t.status === 'Chậm tiến độ'), dueSoon: [] };
+                },
+
+                filterByQuickAlert(type) {
+                    this.mainTab = 'work';
+                    this.workFilter.status = 'Chậm tiến độ';
+                },
+
+                canEditTask(task) {
+                    if (this.currentUser.role === 'Admin') return true;
+                    if (this.currentUser.role === 'Trưởng phòng' && this.currentUser.dept === task.department) return true;
+                    return String(task.lead || '').toLowerCase() === this.currentUser.name.toLowerCase();
+                },
+
+                openCreateTaskModal() {
+                    this.editForm = {
+                        id: null,
+                        isSubtask: false,
+                        parentId: '',
+                        department: (this.config.departments[0]?.name || this.config.departments[0] || ''),
+                        workType: this.config.workTypes[0] || 'Theo kế hoạch',
+                        weight: 3,
+                        title: '',
+                        lead: this.currentUser.name,
+                        collab: '',
+                        deadline: this.getDefaultDeadlinePlusDays(15),
+                        priority: 'Trung bình',
+                        status: 'Đang thực hiện',
+                        result: '',
+                        product: '',
+                        issues: '',
+                        watchers: [],
+                        checklist: []
+                    };
+                    this.showEditModal = true;
+                },
+
+                openEditTaskModal(task) {
+                    this.editForm = JSON.parse(JSON.stringify(task));
+                    this.editForm.isSubtask = !!task.parentId;
+                    this.editForm.parentId = task.parentId || '';
+                    if (this.editForm.product === undefined) this.editForm.product = '';
+                    this.showEditModal = true;
+                },
+
+                saveEditTask() {
+                    if (!this.editForm.title || !this.editForm.title.trim()) return alert('Vui lòng nhập tên công việc / nhiệm vụ!');
+                    if (this.editForm.isSubtask && !this.editForm.parentId) {
+                        return alert('Vui lòng chọn nhiệm vụ Cấp 1 trực thuộc cho nhiệm vụ Cấp 2 này!');
+                    }
+                    if (!this.editForm.isSubtask) {
+                        this.editForm.parentId = '';
+                    }
+
+                    const self = this;
+                    const taskTitle = self.editForm.title.trim();
+                    const isNew = !self.editForm.id;
+                    const targetParentId = self.editForm.parentId ? String(self.editForm.parentId) : '';
+
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                self.showEditModal = false;
+                                const savedId = (res && res.taskId) ? String(res.taskId) : String(self.editForm.id || '');
+                                self.loadDataFromSheets(() => {
+                                    self.highlightAndLocateTask(savedId, targetParentId);
+                                    self.showToast(`Đã ${isNew ? 'thêm mới' : 'cập nhật'} thành công: "${taskTitle}"`);
+                                });
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi khi lưu nhiệm vụ: ' + (err?.message || err));
+                            })
+                            .saveTaskToSheet(self.editForm, self.currentUser);
+                    } else {
+                        // Fallback local mô phỏng
+                        let savedId = self.editForm.id;
+                        if (!savedId) {
+                            savedId = Date.now().toString();
+                            self.editForm.id = savedId;
+                            self.workTasks.unshift({ ...self.editForm });
+                        } else {
+                            const idx = self.workTasks.findIndex(t => String(t.id) === String(savedId));
+                            if (idx !== -1) self.workTasks[idx] = { ...self.editForm };
+                        }
+                        self.showEditModal = false;
+                        self.highlightAndLocateTask(savedId, targetParentId);
+                        self.showToast(`Đã ${isNew ? 'thêm mới' : 'cập nhật'} thành công: "${taskTitle}"`);
+                    }
+                },
+
+                deleteWorkTask(id) {
+                    if (!confirm('Xác nhận xóa nhiệm vụ này? Nếu xóa Cấp 1, các nhiệm vụ Cấp 2 trực thuộc cũng sẽ bị xóa.')) return;
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        google.script.run.withSuccessHandler(() => self.loadDataFromSheets()).deleteTaskFromSheet(id, self.currentUser);
+                    } else {
+                        self.workTasks = self.workTasks.filter(t => String(t.id) !== String(id) && String(t.parentId) !== String(id));
+                    }
+                },
+
+                openHistoryModal(task) {
+                    this.currentHistoryTask = task;
+                    this.showHistoryModal = true;
+                },
+
+                formatDateDisplay(dateStr) {
+                    if (!dateStr) return '';
+                    const str = String(dateStr).trim();
+                    if (!str) return '';
+                    if (str.includes('-')) {
+                        const parts = str.split('-');
+                        if (parts.length === 3) {
+                            return parts[0].length === 4 ? `${parts[2]}/${parts[1]}/${parts[0]}` : `${parts[0]}/${parts[1]}/${parts[2]}`;
+                        }
+                    }
+                    if (str.includes('/')) {
+                        const parts = str.split('/');
+                        if (parts.length === 3) {
+                            return parts[0].length === 4 ? `${parts[2]}/${parts[1]}/${parts[0]}` : `${parts[0]}/${parts[1]}/${parts[2]}`;
+                        }
+                    }
+                    return str;
+                },
+
+                formatCurrency(val) {
+                    return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
+                },
+
+                getPriorityBadgeClass(p) {
+                    if (p === 'Cao') return 'bg-rose-100 text-rose-800 border border-rose-300';
+                    if (p === 'Trung bình') return 'bg-amber-100 text-amber-800 border border-amber-300';
+                    return 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+                },
+
+                getStatusBadgeClass(s) {
+                    if (s === 'Đã hoàn thành') return 'bg-emerald-100 text-emerald-800 border border-emerald-300';
+                    if (s === 'Đang thực hiện') return 'bg-indigo-100 text-indigo-800 border border-indigo-300';
+                    if (s === 'Chậm tiến độ') return 'bg-rose-100 text-rose-800 border border-rose-300 font-bold';
+                    return 'bg-slate-100 text-slate-700 border border-slate-300';
+                },
+
+                getRowHighlightClass(task) {
+                    if (task.status === 'Chậm tiến độ') return 'bg-rose-50/70 border-l-4 border-rose-500';
+                    return '';
+                },
+
+                resetWorkFilter() {
+                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' };
+                    this.workPagination.currentPage = 1;
+                },
+
+                get realCurrentYear() {
+                    return new Date().getFullYear();
+                },
+
+                get realCurrentMonth() {
+                    return new Date().getMonth() + 1;
+                },
+
+                get realCurrentQuarter() {
+                    return Math.ceil((new Date().getMonth() + 1) / 3);
+                },
+
+                get realCurrentWeek() {
+                    const today = new Date();
+                    const startOfYear = new Date(today.getFullYear(), 0, 1);
+                    const pastDays = (today - startOfYear) / 86400000;
+                    return Math.max(1, Math.min(52, Math.ceil((pastDays + startOfYear.getDay() + 1) / 7)));
+                },
+
+                // ==================== BÁO CÁO THỐNG KÊ ====================
+                parseTaskDate(t) {
+                    let y = null, m = null, d = null;
+                    if (t.deadline) {
+                        const str = String(t.deadline).trim();
+                        if (str.includes('-')) {
+                            const parts = str.split('-');
+                            if (parts.length >= 3) {
+                                if (parts[0].length === 4) {
+                                    y = parseInt(parts[0]);
+                                    m = parseInt(parts[1]);
+                                    d = parseInt(parts[2]);
+                                } else {
+                                    d = parseInt(parts[0]);
+                                    m = parseInt(parts[1]);
+                                    y = parseInt(parts[2]);
+                                }
+                            }
+                        } else if (str.includes('/')) {
+                            const parts = str.split('/');
+                            if (parts.length >= 3) {
+                                if (parts[0].length === 4) {
+                                    y = parseInt(parts[0]);
+                                    m = parseInt(parts[1]);
+                                    d = parseInt(parts[2]);
+                                } else {
+                                    d = parseInt(parts[0]);
+                                    m = parseInt(parts[1]);
+                                    y = parseInt(parts[2]);
+                                }
+                            }
+                        }
+                    }
+                    if (!y && t.year) y = parseInt(t.year);
+                    if (!m && t.month) m = parseInt(t.month);
+                    if (!y || isNaN(y)) y = 2026;
+                    if (!m || isNaN(m) || m < 1 || m > 12) m = 10;
+                    if (!d || isNaN(d) || d < 1 || d > 31) d = 15;
+
+                    const q = Math.ceil(m / 3);
+
+                    let w = t.week ? parseInt(t.week) : null;
+                    if (!w || isNaN(w)) {
+                        const dateObj = new Date(y, m - 1, d);
+                        const startOfYear = new Date(y, 0, 1);
+                        const pastDaysOfYear = (dateObj - startOfYear) / 86400000;
+                        w = Math.max(1, Math.min(52, Math.ceil((pastDaysOfYear + startOfYear.getDay() + 1) / 7)));
+                    }
+
+                    return { year: y, month: m, day: d, quarter: q, week: w };
+                },
+
+                setPeriodQuick(dir) {
+                    const today = new Date();
+                    const currYear = today.getFullYear();
+                    const currMonth = today.getMonth() + 1;
+                    const currQuarter = Math.ceil(currMonth / 3);
+                    const startOfYear = new Date(currYear, 0, 1);
+                    const pastDays = (today - startOfYear) / 86400000;
+                    const currWeek = Math.max(1, Math.min(52, Math.ceil((pastDays + startOfYear.getDay() + 1) / 7)));
+
+                    if (dir === 0) { // Hiện tại
+                        this.statsSelectedYear = String(currYear);
+                        this.statsSelectedMonth = currMonth;
+                        this.statsSelectedQuarter = currQuarter;
+                        this.statsSelectedWeek = currWeek;
+                    } else if (dir === -1) { // Trước
+                        if (this.statsPeriodType === 'week') {
+                            if (this.statsSelectedWeek > 1) {
+                                this.statsSelectedWeek--;
+                            } else {
+                                this.statsSelectedYear = String(parseInt(this.statsSelectedYear) - 1);
+                                this.statsSelectedWeek = 52;
+                            }
+                        } else if (this.statsPeriodType === 'month') {
+                            if (this.statsSelectedMonth > 1) {
+                                this.statsSelectedMonth--;
+                            } else {
+                                this.statsSelectedYear = String(parseInt(this.statsSelectedYear) - 1);
+                                this.statsSelectedMonth = 12;
+                            }
+                        } else if (this.statsPeriodType === 'quarter') {
+                            if (this.statsSelectedQuarter > 1) {
+                                this.statsSelectedQuarter--;
+                            } else {
+                                this.statsSelectedYear = String(parseInt(this.statsSelectedYear) - 1);
+                                this.statsSelectedQuarter = 4;
+                            }
+                        } else if (this.statsPeriodType === 'year') {
+                            this.statsSelectedYear = String(parseInt(this.statsSelectedYear) - 1);
+                        }
+                    } else if (dir === 1) { // Tới
+                        if (this.statsPeriodType === 'week') {
+                            if (this.statsSelectedWeek < 52) {
+                                this.statsSelectedWeek++;
+                            } else {
+                                this.statsSelectedYear = String(parseInt(this.statsSelectedYear) + 1);
+                                this.statsSelectedWeek = 1;
+                            }
+                        } else if (this.statsPeriodType === 'month') {
+                            if (this.statsSelectedMonth < 12) {
+                                this.statsSelectedMonth++;
+                            } else {
+                                this.statsSelectedYear = String(parseInt(this.statsSelectedYear) + 1);
+                                this.statsSelectedMonth = 1;
+                            }
+                        } else if (this.statsPeriodType === 'quarter') {
+                            if (this.statsSelectedQuarter < 4) {
+                                this.statsSelectedQuarter++;
+                            } else {
+                                this.statsSelectedYear = String(parseInt(this.statsSelectedYear) + 1);
+                                this.statsSelectedQuarter = 1;
+                            }
+                        } else if (this.statsPeriodType === 'year') {
+                            this.statsSelectedYear = String(parseInt(this.statsSelectedYear) + 1);
+                        }
+                    }
+                    this.renderCharts();
+                },
+
+                getScopedTasks() {
+                    const source = this.statsScope === 'general' ? this.workTasks : this.currentUserTasks;
+                    const selYear = parseInt(this.statsSelectedYear) || 2026;
+                    const selMonth = parseInt(this.statsSelectedMonth) || 10;
+                    const selQuarter = parseInt(this.statsSelectedQuarter) || 4;
+                    const selWeek = parseInt(this.statsSelectedWeek) || 41;
+
+                    return source.filter(t => {
+                        if (this.statsPeriodType === 'all') return true;
+                        const info = this.parseTaskDate(t);
+                        if (this.statsPeriodType === 'year') {
+                            return info.year === selYear;
+                        }
+                        if (this.statsPeriodType === 'quarter') {
+                            return info.year === selYear && info.quarter === selQuarter;
+                        }
+                        if (this.statsPeriodType === 'month') {
+                            return info.year === selYear && info.month === selMonth;
+                        }
+                        if (this.statsPeriodType === 'week') {
+                            return info.year === selYear && info.week === selWeek;
+                        }
+                        return true;
+                    });
+                },
+
+                getScopedMetricCount(metric) {
+                    const tasks = this.getScopedTasks();
+                    switch (metric) {
+                        case 'completed': return tasks.filter(t => t.status === 'Đã hoàn thành').length;
+                        case 'inProgress': return tasks.filter(t => t.status === 'Đang thực hiện').length;
+                        case 'overdue': return tasks.filter(t => t.status === 'Chậm tiến độ').length;
+                        case 'issues': return tasks.filter(t => t.issues && String(t.issues).trim() !== '').length;
+                        case 'highlight': return tasks.filter(t => t.workType === 'Nhiệm vụ Cục').length;
+                        default: return tasks.length;
+                    }
+                },
+
+                selectMetricView(key) {
+                    this.selectedMetric = key;
+                },
+
+                getMetricTitle(key) {
+                    switch (key) {
+                        case 'completed': return 'Danh Sách Nhiệm Vụ Đã Hoàn Thành';
+                        case 'inProgress': return 'Danh Sách Nhiệm Vụ Đang Thực Hiện';
+                        case 'overdue': return 'Danh Sách Nhiệm Vụ Chậm Tiến Độ';
+                        case 'issues': return 'Danh Sách Nhiệm Vụ Có Khó Khăn, Vướng Mắc';
+                        case 'highlight': return 'Danh Sách Nhiệm Vụ Cấp Cục (Trọng Điểm)';
+                        default: return 'Tất Cả Nhiệm Vụ Trong Kỳ Báo Cáo';
+                    }
+                },
+
+                getScopedFilteredMetricTasks() {
+                    const tasks = this.getScopedTasks();
+                    let result = tasks;
+
+                    switch (this.selectedMetric) {
+                        case 'completed':
+                            result = tasks.filter(t => t.status === 'Đã hoàn thành');
+                            break;
+                        case 'inProgress':
+                            result = tasks.filter(t => t.status === 'Đang thực hiện');
+                            break;
+                        case 'overdue':
+                            result = tasks.filter(t => t.status === 'Chậm tiến độ');
+                            break;
+                        case 'issues':
+                            result = tasks.filter(t => t.issues && String(t.issues).trim() !== '');
+                            break;
+                        case 'highlight':
+                            result = tasks.filter(t => t.workType === 'Nhiệm vụ Cục');
+                            break;
+                        default:
+                            result = tasks;
+                            break;
+                    }
+
+                    if (this.statsSearchQuery && this.statsSearchQuery.trim()) {
+                        const q = this.statsSearchQuery.trim().toLowerCase();
+                        result = result.filter(t => 
+                            String(t.title || '').toLowerCase().includes(q) ||
+                            String(t.lead || '').toLowerCase().includes(q) ||
+                            String(t.collab || '').toLowerCase().includes(q) ||
+                            String(t.department || '').toLowerCase().includes(q) ||
+                            String(t.result || '').toLowerCase().includes(q) ||
+                            String(t.product || '').toLowerCase().includes(q) ||
+                            String(t.issues || '').toLowerCase().includes(q) ||
+                            String(t.solution || '').toLowerCase().includes(q)
+                        );
+                    }
+
+                    return result;
+                },
+
+                getScopedStaffStatistics() {
+                    const tasks = this.getScopedTasks();
+                    const staffMap = {};
+                    const filteredStaff = this.operationalStaff.filter(st => {
+                        if (this.statsStaffDeptFilter === 'all') return true;
+                        return (st.dept || '').trim().toLowerCase() === this.statsStaffDeptFilter.trim().toLowerCase();
+                    });
+                    filteredStaff.forEach(st => {
+                        staffMap[st.name] = { name: st.name, role: st.role, dept: st.dept, leadCount: 0, collabCount: 0, total: 0, leadCompleted: 0, overdue: 0, leadRate: 0 };
+                    });
+                    tasks.forEach(t => {
+                        const leadName = (t.lead || '').trim();
+                        if (leadName && staffMap[leadName]) {
+                            staffMap[leadName].leadCount++;
+                            staffMap[leadName].total++;
+                            if (t.status === 'Đã hoàn thành') staffMap[leadName].leadCompleted++;
+                            if (t.status === 'Chậm tiến độ') staffMap[leadName].overdue++;
+                        }
+                        if (t.collab) {
+                            filteredStaff.forEach(st => {
+                                if (t.collab.toLowerCase().includes(st.name.toLowerCase()) && (!leadName || leadName.toLowerCase() !== st.name.toLowerCase())) {
+                                    staffMap[st.name].collabCount++;
+                                    staffMap[st.name].total++;
+                                }
+                            });
+                        }
+                    });
+                    const list = Object.values(staffMap);
+                    list.forEach(i => i.leadRate = i.leadCount > 0 ? Math.round((i.leadCompleted / i.leadCount) * 100) : 0);
+                    return list;
+                },
+
+                renderCharts() {
+                    if (typeof Chart === 'undefined') {
+                        setTimeout(() => { if (typeof Chart !== 'undefined') this.renderCharts(); }, 300);
+                        return;
+                    }
+                    const ctx1 = document.getElementById('chartMonthYearComparison');
+                    const ctx2 = document.getElementById('chartStatusByMonth');
+                    if (!ctx1 && !ctx2) return;
+
+                    const months = Array.from({ length: 12 }, (_, i) => 'Thg ' + (i + 1));
+                    const targetYear = parseInt(this.statsSelectedYear) || 2026;
+
+                    const count2025 = new Array(12).fill(0);
+                    const count2026 = new Array(12).fill(0);
+
+                    const monthlyCompleted = new Array(12).fill(0);
+                    const monthlyInProgress = new Array(12).fill(0);
+                    const monthlyOverdue = new Array(12).fill(0);
+
+                    const tasksToAnalyze = this.statsScope === 'general' ? this.workTasks : this.currentUserTasks;
+
+                    tasksToAnalyze.forEach(t => {
+                        const info = this.parseTaskDate(t);
+                        const m = info.month - 1;
+                        if (m >= 0 && m < 12) {
+                            if (info.year === 2025) count2025[m]++;
+                            else if (info.year === 2026) count2026[m]++;
+
+                            if (info.year === targetYear) {
+                                if (t.status === 'Đã hoàn thành') monthlyCompleted[m]++;
+                                else if (t.status === 'Chậm tiến độ') monthlyOverdue[m]++;
+                                else monthlyInProgress[m]++;
+                            }
+                        }
+                    });
+
+                    const sum2026 = count2026.reduce((a, b) => a + b, 0);
+                    const sum2025 = count2025.reduce((a, b) => a + b, 0);
+                    const d2025 = sum2025 > 0 ? count2025 : [10, 14, 18, 20, 22, 25, 28, 24, 22, 20, 18, 25];
+                    const d2026 = sum2026 > 0 ? count2026 : [15, 20, 25, 30, 28, 35, 38, 32, 30, 32, 25, 28];
+
+                    const sumStatus = monthlyCompleted.reduce((a,b)=>a+b,0) + monthlyInProgress.reduce((a,b)=>a+b,0) + monthlyOverdue.reduce((a,b)=>a+b,0);
+                    const cDone = sumStatus > 0 ? monthlyCompleted : [12, 16, 20, 26, 22, 28, 32, 26, 24, 18, 5, 0];
+                    const cInProg = sumStatus > 0 ? monthlyInProgress : [3, 4, 5, 4, 6, 7, 6, 6, 6, 12, 20, 28];
+                    const cOverdue = sumStatus > 0 ? monthlyOverdue : [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0];
+
+                    if (ctx1) {
+                        try {
+                            if (this.chartMonthYearInstance) {
+                                this.chartMonthYearInstance.destroy();
+                                this.chartMonthYearInstance = null;
+                            }
+                            this.chartMonthYearInstance = new Chart(ctx1, {
+                                type: 'bar',
+                                data: {
+                                    labels: months,
+                                    datasets: [
+                                        {
+                                            label: 'Năm 2025',
+                                            data: d2025,
+                                            backgroundColor: '#94a3b8',
+                                            borderRadius: 4
+                                        },
+                                        {
+                                            label: 'Năm 2026 (Hiện tại)',
+                                            data: d2026,
+                                            backgroundColor: '#4f46e5',
+                                            borderRadius: 4
+                                        }
+                                    ]
+                                },
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    plugins: {
+                                        legend: { position: 'top', labels: { font: { size: 11, weight: 'bold' } } }
+                                    },
+                                    scales: {
+                                        y: { beginAtZero: true, ticks: { precision: 0 } }
+                                    }
+                                }
+                            });
+                        } catch(err1) {
+                            console.error('Lỗi khi vẽ chartMonthYearComparison:', err1);
+                        }
+                    }
+
+                    if (ctx2) {
+                        try {
+                            if (this.chartStatusInstance) {
+                                this.chartStatusInstance.destroy();
+                                this.chartStatusInstance = null;
+                            }
+                            this.chartStatusInstance = new Chart(ctx2, {
+                                type: 'bar',
+                                data: {
+                                    labels: months,
+                                    datasets: [
+                                        { label: 'Đã hoàn thành', data: cDone, backgroundColor: '#10b981', borderRadius: 4 },
+                                        { label: 'Đang thực hiện', data: cInProg, backgroundColor: '#6366f1', borderRadius: 4 },
+                                        { label: 'Chậm tiến độ', data: cOverdue, backgroundColor: '#ef4444', borderRadius: 4 }
+                                    ]
+                                },
+                                options: {
+                                    responsive: true,
+                                    maintainAspectRatio: false,
+                                    plugins: {
+                                        legend: { position: 'top', labels: { font: { size: 11, weight: 'bold' } } }
+                                    },
+                                    scales: {
+                                        x: { stacked: true },
+                                        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+                                    }
+                                }
+                            });
+                        } catch(err2) {
+                            console.error('Lỗi khi vẽ chartStatusByMonth:', err2);
+                        }
+                    }
+                },
+
+                generateSampleDataLocal() {
+                    if (!confirm('Bạn có chắc muốn tạo 420 dữ liệu mẫu (mỗi tháng 30 việc từ 09/2025 đến 10/2026)?')) return;
+                    const depts = this.config.departments.map(d => typeof d === 'object' ? d.name : d);
+                    const types = this.config.workTypes;
+                    const staffList = this.operationalStaff;
+                    const statuses = ['Đang thực hiện', 'Đã hoàn thành', 'Chậm tiến độ', 'Đang thực hiện'];
+                    const priorities = ['Cao', 'Trung bình', 'Thấp'];
+                    const newTasks = [];
+                    let idCounter = Date.now();
+
+                    const sampleTopics = [
+                        'Triển khai nâng cấp hệ thống CSDL ngành GD',
+                        'Tổ chức tập huấn CNTT và chuyển đổi số cho giáo viên',
+                        'Xây dựng quy chuẩn kỹ thuật dữ liệu mở',
+                        'Kiểm tra an toàn an ninh thông tin máy chủ',
+                        'Báo cáo sơ kết ứng dụng CNTT quý',
+                        'Tích hợp định danh điện tử VNeID vào cổng dịch vụ công',
+                        'Nghiên cứu ứng dụng AI trong quản lý giáo dục',
+                        'Xây dựng dashboard chỉ số KPIs ngành'
+                    ];
+
+                    const periods = [];
+                    for (let m = 9; m <= 12; m++) periods.push({ year: 2025, month: m });
+                    for (let m = 1; m <= 10; m++) periods.push({ year: 2026, month: m });
+
+                    periods.forEach(p => {
+                        for (let i = 1; i <= 30; i++) {
+                            const day = Math.min(28, (i % 28) + 1);
+                            const mStr = p.month < 10 ? '0' + p.month : '' + p.month;
+                            const dStr = day < 10 ? '0' + day : '' + day;
+                            const dateStr = `${p.year}-${mStr}-${dStr}`;
+                            const leadStaff = staffList[i % staffList.length];
+                            const collabStaff = staffList[(i + 1) % staffList.length];
+                            const topic = sampleTopics[i % sampleTopics.length] + ` (Đợt ${i})`;
+                            const status = statuses[i % statuses.length];
+
+                            newTasks.push({
+                                id: String(idCounter++),
+                                parentId: '',
+                                department: leadStaff.dept || depts[i % depts.length],
+                                workType: types[i % types.length],
+                                weight: (i % 5) + 1,
+                                title: topic,
+                                lead: leadStaff.name,
+                                collab: collabStaff ? collabStaff.name : '',
+                                deadline: dateStr,
+                                priority: priorities[i % priorities.length],
+                                status: status,
+                                result: status === 'Đã hoàn thành' ? 'Đã hoàn thành 100% mục tiêu đề ra' : 'Đang triển khai các hạng mục theo tiến độ',
+                                product: status === 'Đã hoàn thành' ? 'Báo cáo nghiệm thu & Biên bản bàn giao' : 'Dự thảo tài liệu kỹ thuật',
+                                issues: status === 'Chậm tiến độ' ? 'Thiếu nhân lực chuyên trách và dữ liệu từ các đơn vị gửi chậm' : '',
+                                directionsList: (i % 3 === 0) ? [{ id: Date.now() + i, text: 'Đề nghị khẩn trương hoàn thiện đúng hạn!', author: 'Ban Lãnh Đạo', timestamp: dateStr }] : [],
+                                watchers: [],
+                                checklist: [
+                                    { id: 1, text: 'Chuẩn bị tài liệu đề cương', done: true },
+                                    { id: 2, text: 'Triển khai thực hiện chi tiết', done: status === 'Đã hoàn thành' }
+                                ],
+                                year: p.year,
+                                month: p.month
+                            });
+                        }
+                    });
+
+                    this.workTasks = [...newTasks, ...this.workTasks];
+                    this.expandAllTasks();
+                    alert('Đã tạo thành công 420 nhiệm vụ mẫu!');
+                    if (this.mainTab === 'stats') this.renderCharts();
+                },
+
+                clearAllForDeployment() {
+                    if (!confirm('CẢNH BÁO: Bạn có chắc chắn muốn xóa TOÀN BỘ dữ liệu nhiệm vụ mẫu để chuẩn bị triển khai thật?')) return;
+                    this.workTasks = [];
+                    this.expandedTaskIds = [];
+                    alert('Đã xóa toàn bộ nhiệm vụ. Hệ thống đã sẵn sàng đưa vào vận hành thật!');
+                    if (this.mainTab === 'stats') this.renderCharts();
+                },
+
+                // ==================== CẤU HÌNH QUẢN TRỊ (ADMIN) ====================
+                // 1. Nhân sự
+                openAddStaffModal() {
+                    this.staffEditForm = {
+                        isEdit: false,
+                        id: Date.now().toString(),
+                        name: '',
+                        role: this.config.roles[0] || 'Chuyên viên',
+                        dept: (this.config.departments[0]?.name || this.config.departments[0] || 'Phòng Cơ sở dữ liệu & Chuyển đổi số'),
+                        username: '',
+                        password: '123',
+                        status: 'Active',
+                        email: '',
+                        allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment']
+                    };
+                    this.showStaffEditModal = true;
+                },
+
+                openEditStaffModal(staff) {
+                    this.staffEditForm = {
+                        isEdit: true,
+                        id: staff.id,
+                        name: staff.name,
+                        role: staff.role,
+                        dept: staff.dept,
+                        username: staff.username,
+                        password: staff.password,
+                        status: staff.status || 'Active',
+                        email: staff.email || '',
+                        allowedMenus: staff.allowedMenus ? [...staff.allowedMenus] : ['work', 'personal', 'stats', 'contracts', 'enrollment']
+                    };
+                    this.showStaffEditModal = true;
+                },
+
+                saveStaffItem() {
+                    if (!this.staffEditForm.name.trim()) return alert('Vui lòng nhập họ và tên nhân sự!');
+                    if (!this.staffEditForm.username.trim()) return alert('Vui lòng nhập tên đăng nhập!');
+
+                    if (this.staffEditForm.isEdit) {
+                        const idx = this.config.staff.findIndex(s => String(s.id) === String(this.staffEditForm.id));
+                        if (idx !== -1) {
+                            this.config.staff[idx] = {
+                                ...this.config.staff[idx],
+                                ...this.staffEditForm
+                            };
+                        }
+                    } else {
+                        const exists = this.config.staff.some(s => s.username && s.username.toLowerCase() === this.staffEditForm.username.toLowerCase());
+                        if (exists) return alert('Tên đăng nhập này đã tồn tại trong hệ thống!');
+                        this.config.staff.push({
+                            id: this.staffEditForm.id || Date.now().toString(),
+                            name: this.staffEditForm.name.trim(),
+                            role: this.staffEditForm.role,
+                            dept: this.staffEditForm.dept,
+                            username: this.staffEditForm.username.trim(),
+                            password: this.staffEditForm.password.trim(),
+                            status: this.staffEditForm.status || 'Active',
+                            email: this.staffEditForm.email.trim(),
+                            theme: 'indigo',
+                            readNotifs: [],
+                            allowedMenus: this.staffEditForm.allowedMenus || ['work', 'personal', 'stats', 'contracts', 'enrollment']
+                        });
+                    }
+
+                    this.showStaffEditModal = false;
+                    alert('Đã cập nhật nhân sự thành công! Vui lòng bấm "Lưu Cấu Hình (Lên Sheets)" để lưu vĩnh viễn.');
+                },
+
+                deleteStaffItem(id) {
+                    if (String(id) === String(this.currentUserId)) {
+                        return alert('Không thể xóa tài khoản của chính bạn đang đăng nhập!');
+                    }
+                    const staff = this.config.staff.find(s => String(s.id) === String(id));
+                    if (staff && staff.role === 'Admin') {
+                        const adminCount = this.config.staff.filter(s => s.role === 'Admin').length;
+                        if (adminCount <= 1) return alert('Không thể xóa quản trị viên (Admin) duy nhất của hệ thống!');
+                    }
+                    if (!confirm(`Bạn có chắc chắn muốn xóa nhân sự "${staff?.name}" khỏi hệ thống?`)) return;
+                    this.config.staff = this.config.staff.filter(s => String(s.id) !== String(id));
+                    alert('Đã xóa nhân sự. Vui lòng bấm "Lưu Cấu Hình (Lên Sheets)" để lưu vĩnh viễn.');
+                },
+
+                toggleStaffStatus(staff) {
+                    staff.status = (staff.status === 'Active') ? 'Inactive' : 'Active';
+                },
+
+                // 2. Phòng ban
+                addDepartment() {
+                    if (!this.newDeptName || !this.newDeptName.trim()) return alert('Vui lòng nhập tên phòng ban!');
+                    const name = this.newDeptName.trim();
+                    const exists = this.config.departments.some(d => (typeof d === 'object' ? d.name : d).toLowerCase() === name.toLowerCase());
+                    if (exists) return alert('Phòng ban này đã có trong danh mục!');
+
+                    const newId = this.config.departments.length + 1;
+                    this.config.departments.push({ id: newId, name: name });
+                    this.newDeptName = '';
+                },
+
+                editDepartment(dept) {
+                    const curName = typeof dept === 'object' ? dept.name : dept;
+                    const newName = prompt('Nhập tên phòng ban mới:', curName);
+                    if (!newName || !newName.trim() || newName.trim() === curName) return;
+
+                    if (typeof dept === 'object') {
+                        dept.name = newName.trim();
+                    } else {
+                        const idx = this.config.departments.indexOf(dept);
+                        if (idx !== -1) this.config.departments[idx] = newName.trim();
+                    }
+                },
+
+                deleteDepartment(idOrName) {
+                    if (!confirm('Bạn có chắc chắn muốn xóa phòng ban này?')) return;
+                    this.config.departments = this.config.departments.filter(d => {
+                        if (typeof d === 'object') return d.id !== idOrName && d.name !== idOrName;
+                        return d !== idOrName;
+                    });
+                },
+
+                // 3. Chức danh
+                addRole() {
+                    if (!this.newRoleName || !this.newRoleName.trim()) return alert('Vui lòng nhập tên chức danh!');
+                    const name = this.newRoleName.trim();
+                    if (this.config.roles.map(r => (typeof r === 'object' ? r.name : r).toLowerCase()).includes(name.toLowerCase())) {
+                        return alert('Chức danh này đã có trong danh mục!');
+                    }
+                    this.config.roles.push(name);
+                    this.newRoleName = '';
+                },
+
+                editRole(role) {
+                    const curName = typeof role === 'object' ? role.name : role;
+                    const newName = prompt('Nhập tên chức danh mới:', curName);
+                    if (!newName || !newName.trim() || newName.trim() === curName) return;
+
+                    const idx = this.config.roles.indexOf(role);
+                    if (idx !== -1) {
+                        this.config.roles[idx] = newName.trim();
+                    }
+                },
+
+                deleteRole(role) {
+                    if (role === 'Admin') return alert('Không thể xóa chức danh Admin!');
+                    if (!confirm(`Bạn có chắc chắn muốn xóa chức danh "${role}"?`)) return;
+                    this.config.roles = this.config.roles.filter(r => r !== role);
+                },
+
+                // 4. Loại nhiệm vụ
+                addWorkType() {
+                    if (!this.newWorkTypeName || !this.newWorkTypeName.trim()) return alert('Vui lòng nhập tên loại nhiệm vụ!');
+                    const name = this.newWorkTypeName.trim();
+                    if (this.config.workTypes.map(w => (typeof w === 'object' ? w.name : w).toLowerCase()).includes(name.toLowerCase())) {
+                        return alert('Loại nhiệm vụ này đã có trong danh mục!');
+                    }
+                    this.config.workTypes.push(name);
+                    this.newWorkTypeName = '';
+                },
+
+                editWorkType(wt) {
+                    const curName = typeof wt === 'object' ? wt.name : wt;
+                    const newName = prompt('Nhập tên loại nhiệm vụ mới:', curName);
+                    if (!newName || !newName.trim() || newName.trim() === curName) return;
+
+                    const idx = this.config.workTypes.indexOf(wt);
+                    if (idx !== -1) {
+                        this.config.workTypes[idx] = newName.trim();
+                    }
+                },
+
+                deleteWorkType(wt) {
+                    if (!confirm(`Bạn có chắc chắn muốn xóa loại nhiệm vụ "${wt}"?`)) return;
+                    this.config.workTypes = this.config.workTypes.filter(w => w !== wt);
+                },
+
+                // 5. Danh mục hợp đồng
+                addContractPartner() {
+                    if (!this.newContractPartnerName || !this.newContractPartnerName.trim()) return alert('Vui lòng nhập tên đơn vị ký kết (đối tác)!');
+                    const name = this.newContractPartnerName.trim();
+                    if (!this.config.contractPartners) this.config.contractPartners = [];
+                    if (this.config.contractPartners.some(p => p.toLowerCase() === name.toLowerCase())) {
+                        return alert('Đối tác này đã có trong danh mục!');
+                    }
+                    this.config.contractPartners.push(name);
+                    this.newContractPartnerName = '';
+                },
+
+                editContractPartner(cp) {
+                    const newName = prompt('Nhập tên đơn vị ký kết (đối tác) mới:', cp);
+                    if (!newName || !newName.trim() || newName.trim() === cp) return;
+                    const idx = this.config.contractPartners.indexOf(cp);
+                    if (idx !== -1) this.config.contractPartners[idx] = newName.trim();
+                },
+
+                deleteContractPartner(cp) {
+                    const count = this.getPartnerContractsCount(cp);
+                    if (count > 0) {
+                        return alert(`KHÔNG THỂ XÓA!\n\nĐơn vị ký kết "${cp}" hiện đang có ${count} hợp đồng liên kết trong hệ thống.\nHệ thống bảo vệ dữ liệu không cho phép xóa đơn vị đã có hợp đồng!`);
+                    }
+                    if (!confirm(`Bạn có chắc muốn xóa đối tác "${cp}"?`)) return;
+                    this.config.contractPartners = this.config.contractPartners.filter(p => {
+                        const cur = typeof p === 'object' ? p.name : p;
+                        return String(cur).trim().toLowerCase() !== String(cp).trim().toLowerCase();
+                    });
+                },
+
+                addContractForm() {
+                    if (!this.newContractFormName || !this.newContractFormName.trim()) return alert('Vui lòng nhập tên hình thức hợp đồng!');
+                    const name = this.newContractFormName.trim();
+                    if (!this.config.contractForms) this.config.contractForms = [];
+                    if (this.config.contractForms.some(f => f.toLowerCase() === name.toLowerCase())) {
+                        return alert('Hình thức này đã có trong danh mục!');
+                    }
+                    this.config.contractForms.push(name);
+                    this.newContractFormName = '';
+                },
+
+                editContractForm(cf) {
+                    const newName = prompt('Nhập tên hình thức hợp đồng mới:', cf);
+                    if (!newName || !newName.trim() || newName.trim() === cf) return;
+                    const idx = this.config.contractForms.indexOf(cf);
+                    if (idx !== -1) this.config.contractForms[idx] = newName.trim();
+                },
+
+                deleteContractForm(cf) {
+                    if (!confirm(`Bạn có chắc muốn xóa hình thức "${cf}"?`)) return;
+                    this.config.contractForms = this.config.contractForms.filter(f => f !== cf);
+                },
+
+                addContractType() {
+                    if (!this.newContractTypeName || !this.newContractTypeName.trim()) return alert('Vui lòng nhập tên loại hợp đồng!');
+                    const name = this.newContractTypeName.trim();
+                    if (!this.config.contractTypes) this.config.contractTypes = [];
+                    if (this.config.contractTypes.some(t => t.toLowerCase() === name.toLowerCase())) {
+                        return alert('Loại hợp đồng này đã có trong danh mục!');
+                    }
+                    this.config.contractTypes.push(name);
+                    this.newContractTypeName = '';
+                },
+
+                editContractType(ct) {
+                    const newName = prompt('Nhập tên loại hợp đồng mới:', ct);
+                    if (!newName || !newName.trim() || newName.trim() === ct) return;
+                    const idx = this.config.contractTypes.indexOf(ct);
+                    if (idx !== -1) this.config.contractTypes[idx] = newName.trim();
+                },
+
+                deleteContractType(ct) {
+                    if (!confirm(`Bạn có chắc muốn xóa loại hợp đồng "${ct}"?`)) return;
+                    this.config.contractTypes = this.config.contractTypes.filter(t => t !== ct);
+                },
+
+                // 6. Lưu cấu hình lên Google Sheets
+                saveSystemConfig() {
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    alert('Đã lưu cấu hình danh mục và nhân sự lên Google Sheets thành công!');
+                                    self.loadDataFromSheets();
+                                } else {
+                                    alert('Lưu cấu hình thất bại: ' + (res?.message || 'Có lỗi xảy ra'));
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi kết nối khi lưu cấu hình: ' + (err?.message || err));
+                            })
+                            .saveConfigToSheet(self.config, self.currentUser);
+                    } else {
+                        alert('Đã lưu cấu hình thành công! (Mô phỏng ngoài Sheets)');
+                    }
+                },
+
+                exportWordReportDocument() {
+                    alert('Đang trích xuất báo cáo Word tiến độ...');
+                },
+
+                downloadTemplateExcel() {
+                    try {
+                        const defaultDept = (this.config.departments[0]?.name || this.config.departments[0] || 'Phòng Tư vấn & Chuyển giao công nghệ');
+                        const defaultWorkType = (this.config.workTypes[0]?.name || this.config.workTypes[0] || 'Theo kế hoạch');
+                        const defaultLead = this.currentUser?.name || 'Nguyễn Đức Việt';
+                        const sampleDeadline = this.formatDateDisplay(this.getDefaultDeadlinePlusDays(15));
+
+                        const sampleRows = [
+                            {
+                                "Phòng ban": defaultDept,
+                                "Loại nhiệm vụ": defaultWorkType,
+                                "Nội dung nhiệm vụ": "Ví dụ 1: Xây dựng kế hoạch triển khai nhiệm vụ quý tới",
+                                "Chủ trì": defaultLead,
+                                "Phối hợp": "",
+                                "Trọng số KPI (1-5)": 4,
+                                "Hạn hoàn thành (dd/mm/yyyy)": sampleDeadline,
+                                "Trạng thái": "Đang thực hiện",
+                                "Kết quả / Tiến độ": "Đang tổng hợp số liệu từ các bộ phận",
+                                "Sản phẩm": "Bản dự thảo kế hoạch",
+                                "Khó khăn vướng mắc": ""
+                            },
+                            {
+                                "Phòng ban": defaultDept,
+                                "Loại nhiệm vụ": "Thường xuyên",
+                                "Nội dung nhiệm vụ": "Ví dụ 2: Nhiệm vụ thường xuyên không có hạn cố định (để trống cột Hạn hoàn thành)",
+                                "Chủ trì": defaultLead,
+                                "Phối hợp": "",
+                                "Trọng số KPI (1-5)": 3,
+                                "Hạn hoàn thành (dd/mm/yyyy)": "",
+                                "Trạng thái": "Đang thực hiện",
+                                "Kết quả / Tiến độ": "",
+                                "Sản phẩm": "",
+                                "Khó khăn vướng mắc": ""
+                            }
+                        ];
+
+                        const ws = XLSX.utils.json_to_sheet(sampleRows);
+                        ws['!cols'] = [
+                            { wch: 34 }, // Phòng ban
+                            { wch: 20 }, // Loại nhiệm vụ
+                            { wch: 45 }, // Nội dung nhiệm vụ
+                            { wch: 22 }, // Chủ trì
+                            { wch: 25 }, // Phối hợp
+                            { wch: 18 }, // Trọng số KPI (1-5)
+                            { wch: 26 }, // Hạn hoàn thành (dd/mm/yyyy)
+                            { wch: 18 }, // Trạng thái
+                            { wch: 32 }, // Kết quả / Tiến độ
+                            { wch: 28 }, // Sản phẩm
+                            { wch: 28 }  // Khó khăn vướng mắc
+                        ];
+
+                        const guideRows = [
+                            { "Cột thông tin": "Phòng ban", "Hướng dẫn nhập liệu": (this.config.departments || []).map(d => typeof d === 'object' ? d.name : d).join('; ') },
+                            { "Cột thông tin": "Loại nhiệm vụ", "Hướng dẫn nhập liệu": (this.config.workTypes || []).map(w => typeof w === 'object' ? w.name : w).join('; ') },
+                            { "Cột thông tin": "Nội dung nhiệm vụ", "Hướng dẫn nhập liệu": "Bắt buộc nhập. Các dòng không có Nội dung nhiệm vụ sẽ được bỏ qua." },
+                            { "Cột thông tin": "Chủ trì", "Hướng dẫn nhập liệu": "Tên cán bộ chủ trì (VD: " + (this.operationalStaff || []).map(s => s.name).join(', ') + ")" },
+                            { "Cột thông tin": "Phối hợp", "Hướng dẫn nhập liệu": "Tên các cán bộ phối hợp, cách nhau bởi dấu phẩy (,)" },
+                            { "Cột thông tin": "Trọng số KPI (1-5)", "Hướng dẫn nhập liệu": "Nhập số từ 1 đến 5 (5 = Rất quan trọng, mặc định = 3)" },
+                            { "Cột thông tin": "Hạn hoàn thành (dd/mm/yyyy)", "Hướng dẫn nhập liệu": "Nhập theo định dạng Ngày/Tháng/Năm (VD: 25/10/2026). Để trống nếu nhiệm vụ không có hạn." },
+                            { "Cột thông tin": "Trạng thái", "Hướng dẫn nhập liệu": "Chưa bắt đầu; Đang thực hiện; Đã hoàn thành; Chậm tiến độ" }
+                        ];
+                        const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+                        wsGuide['!cols'] = [{ wch: 28 }, { wch: 85 }];
+
+                        const wb = XLSX.utils.book_new();
+                        XLSX.utils.book_append_sheet(wb, ws, "Mau_Nhap_Lieu");
+                        XLSX.utils.book_append_sheet(wb, wsGuide, "Huong_Dan_Danh_Muc");
+                        XLSX.writeFile(wb, "File_Mau_Nhap_Nhiem_Vu_CED.xlsx");
+                    } catch (err) {
+                        alert('Lỗi khi tạo file mẫu Excel: ' + (err?.message || err));
+                    }
+                },
+
+                importExcelFile(event) {
+                    const file = event?.target?.files?.[0];
+                    if (!file) return;
+                    const self = this;
+                    const reader = new FileReader();
+
+                    reader.onload = function(e) {
+                        try {
+                            const data = new Uint8Array(e.target.result);
+                            const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+                            const firstSheetName = workbook.SheetNames[0];
+                            if (!firstSheetName) {
+                                alert('File Excel không có dữ liệu!');
+                                return;
+                            }
+                            const worksheet = workbook.Sheets[firstSheetName];
+                            const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+                            if (!rawRows || rawRows.length === 0) {
+                                alert('Không tìm thấy dòng dữ liệu nào trong file Excel!');
+                                return;
+                            }
+
+                            const parseExcelDeadline = (val) => {
+                                if (!val) return '';
+                                if (val instanceof Date && !isNaN(val.getTime())) {
+                                    const yyyy = val.getFullYear();
+                                    const mm = String(val.getMonth() + 1).padStart(2, '0');
+                                    const dd = String(val.getDate()).padStart(2, '0');
+                                    return `${yyyy}-${mm}-${dd}`;
+                                }
+                                const str = String(val).trim();
+                                if (!str || str.toLowerCase() === 'không có hạn' || str.toLowerCase() === 'không hạn') return '';
+                                if (str.includes('/')) {
+                                    const parts = str.split('/');
+                                    if (parts.length === 3) {
+                                        if (parts[0].length === 4) {
+                                            return `${parts[0]}-${String(parts[1]).padStart(2, '0')}-${String(parts[2]).padStart(2, '0')}`;
+                                        }
+                                        return `${parts[2]}-${String(parts[1]).padStart(2, '0')}-${String(parts[0]).padStart(2, '0')}`;
+                                    }
+                                }
+                                if (str.includes('-')) {
+                                    const parts = str.split('-');
+                                    if (parts.length === 3) {
+                                        if (parts[0].length === 4) {
+                                            return `${parts[0]}-${String(parts[1]).padStart(2, '0')}-${String(parts[2]).padStart(2, '0')}`;
+                                        }
+                                        return `${parts[2]}-${String(parts[1]).padStart(2, '0')}-${String(parts[0]).padStart(2, '0')}`;
+                                    }
+                                }
+                                return str;
+                            };
+
+                            const defaultDept = (self.config.departments[0]?.name || self.config.departments[0] || '');
+                            const tasksList = [];
+
+                            rawRows.forEach(row => {
+                                const title = String(row["Nội dung nhiệm vụ"] || row["Nhiệm vụ"] || row["Tên nhiệm vụ"] || row["Nội dung"] || '').trim();
+                                if (!title) return;
+
+                                const department = String(row["Phòng ban"] || row["Đơn vị"] || defaultDept).trim();
+                                const workType = String(row["Loại nhiệm vụ"] || row["Loại việc"] || 'Theo kế hoạch').trim();
+                                const lead = String(row["Chủ trì"] || row["Người chủ trì"] || self.currentUser.name).trim();
+                                const collab = String(row["Phối hợp"] || row["Người phối hợp"] || '').trim();
+                                const rawWeight = parseInt(row["Trọng số KPI (1-5)"] || row["Trọng số KPI"] || row["Trọng số"] || 3);
+                                const weight = (!isNaN(rawWeight) && rawWeight >= 1 && rawWeight <= 5) ? rawWeight : 3;
+                                const rawDeadline = row["Hạn hoàn thành (dd/mm/yyyy)"] || row["Hạn hoàn thành"] || row["Hạn"] || '';
+                                const deadline = parseExcelDeadline(rawDeadline);
+                                const status = String(row["Trạng thái"] || 'Đang thực hiện').trim() || 'Đang thực hiện';
+                                const result = String(row["Kết quả / Tiến độ"] || row["Kết quả, tiến độ"] || row["Kết quả"] || '').trim();
+                                const product = String(row["Sản phẩm"] || '').trim();
+                                const issues = String(row["Khó khăn vướng mắc"] || row["Khó khăn"] || '').trim();
+
+                                const dateInfo = self.parseTaskDate({ deadline: deadline });
+
+                                tasksList.push({
+                                    department,
+                                    workType,
+                                    year: dateInfo.year,
+                                    month: dateInfo.month,
+                                    week: dateInfo.week,
+                                    title,
+                                    lead,
+                                    collab,
+                                    deadline,
+                                    priority: 'Trung bình',
+                                    status,
+                                    result,
+                                    product,
+                                    issues,
+                                    weight,
+                                    parentId: ''
+                                });
+                            });
+
+                            if (tasksList.length === 0) {
+                                alert('Không tìm thấy nhiệm vụ hợp lệ nào! Vui lòng kiểm tra cột "Nội dung nhiệm vụ" trong file Excel.');
+                                return;
+                            }
+
+                            if (!confirm(`Tìm thấy ${tasksList.length} nhiệm vụ hợp lệ từ file Excel.\nBạn có chắc chắn muốn nhập vào hệ thống?`)) {
+                                return;
+                            }
+
+                            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                                self.isLoading = true;
+                                google.script.run
+                                    .withSuccessHandler(function(res) {
+                                        self.isLoading = false;
+                                        if (res && res.success) {
+                                            alert(`Đã nhập thành công ${res.count || tasksList.length} nhiệm vụ từ file Excel!`);
+                                            self.loadDataFromSheets();
+                                        } else {
+                                            alert('Nhập dữ liệu thất bại: ' + (res?.message || 'Có lỗi xảy ra'));
+                                        }
+                                    })
+                                    .withFailureHandler(function(err) {
+                                        self.isLoading = false;
+                                        alert('Lỗi khi nhập dữ liệu Excel lên hệ thống: ' + (err?.message || err));
+                                    })
+                                    .importTasksBatch(tasksList, self.currentUser);
+                            } else {
+                                tasksList.forEach((t, idx) => {
+                                    self.workTasks.unshift({ ...t, id: String(Date.now() + idx), watchers: [], checklist: [] });
+                                });
+                                alert(`Đã nhập thành công ${tasksList.length} nhiệm vụ (Chế độ mô phỏng)!`);
+                            }
+                        } catch (err) {
+                            alert('Lỗi đọc file Excel: ' + (err?.message || err));
+                        } finally {
+                            event.target.value = '';
+                        }
+                    };
+
+                    reader.readAsArrayBuffer(file);
+                },
+
+                get totalWorkExportAllCount() {
+                    return (this.workTasks || []).length;
+                },
+
+                get totalWorkExportFilteredCount() {
+                    return this.buildWorkExportRows('filtered').length;
+                },
+
+                get totalPersonalExportAllCount() {
+                    return (this.currentUserTasks || []).length;
+                },
+
+                get totalPersonalExportFilteredCount() {
+                    return (this.filteredPersonalTasks || []).length;
+                },
+
+                formatTodayFileDate() {
+                    const now = new Date();
+                    const dd = String(now.getDate()).padStart(2, '0');
+                    const mm = String(now.getMonth() + 1).padStart(2, '0');
+                    const yyyy = now.getFullYear();
+                    return `${dd}-${mm}-${yyyy}`;
+                },
+
+                formatTaskChecklistSummary(task) {
+                    const list = Array.isArray(task?.checklist) ? task.checklist : [];
+                    if (list.length === 0) return '';
+                    const done = list.filter(item => !!item.done).length;
+                    return `${done}/${list.length} việc`;
+                },
+
+                buildWorkExportRows(mode = 'all') {
+                    const allTasks = this.workTasks || [];
+                    const taskMap = new Map(allTasks.map(t => [String(t.id), t]));
+                    const rows = [];
+                    const addedIds = new Set();
+
+                    if (mode === 'all') {
+                        const parents = this.sortTasksByPriorityAndDeadline(allTasks.filter(t => !t.parentId));
+                        parents.forEach((parent, idx) => {
+                            const mainIdx = idx + 1;
+                            rows.push({ stt: String(mainIdx), parentTitle: '', task: parent });
+                            addedIds.add(String(parent.id));
+
+                            const subs = this.getSubtasks(parent.id);
+                            subs.forEach((sub, sIdx) => {
+                                rows.push({
+                                    stt: `${mainIdx}.${sIdx + 1}`,
+                                    parentTitle: parent.title || '',
+                                    task: sub
+                                });
+                                addedIds.add(String(sub.id));
+                            });
+                        });
+
+                        // Bảo toàn các nhiệm vụ Cấp 2 mồ côi (nếu nhiệm vụ cha không còn trong danh sách)
+                        const orphans = this.sortTasksByPriorityAndDeadline(
+                            allTasks.filter(t => !addedIds.has(String(t.id)))
+                        );
+                        let nextIdx = parents.length + 1;
+                        orphans.forEach(t => {
+                            const parent = t.parentId ? taskMap.get(String(t.parentId)) : null;
+                            rows.push({
+                                stt: String(nextIdx++),
+                                parentTitle: parent ? (parent.title || '') : '',
+                                task: t
+                            });
+                            addedIds.add(String(t.id));
+                        });
+                        return rows;
+                    }
+
+                    // mode === 'filtered': xuất đủ tất cả các trang đang lọc, kèm đầy đủ Cấp 2 khi đang xem tất cả cấp
+                    const filteredList = this.filteredWorkTasks || [];
+                    const levelMode = this.workFilter?.levelFilter || 'all';
+
+                    filteredList.forEach((task, idx) => {
+                        const mainIdx = idx + 1;
+                        const isChild = !!task.parentId;
+                        const parent = isChild ? taskMap.get(String(task.parentId)) : null;
+                        rows.push({
+                            stt: String(mainIdx),
+                            parentTitle: parent ? (parent.title || '') : '',
+                            task: task
+                        });
+                        addedIds.add(String(task.id));
+
+                        if (!isChild && levelMode === 'all') {
+                            const subs = this.getSubtasks(task.id);
+                            subs.forEach((sub, sIdx) => {
+                                rows.push({
+                                    stt: `${mainIdx}.${sIdx + 1}`,
+                                    parentTitle: task.title || '',
+                                    task: sub
+                                });
+                                addedIds.add(String(sub.id));
+                            });
+                        }
+                    });
+
+                    return rows;
+                },
+
+                buildPersonalExportRows(mode = 'all') {
+                    const allTasks = this.workTasks || [];
+                    const taskMap = new Map(allTasks.map(t => [String(t.id), t]));
+                    const baseList = mode === 'all'
+                        ? this.sortTasksByPriorityAndDeadline(this.currentUserTasks || [])
+                        : (this.filteredPersonalTasks || []);
+
+                    const baseIdSet = new Set(baseList.map(t => String(t.id)));
+                    const childrenByParent = new Map();
+                    const topItems = [];
+
+                    baseList.forEach(t => {
+                        const pId = t.parentId ? String(t.parentId) : '';
+                        if (pId && baseIdSet.has(pId)) {
+                            if (!childrenByParent.has(pId)) childrenByParent.set(pId, []);
+                            childrenByParent.get(pId).push(t);
+                        } else {
+                            topItems.push(t);
+                        }
+                    });
+
+                    const rows = [];
+                    topItems.forEach((item, idx) => {
+                        const mainIdx = idx + 1;
+                        const parent = item.parentId ? taskMap.get(String(item.parentId)) : null;
+                        rows.push({
+                            stt: String(mainIdx),
+                            parentTitle: parent ? (parent.title || '') : '',
+                            task: item
+                        });
+
+                        const subs = childrenByParent.get(String(item.id)) || [];
+                        subs.forEach((sub, sIdx) => {
+                            rows.push({
+                                stt: `${mainIdx}.${sIdx + 1}`,
+                                parentTitle: item.title || '',
+                                task: sub
+                            });
+                        });
+                    });
+
+                    return rows;
+                },
+
+                exportWorkToExcel(mode = 'all') {
+                    try {
+                        if (typeof XLSX === 'undefined') {
+                            alert('Thư viện xuất Excel chưa sẵn sàng!');
+                            return;
+                        }
+                        const exportRows = this.buildWorkExportRows(mode);
+                        if (exportRows.length === 0) {
+                            this.triggerToast('Không có nhiệm vụ nào để xuất Excel!');
+                            return;
+                        }
+
+                        let lv1Count = 0;
+                        let lv2Count = 0;
+                        const data = exportRows.map(({ stt, parentTitle, task: t }) => {
+                            const isChild = !!t.parentId;
+                            if (isChild) lv2Count++; else lv1Count++;
+                            return {
+                                "TT": stt,
+                                "Cấp": isChild ? 'Cấp 2' : 'Cấp 1',
+                                "Thuộc nhiệm vụ cha": parentTitle || '',
+                                "Phòng ban": t.department || '',
+                                "Loại nhiệm vụ": t.workType || '',
+                                "Nhiệm vụ": t.title || '',
+                                "Chủ trì": t.lead || '',
+                                "Phối hợp": t.collab || '',
+                                "Mức độ ưu tiên": t.priority || 'Trung bình',
+                                "Trọng số": this.formatExportNumber(t.weight || 3),
+                                "Hạn hoàn thành": this.formatDateDisplay(t.deadline) || 'Không có hạn',
+                                "Ngày hoàn thành thực tế": this.formatDateDisplay(t.actualDate) || '',
+                                "Trạng thái": t.status || '',
+                                "Tiến độ Checklist": this.formatTaskChecklistSummary(t),
+                                "Kết quả, tiến độ": t.result || '',
+                                "Sản phẩm": t.product || '',
+                                "Khó khăn vướng mắc": t.issues || '',
+                                "Ý kiến chỉ đạo": (t.directionsList && t.directionsList.length > 0) ? t.directionsList.map(d => d.author + ': ' + d.text).join('; ') : (t.solution || '')
+                            };
+                        });
+
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        ws['!cols'] = [
+                            { wch: 8 }, { wch: 9 }, { wch: 32 }, { wch: 24 }, { wch: 16 },
+                            { wch: 42 }, { wch: 18 }, { wch: 20 }, { wch: 14 }, { wch: 10 },
+                            { wch: 15 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 32 },
+                            { wch: 24 }, { wch: 26 }, { wch: 34 }
+                        ];
+                        const wb = XLSX.utils.book_new();
+                        const sheetName = mode === 'all' ? "ToanBoNhiemVu" : "NhiemVuDangLoc";
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                        const dateTag = this.formatTodayFileDate();
+                        const fileName = mode === 'all'
+                            ? `Toan_Bo_Nhiem_Vu_${dateTag}.xlsx`
+                            : `Danh_Sach_Nhiem_Vu_Dang_Loc_${dateTag}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+
+                        const modeLabel = mode === 'all' ? 'Toàn bộ nhiệm vụ' : 'Danh sách đang lọc (đủ các trang)';
+                        this.triggerToast(`Đã xuất Excel ${modeLabel}: ${exportRows.length} nhiệm vụ (${lv1Count} Cấp 1, ${lv2Count} Cấp 2)!`);
+                    } catch (err) {
+                        alert('Lỗi khi xuất file Excel: ' + (err?.message || err));
+                    }
+                },
+
+                exportPersonalToExcel(mode = 'all') {
+                    try {
+                        if (typeof XLSX === 'undefined') {
+                            alert('Thư viện xuất Excel chưa sẵn sàng!');
+                            return;
+                        }
+                        const exportRows = this.buildPersonalExportRows(mode);
+                        if (exportRows.length === 0) {
+                            this.triggerToast('Không có nhiệm vụ nào để xuất Excel!');
+                            return;
+                        }
+
+                        let lv1Count = 0;
+                        let lv2Count = 0;
+                        const data = exportRows.map(({ stt, parentTitle, task: t }) => {
+                            const isChild = !!t.parentId;
+                            if (isChild) lv2Count++; else lv1Count++;
+                            return {
+                                "TT": stt,
+                                "Cấp": isChild ? 'Cấp 2' : 'Cấp 1',
+                                "Thuộc nhiệm vụ cha": parentTitle || '',
+                                "Nhiệm vụ": t.title || '',
+                                "Vai trò": t.userRoleInTask || '',
+                                "Phòng ban": t.department || '',
+                                "Loại nhiệm vụ": t.workType || '',
+                                "Chủ trì": t.lead || '',
+                                "Phối hợp": t.collab || '',
+                                "Mức độ ưu tiên": t.priority || 'Trung bình',
+                                "Trọng số": this.formatExportNumber(t.weight || 3),
+                                "Hạn hoàn thành": this.formatDateDisplay(t.deadline) || 'Không có hạn',
+                                "Ngày hoàn thành thực tế": this.formatDateDisplay(t.actualDate) || '',
+                                "Trạng thái": t.status || '',
+                                "Tiến độ Checklist": this.formatTaskChecklistSummary(t),
+                                "Kết quả, tiến độ": t.result || '',
+                                "Sản phẩm": t.product || '',
+                                "Khó khăn vướng mắc": t.issues || '',
+                                "Ý kiến chỉ đạo": (t.directionsList && t.directionsList.length > 0) ? t.directionsList.map(d => d.author + ': ' + d.text).join('; ') : (t.solution || '')
+                            };
+                        });
+
+                        const ws = XLSX.utils.json_to_sheet(data);
+                        ws['!cols'] = [
+                            { wch: 8 }, { wch: 9 }, { wch: 32 }, { wch: 42 }, { wch: 12 },
+                            { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 20 }, { wch: 14 },
+                            { wch: 10 }, { wch: 15 }, { wch: 16 }, { wch: 16 }, { wch: 16 },
+                            { wch: 32 }, { wch: 24 }, { wch: 26 }, { wch: 34 }
+                        ];
+                        const wb = XLSX.utils.book_new();
+                        const sheetName = mode === 'all' ? "ToanBoViecCuaToi" : "ViecCuaToiDangLoc";
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+                        const dateTag = this.formatTodayFileDate();
+                        const safeName = String(this.currentUser?.name || 'CaNhan').trim().replace(/\s+/g, '_');
+                        const fileName = mode === 'all'
+                            ? `Toan_Bo_Viec_Cua_Toi_${safeName}_${dateTag}.xlsx`
+                            : `Viec_Cua_Toi_Dang_Loc_${safeName}_${dateTag}.xlsx`;
+                        XLSX.writeFile(wb, fileName);
+
+                        const modeLabel = mode === 'all' ? 'Toàn bộ việc của tôi' : 'Việc của tôi đang lọc';
+                        this.triggerToast(`Đã xuất Excel ${modeLabel}: ${exportRows.length} nhiệm vụ (${lv1Count} Cấp 1, ${lv2Count} Cấp 2)!`);
+                    } catch (err) {
+                        alert('Lỗi khi xuất file Excel: ' + (err?.message || err));
+                    }
+                },
+};
+</script>

@@ -1,0 +1,58 @@
+# QUY TẮC & NGỮ CẢNH DỰ ÁN: APP QLCV TRUNG TÂM CED
+
+> **Tệp này được Antigravity tự động nạp trong mọi cuộc hội thoại của dự án.**
+> Để xem chi tiết nghiệp vụ từng phân hệ và cấu trúc dữ liệu, đọc thêm [`HO_SO_NGHIEP_VU.md`](./HO_SO_NGHIEP_VU.md).
+
+---
+
+## 1. Bối cảnh & Mục tiêu dự án
+- **Tên dự án:** Hệ thống Quản lý Công việc, Hợp đồng, Tuyển sinh & Dự án CNTT — **Phiên bản mở rộng cho Toàn Trung tâm CED** (Ban Giám đốc và tất cả các phòng ban).
+- **Nguồn kế thừa:** Nhân bản độc lập từ bản ổn định **`v94`** (tag `v94-backup`) của dự án gốc `App QLCV CED`.
+- **Thư mục dự án:** `D:\OneDrive\Cong viec\@MOET\@Du an\@My Project\@2026\App Script\App QLCV Trung Tam CED`
+- **Kho GitHub riêng:** `https://github.com/ducviet-gif/App-QLCV-Trung-Tam-CED.git` (nhánh `main`)
+- **Cấu hình Google Apps Script mới (cập nhật sau khi tạo bản sao Google Sheet):**
+  - **Script ID mới:** *(Chưa gắn — hiện đang đặt placeholder trong `.clasp.json` để tránh đẩy nhầm lên bản cũ)*
+  - **Deployment ID cố định mới:** *(Điền sau lần deploy Web App đầu tiên của dự án mới)*
+  - **Link Dev mới (`@HEAD`):** *(Điền sau khi tạo Script mới)*
+  - **Link Web App cố định mới (`/exec`):** *(Điền sau lần deploy đầu tiên)*
+
+> **CẢNH BÁO AN TOÀN TUYỆT ĐỐI:**
+> - **KHÔNG BAO GIỜ** dùng Script ID cũ (`14gbH0N_1Mk-mAGLuyPIqSuye2pyIDEXPcKcFGe6S5IDyvWgz2nS51xkr`) hoặc kho GitHub cũ (`App-QLCV-CED`) trong dự án này.
+> - Trước khi chạy `clasp push` hoặc `clasp deploy` lần đầu, kiểm tra `.clasp.json` đã được thay bằng **Script ID mới** của bản Google Sheet mới.
+
+---
+
+## 2. Nguyên tắc phối hợp cố định với người dùng (BẮT BUỘC TUÂN THỦ)
+1. **Đề xuất giải pháp nghiệp vụ trước khi thực hiện:**
+   - Với mọi yêu cầu chỉnh sửa/nâng cấp chức năng, **luôn trình bày phương án giải pháp ở góc độ nghiệp vụ** (không đi sâu mô tả giải pháp kỹ thuật/code) để người dùng xem lại, góp ý và xác nhận (`ok`) **trước khi sửa mã nguồn hay triển khai**.
+2. **Triển khai tự động & giữ nguyên đường dẫn cố định:**
+   - Sau khi người dùng xác nhận (`ok`): thực hiện sửa mã, kiểm thử, đẩy mã lên Apps Script (`clasp push`), cập nhật vào **đúng Deployment ID cố định** (không tạo deployment mới làm đổi URL), đồng bộ GitHub (`git push origin main`).
+   - Sau mỗi lần deploy, luôn **ghi chú rõ số phiên bản, danh sách cập nhật chính**, và hiển thị lại **đường dẫn truy cập** (cả Link Dev và Link Web App cố định).
+3. **Quy ước hiển thị & dữ liệu chung toàn hệ thống:**
+   - **Định dạng ngày tháng:** Luôn hiển thị theo chuẩn Việt Nam `ngày/tháng/năm` (`dd/MM/yyyy`), tên file xuất dùng `dd-MM-yyyy`.
+   - **Định dạng số & tiền tệ:** Dùng dấu `.` ngăn cách hàng nghìn (ví dụ: `1.000`, `123.456.789`).
+   - **Danh sách công việc:** Mặc định **ẩn việc đã hoàn thành** (`hideCompleted: true`), sắp xếp mặc định theo **Độ ưu tiên (Cao → Trung bình → Thấp) rồi đến Hạn hoàn thành (sớm → xa → không hạn)**, giữ chống nhảy dòng/highlight dòng vừa sửa.
+   - **Khi thêm nhiệm vụ mới:** Hạn mặc định cộng 15 ngày (để trống = không có hạn); trọng số 5 sao hiển thị là *"Rất quan trọng"*; bỏ tên phòng khi chọn nhiệm vụ cha tạo Cấp 2.
+   - **Trọng tâm mở rộng ở dự án này:** Nâng cấp từ bản dùng nội bộ phòng sang **mô hình toàn Trung tâm** — bổ sung vai trò **Ban Giám đốc (Giám đốc / Phó Giám đốc)**, quản lý đa phòng ban, phân quyền dữ liệu theo phòng & vai trò, dashboard điều hành cấp Trung tâm.
+
+---
+
+## 3. Tóm tắt kiến trúc 6 phân hệ & 21 tệp mã nguồn
+Ứng dụng chạy trên **Google Apps Script + Google Sheets** (Backend) và **Alpine.js + Tailwind CSS + SheetJS (XLSX)** (Frontend), tổ chức module hóa thành 21 tệp:
+
+- **Backend (6 tệp `.js` + `appsscript.json`):**
+  - `Code.js`: Điểm vào `doGet`, nạp module `include`, nhận diện thông minh các Sheet (`findSheet`), tổng hợp dữ liệu khởi tạo `fetchAllAppData`, ghi log hệ thống `logSystemAction`.
+  - `TaskService.js`: Nghiệp vụ Nhiệm vụ (Cấp 1–Cấp 2, checklist, theo dõi sao, ý kiến chỉ đạo, nhập/xuất batch, thông báo email), Hợp đồng chung & Hóa đơn đầu vào–đầu ra, cấu hình hệ thống & tài khoản.
+  - `EnrollmentService.js`: Nghiệp vụ Phân hệ **Hợp đồng Tuyển sinh 2026** (`TS_TienDoHopDong`, `TS_SoLieuGoc`), cập nhật hàng loạt, đồng bộ ĐH Vùng/phân hiệu.
+  - `ProjectService.js`: Nghiệp vụ Phân hệ **Dự án CNTT & Gói thầu** (`DM_DU_AN`, `DM_GOI_THAU`, `CHECKLIST_DU_AN`, `QUY_TRINH_MAU`), sắp xếp/chèn bước checklist.
+  - `CacheService.js`: Bộ nhớ đệm chia mảnh (chunked cache) tăng tốc tải dữ liệu.
+  - `SeedData.js`, `ProjectSeedData.js`: Dữ liệu mẫu/gốc tuyển sinh và quy trình mẫu dự án CNTT (căn cứ Luật Đấu thầu VBHN 74, NĐ 214/2025, NĐ 349/2026, TT 79/2025).
+
+- **Frontend (14 tệp `.html`):**
+  - Khung & dùng chung: `Index.html`, `styles.html`, `AppCommonJs.html` (`window.AppCommonModule`).
+  - Phân hệ Nhiệm vụ + Báo cáo + Hợp đồng/Hóa đơn (Tab 1–4): `ViewTasks.html`, `ModalsTasks.html`, `AppTasksJs.html` (`window.AppTasksModule`).
+  - Phân hệ HĐ Tuyển sinh (Tab 5): `ViewEnrollment.html`, `ModalsEnrollment.html`, `AppEnrollmentJs.html` (`window.AppEnrollmentModule`).
+  - Phân hệ Dự án CNTT (Tab 6): `ViewProjects.html`, `ModalsProjects.html`, `AppProjectsJs.html` (`window.AppProjectsModule`), `ProjectSeedDataJs.html`.
+
+> **Lưu ý kỹ thuật cốt lõi khi chỉnh sửa:**
+> 3 module client (`AppCommonModule`, `AppTasksModule`, `AppEnrollmentModule`, `AppProjectsModule`) được hợp nhất vào `appManager` bằng `Object.defineProperties` để **bảo toàn toàn bộ getter reactive** của Alpine.js. Luôn giữ nguyên cơ chế này và không làm vỡ cấu trúc đóng thẻ trong `Index.html`.

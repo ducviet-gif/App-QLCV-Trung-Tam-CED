@@ -1,0 +1,1945 @@
+<!-- ======================= TAB 1: DANH SÁCH NHIỆM VỤ ======================= -->
+                <div x-show="mainTab === 'work'" x-cloak class="space-y-3">
+
+                    <!-- ========================================================================= -->
+                    <!-- 1. DÒNG THỐNG KÊ NHANH TRÊN CÙNG (KHÔI PHỤC THEO ĐÚNG NGUYÊN BẢN CŨ)     -->
+                    <!-- ========================================================================= -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                        <div @click="setWorkQuickFilter('all')"
+                             :class="workFilter.status === 'all' && !workFilter.onlyWatched && workFilter.workType === 'all' && !workFilter.hideCompleted && (!workFilter.quickBox || workFilter.quickBox === 'all') ? 'ring-2 ring-indigo-500 bg-indigo-50/30' : ''"
+                             class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
+                             title="Nhấn để xem toàn bộ nhiệm vụ (bao gồm cả việc đã hoàn thành)">
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-500 uppercase">Tổng nhiệm vụ</div>
+                                <div class="text-xl font-black text-slate-800" x-text="quickStats.total"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-list text-sm"></i>
+                            </div>
+                        </div>
+
+                        <div @click="setWorkQuickFilter('completed')"
+                             :class="workFilter.status === 'Đã hoàn thành' ? 'ring-2 ring-emerald-500 bg-emerald-50/40' : ''"
+                             class="bg-white p-3 rounded-xl border border-emerald-100 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
+                             title="Nhấn để lọc các nhiệm vụ Đã hoàn thành">
+                            <div>
+                                <div class="text-[10px] font-bold text-emerald-600 uppercase">Đã hoàn thành</div>
+                                <div class="text-xl font-black text-emerald-700" x-text="quickStats.completed"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-check-double text-sm"></i>
+                            </div>
+                        </div>
+
+                        <div @click="setWorkQuickFilter('inProgress')"
+                             :class="workFilter.status === 'Đang thực hiện' ? 'ring-2 ring-blue-500 bg-blue-50/40' : ''"
+                             class="bg-white p-3 rounded-xl border border-blue-100 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
+                             title="Nhấn để lọc các nhiệm vụ Đang thực hiện">
+                            <div>
+                                <div class="text-[10px] font-bold text-blue-600 uppercase">Đang thực hiện</div>
+                                <div class="text-xl font-black text-blue-700" x-text="quickStats.inProgress"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-spinner text-sm"></i>
+                            </div>
+                        </div>
+
+                        <div @click="setTopBoxFilter('overdue')"
+                             :class="workFilter.status === 'Chậm tiến độ' || workFilter.quickBox === 'overdue' ? 'ring-2 ring-rose-500 bg-rose-50/40' : ''"
+                             class="bg-white p-3 rounded-xl border border-rose-100 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
+                             title="Nhấn để lọc các nhiệm vụ Chậm / Quá hạn">
+                            <div>
+                                <div class="text-[10px] font-bold text-rose-600 uppercase">Chậm / Quá hạn</div>
+                                <div class="text-xl font-black text-rose-700" x-text="quickStats.overdue"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-clock text-sm"></i>
+                            </div>
+                        </div>
+
+                        <div @click="setWorkQuickFilter('watched')"
+                             :class="workFilter.onlyWatched ? 'ring-2 ring-amber-500 bg-amber-50/40' : ''"
+                             class="bg-white p-3 rounded-xl border border-amber-100 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
+                             title="Nhấn để lọc các nhiệm vụ Đang Theo Dõi">
+                            <div>
+                                <div class="text-[10px] font-bold text-amber-600 uppercase">Đang Theo Dõi</div>
+                                <div class="text-xl font-black text-amber-700" x-text="quickStats.watchingCount"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-bookmark text-sm"></i>
+                            </div>
+                        </div>
+
+                        <div @click="setWorkQuickFilter('cuc')"
+                             :class="workFilter.workType === 'Nhiệm vụ Cục' ? 'ring-2 ring-purple-500 bg-purple-50/40' : ''"
+                             class="bg-white p-3 rounded-xl border border-purple-100 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
+                             title="Nhấn để lọc các Nhiệm vụ Cục">
+                            <div>
+                                <div class="text-[10px] font-bold text-purple-600 uppercase">Nhiệm vụ Cục</div>
+                                <div class="text-xl font-black text-purple-700" x-text="quickStats.cucTasks"></div>
+                            </div>
+                            <div class="w-9 h-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+                                <i class="fa-solid fa-landmark text-sm"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========================================================================= -->
+                    <!-- 2. 4 BOX TIÊU ĐIỂM CÔNG VIỆC: QUÁ HẠN, SẮP TỚI HẠN, MỚI CẬP NHẬT, CHỈ ĐẠO  -->
+                    <!-- (THIẾT KẾ CARD 2 DÒNG THÔNG THOÁNG: TÊN VIỆC HIỂN THỊ ĐẦY ĐỦ, RÕ RÀNG)    -->
+                    <!-- ========================================================================= -->
+                    <!-- Header tiêu đề và nút bật/tắt tự động chạy -->
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="text-[11px] font-extrabold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
+                            <i class="fa-solid fa-arrows-up-down text-indigo-600 animate-pulse"></i>
+                            <span>Tiêu Điểm Nhiệm Vụ Quan Trọng (Tự động cuộn từ dưới lên)</span>
+                        </div>
+                        <button @click="boxAutoScrollEnabled = !boxAutoScrollEnabled" 
+                                type="button"
+                                class="text-[11px] font-bold px-2.5 py-1 rounded-lg border transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                                :class="boxAutoScrollEnabled ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-300 hover:bg-slate-200'"
+                                :title="boxAutoScrollEnabled ? 'Bấm để tạm dừng tự động chạy' : 'Bấm để bật tự động chạy'">
+                            <i class="fa-solid" :class="boxAutoScrollEnabled ? 'fa-circle-play text-emerald-600' : 'fa-circle-pause text-slate-400'"></i>
+                            <span x-text="boxAutoScrollEnabled ? 'Tự động chạy: Đang Bật (Rê chuột để dừng)' : 'Tự động chạy: Đang Tắt'"></span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+
+                        <!-- BOX 1: ĐÃ QUÁ HẠN -->
+                        <div class="border border-rose-200/90 rounded-2xl bg-gradient-to-b from-rose-50/40 via-white to-white p-3 shadow-2xs flex flex-col justify-between transition hover:shadow-xs"
+                             :class="workFilter.quickBox === 'overdue' ? 'ring-2 ring-rose-500 bg-rose-50/60' : ''">
+                            <div>
+                                <!-- Header Box 1 -->
+                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-rose-100 cursor-pointer"
+                                     @click="setTopBoxFilter('overdue')">
+                                    <div class="flex items-center gap-1.5 font-black text-rose-800 text-xs uppercase tracking-wide">
+                                        <i class="fa-solid fa-triangle-exclamation text-rose-600" :class="topBoxCounts.overdue > 0 ? 'animate-bounce' : ''"></i>
+                                        <span>ĐÃ QUÁ HẠN</span>
+                                        <span class="bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded-full text-[10px] font-black" x-text="overdueBoxTasks.length"></span>
+                                    </div>
+                                    <span class="text-[10px] text-rose-600 font-semibold italic">Ưu tiên xử lý</span>
+                                </div>
+
+                                <!-- Danh sách công việc quá hạn -->
+                                <div x-init="setupBoxAutoScroll($el)" class="max-h-[300px] overflow-y-auto space-y-2 custom-scroll pr-1">
+                                    <template x-if="overdueBoxTasks.length === 0">
+                                        <div class="py-8 text-center text-slate-400 text-xs italic">
+                                            <i class="fa-solid fa-circle-check text-emerald-500 text-base mb-1 block"></i>
+                                            Tuyệt vời! Không có nhiệm vụ nào bị quá hạn.
+                                        </div>
+                                    </template>
+                                    <template x-for="item in overdueBoxTasks" :key="'od_' + item.id">
+                                        <div @click="highlightAndLocateTask(item.id, item.parentId)"
+                                             class="flex flex-col gap-1.5 p-2.5 rounded-xl bg-white hover:bg-rose-50/60 border border-slate-200/90 hover:border-rose-300 shadow-2xs transition cursor-pointer text-xs group">
+                                            <!-- Dòng 1: Badge + Ngày -->
+                                            <div class="flex items-center justify-between gap-1.5">
+                                                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 shadow-2xs" :class="item.tagClass" x-text="item.tagText"></span>
+                                                    <span class="px-1 py-0.2 rounded text-[9px] font-mono font-bold shrink-0 border"
+                                                          :class="item.level === 'C2' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200'"
+                                                          x-text="item.level"></span>
+                                                    <template x-if="item.parentTitle">
+                                                        <span class="text-[10px] text-slate-500 font-medium truncate max-w-[130px]" :title="'Nhiệm vụ cha: ' + item.parentTitle" x-text="'🗂️ ' + item.parentTitle"></span>
+                                                    </template>
+                                                    <template x-if="!item.parentTitle && item.workType">
+                                                        <span class="text-[10px] text-slate-400 font-medium truncate max-w-[130px]" x-text="'(' + item.workType + ')'"></span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center gap-1 shrink-0">
+                                                    <span class="text-[10px] font-mono font-bold whitespace-nowrap text-rose-600" x-text="item.deadlineStr"></span>
+                                                    <button @click.stop="openEditTaskModal(item.rawTask)" class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition" title="Mở chi tiết">
+                                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <!-- Dòng 2: Tên nhiệm vụ đầy đủ, thông thoáng, không bị cắt chữ -->
+                                            <div class="font-bold text-slate-800 group-hover:text-rose-700 leading-snug line-clamp-2 select-text"
+                                                 :title="item.title"
+                                                 x-text="item.title"></div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Footer Box 1 -->
+                            <div class="mt-2 pt-1.5 border-t border-rose-100 flex items-center justify-between text-[10px]">
+                                <span class="text-rose-600 font-medium" x-text="`Tổng cộng ${overdueBoxTasks.length} việc`"></span>
+                                <button @click="setTopBoxFilter('overdue')" class="text-rose-700 hover:text-rose-900 font-bold hover:underline cursor-pointer">
+                                    <span x-text="workFilter.quickBox === 'overdue' ? 'Bỏ lọc bảng' : 'Lọc trong bảng →'"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- BOX 2: SẮP TỚI HẠN (≤ 7 NGÀY) -->
+                        <div class="border border-amber-200/90 rounded-2xl bg-gradient-to-b from-amber-50/40 via-white to-white p-3 shadow-2xs flex flex-col justify-between transition hover:shadow-xs"
+                             :class="workFilter.quickBox === 'dueSoon' ? 'ring-2 ring-amber-500 bg-amber-50/60' : ''">
+                            <div>
+                                <!-- Header Box 2 -->
+                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-amber-100 cursor-pointer"
+                                     @click="setTopBoxFilter('dueSoon')">
+                                    <div class="flex items-center gap-1.5 font-black text-amber-800 text-xs uppercase tracking-wide">
+                                        <i class="fa-regular fa-clock text-amber-600"></i>
+                                        <span>SẮP TỚI HẠN (≤ 7 NGÀY)</span>
+                                        <span class="bg-amber-100 text-amber-700 px-1.5 py-0.2 rounded-full text-[10px] font-black" x-text="dueSoonBoxTasks.length"></span>
+                                    </div>
+                                    <span class="text-[10px] text-amber-600 font-semibold italic">Theo dõi tiến độ</span>
+                                </div>
+
+                                <!-- Danh sách công việc sắp tới hạn -->
+                                <div x-init="setupBoxAutoScroll($el)" class="max-h-[300px] overflow-y-auto space-y-2 custom-scroll pr-1">
+                                    <template x-if="dueSoonBoxTasks.length === 0">
+                                        <div class="py-8 text-center text-slate-400 text-xs italic">
+                                            <i class="fa-solid fa-calendar-check text-amber-500 text-base mb-1 block"></i>
+                                            Không có nhiệm vụ nào sắp tới hạn trong 7 ngày tới.
+                                        </div>
+                                    </template>
+                                    <template x-for="item in dueSoonBoxTasks" :key="'ds_' + item.id">
+                                        <div @click="highlightAndLocateTask(item.id, item.parentId)"
+                                             class="flex flex-col gap-1.5 p-2.5 rounded-xl bg-white hover:bg-amber-50/60 border border-slate-200/90 hover:border-amber-300 shadow-2xs transition cursor-pointer text-xs group">
+                                            <!-- Dòng 1: Badge + Ngày -->
+                                            <div class="flex items-center justify-between gap-1.5">
+                                                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 shadow-2xs" :class="item.tagClass" x-text="item.tagText"></span>
+                                                    <span class="px-1 py-0.2 rounded text-[9px] font-mono font-bold shrink-0 border"
+                                                          :class="item.level === 'C2' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200'"
+                                                          x-text="item.level"></span>
+                                                    <template x-if="item.parentTitle">
+                                                        <span class="text-[10px] text-slate-500 font-medium truncate max-w-[130px]" :title="'Nhiệm vụ cha: ' + item.parentTitle" x-text="'🗂️ ' + item.parentTitle"></span>
+                                                    </template>
+                                                    <template x-if="!item.parentTitle && item.workType">
+                                                        <span class="text-[10px] text-slate-400 font-medium truncate max-w-[130px]" x-text="'(' + item.workType + ')'"></span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center gap-1 shrink-0">
+                                                    <span class="text-[10px] font-mono font-bold whitespace-nowrap" :class="item.dateClass" x-text="item.deadlineStr"></span>
+                                                    <button @click.stop="openEditTaskModal(item.rawTask)" class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition" title="Mở chi tiết">
+                                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <!-- Dòng 2: Tên nhiệm vụ đầy đủ -->
+                                            <div class="font-bold text-slate-800 group-hover:text-amber-800 leading-snug line-clamp-2 select-text"
+                                                 :title="item.title"
+                                                 x-text="item.title"></div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Footer Box 2 -->
+                            <div class="mt-2 pt-1.5 border-t border-amber-100 flex items-center justify-between text-[10px]">
+                                <span class="text-amber-600 font-medium" x-text="`Tổng cộng ${dueSoonBoxTasks.length} việc`"></span>
+                                <button @click="setTopBoxFilter('dueSoon')" class="text-amber-700 hover:text-amber-900 font-bold hover:underline cursor-pointer">
+                                    <span x-text="workFilter.quickBox === 'dueSoon' ? 'Bỏ lọc bảng' : 'Lọc trong bảng →'"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- BOX 3: MỚI THÊM GẦN NHẤT -->
+                        <div class="border border-sky-200/90 rounded-2xl bg-gradient-to-b from-sky-50/40 via-white to-white p-3 shadow-2xs flex flex-col justify-between transition hover:shadow-xs"
+                             :class="workFilter.quickBox === 'recent' ? 'ring-2 ring-sky-500 bg-sky-50/60' : ''">
+                            <div>
+                                <!-- Header Box 3 -->
+                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-sky-100 cursor-pointer"
+                                     @click="setTopBoxFilter('recent')">
+                                    <div class="flex items-center gap-1.5 font-black text-sky-800 text-xs uppercase tracking-wide">
+                                        <i class="fa-solid fa-bell text-sky-600"></i>
+                                        <span>MỚI THÊM GẦN NHẤT</span>
+                                        <span class="bg-sky-100 text-sky-700 px-1.5 py-0.2 rounded-full text-[10px] font-black" x-text="recentBoxTasks.length"></span>
+                                    </div>
+                                    <span class="text-[10px] text-sky-600 font-semibold italic">Công việc mới</span>
+                                </div>
+
+                                <!-- Danh sách công việc mới -->
+                                <div x-init="setupBoxAutoScroll($el)" class="max-h-[300px] overflow-y-auto space-y-2 custom-scroll pr-1">
+                                    <template x-if="recentBoxTasks.length === 0">
+                                        <div class="py-8 text-center text-slate-400 text-xs italic">
+                                            <i class="fa-solid fa-folder-open text-sky-500 text-base mb-1 block"></i>
+                                            Chưa có nhiệm vụ mới trong tuần này.
+                                        </div>
+                                    </template>
+                                    <template x-for="item in recentBoxTasks" :key="'rc_' + item.id">
+                                        <div @click="highlightAndLocateTask(item.id, item.parentId)"
+                                             class="flex flex-col gap-1.5 p-2.5 rounded-xl bg-white hover:bg-sky-50/60 border border-slate-200/90 hover:border-sky-300 shadow-2xs transition cursor-pointer text-xs group">
+                                            <!-- Dòng 1: Badge + Ngày -->
+                                            <div class="flex items-center justify-between gap-1.5">
+                                                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 shadow-2xs" :class="item.tagClass" x-text="item.tagText"></span>
+                                                    <span class="px-1 py-0.2 rounded text-[9px] font-mono font-bold shrink-0 border"
+                                                          :class="item.level === 'C2' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200'"
+                                                          x-text="item.level"></span>
+                                                    <template x-if="item.parentTitle">
+                                                        <span class="text-[10px] text-slate-500 font-medium truncate max-w-[130px]" :title="'Nhiệm vụ cha: ' + item.parentTitle" x-text="'🗂️ ' + item.parentTitle"></span>
+                                                    </template>
+                                                    <template x-if="!item.parentTitle && item.workType">
+                                                        <span class="text-[10px] text-slate-400 font-medium truncate max-w-[130px]" x-text="'(' + item.workType + ')'"></span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center gap-1 shrink-0">
+                                                    <span class="text-[10px] font-mono font-bold whitespace-nowrap text-slate-500" x-text="item.deadlineStr"></span>
+                                                    <button @click.stop="openEditTaskModal(item.rawTask)" class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition" title="Mở chi tiết">
+                                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <!-- Dòng 2: Tên nhiệm vụ đầy đủ -->
+                                            <div class="font-bold text-slate-800 group-hover:text-sky-700 leading-snug line-clamp-2 select-text"
+                                                 :title="item.title"
+                                                 x-text="item.title"></div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Footer Box 3 -->
+                            <div class="mt-2 pt-1.5 border-t border-sky-100 flex items-center justify-between text-[10px]">
+                                <span class="text-sky-600 font-medium" x-text="`Tổng cộng ${recentBoxTasks.length} việc`"></span>
+                                <button @click="setTopBoxFilter('recent')" class="text-sky-700 hover:text-sky-900 font-bold hover:underline cursor-pointer">
+                                    <span x-text="workFilter.quickBox === 'recent' ? 'Bỏ lọc bảng' : 'Lọc trong bảng →'"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- BOX 4: CÓ Ý KIẾN CHỈ ĐẠO -->
+                        <div class="border border-purple-200/90 rounded-2xl bg-gradient-to-b from-purple-50/40 via-white to-white p-3 shadow-2xs flex flex-col justify-between transition hover:shadow-xs"
+                             :class="workFilter.quickBox === 'hasDirection' ? 'ring-2 ring-purple-500 bg-purple-50/60' : ''">
+                            <div>
+                                <!-- Header Box 4 -->
+                                <div class="flex items-center justify-between pb-2 mb-2 border-b border-purple-100 cursor-pointer"
+                                     @click="setTopBoxFilter('hasDirection')">
+                                    <div class="flex items-center gap-1.5 font-black text-purple-800 text-xs uppercase tracking-wide">
+                                        <i class="fa-solid fa-bullhorn text-purple-600"></i>
+                                        <span>CÓ Ý KIẾN CHỈ ĐẠO</span>
+                                        <span class="bg-purple-100 text-purple-700 px-1.5 py-0.2 rounded-full text-[10px] font-black" x-text="directedBoxTasks.length"></span>
+                                    </div>
+                                    <span class="text-[10px] text-purple-600 font-semibold italic">Chỉ đạo Lãnh đạo</span>
+                                </div>
+
+                                <!-- Danh sách công việc có chỉ đạo -->
+                                <div x-init="setupBoxAutoScroll($el)" class="max-h-[300px] overflow-y-auto space-y-2 custom-scroll pr-1">
+                                    <template x-if="directedBoxTasks.length === 0">
+                                        <div class="py-8 text-center text-slate-400 text-xs italic">
+                                            <i class="fa-solid fa-comments text-purple-400 text-base mb-1 block"></i>
+                                            Chưa có nhiệm vụ nào có ý kiến chỉ đạo.
+                                        </div>
+                                    </template>
+                                    <template x-for="item in directedBoxTasks" :key="'dir_' + item.id">
+                                        <div @click="highlightAndLocateTask(item.id, item.parentId)"
+                                             class="flex flex-col gap-1.5 p-2.5 rounded-xl bg-white hover:bg-purple-50/60 border border-slate-200/90 hover:border-purple-300 shadow-2xs transition cursor-pointer text-xs group">
+                                            <!-- Dòng 1: Badge + Ngày -->
+                                            <div class="flex items-center justify-between gap-1.5">
+                                                <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 shadow-2xs" :class="item.tagClass" x-text="item.tagText"></span>
+                                                    <span class="px-1 py-0.2 rounded text-[9px] font-mono font-bold shrink-0 border"
+                                                          :class="item.level === 'C2' ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200'"
+                                                          x-text="item.level"></span>
+                                                    <template x-if="item.parentTitle">
+                                                        <span class="text-[10px] text-slate-500 font-medium truncate max-w-[130px]" :title="'Nhiệm vụ cha: ' + item.parentTitle" x-text="'🗂️ ' + item.parentTitle"></span>
+                                                    </template>
+                                                    <template x-if="!item.parentTitle && item.workType">
+                                                        <span class="text-[10px] text-slate-400 font-medium truncate max-w-[130px]" x-text="'(' + item.workType + ')'"></span>
+                                                    </template>
+                                                </div>
+                                                <div class="flex items-center gap-1 shrink-0">
+                                                    <span class="text-[10px] font-mono font-bold whitespace-nowrap text-purple-700" x-text="item.deadlineStr"></span>
+                                                    <button @click.stop="openEditTaskModal(item.rawTask)" class="text-slate-400 hover:text-indigo-600 p-0.5 rounded transition" title="Mở chi tiết">
+                                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <!-- Dòng 2: Tên nhiệm vụ đầy đủ -->
+                                            <div class="font-bold text-slate-800 group-hover:text-purple-700 leading-snug line-clamp-2 select-text"
+                                                 :title="item.title"
+                                                 x-text="item.title"></div>
+                                            <!-- Dòng 3: Ý kiến chỉ đạo từ Lãnh đạo -->
+                                            <template x-if="item.directionText">
+                                                <div class="text-[10px] text-purple-950 bg-purple-50/80 rounded-lg p-1.5 italic border border-purple-100 flex flex-col gap-0.5 leading-relaxed">
+                                                    <div class="flex items-center justify-between text-[9px] text-purple-700 font-bold border-b border-purple-200/60 pb-0.5">
+                                                        <span class="flex items-center gap-1">
+                                                            <i class="fa-solid fa-comment-dots text-purple-600"></i>
+                                                            <span x-text="item.directionAuthor || 'Lãnh đạo'"></span>
+                                                            <span class="bg-purple-200/80 text-purple-900 text-[8px] font-black px-1 rounded uppercase">Mới nhất</span>
+                                                        </span>
+                                                        <span class="font-mono font-normal text-purple-500" x-text="item.directionTimestamp"></span>
+                                                    </div>
+                                                    <p class="pt-0.5 line-clamp-2" x-text="item.directionText"></p>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <!-- Footer Box 4 -->
+                            <div class="mt-2 pt-1.5 border-t border-purple-100 flex items-center justify-between text-[10px]">
+                                <span class="text-purple-600 font-medium" x-text="`Tổng cộng ${directedBoxTasks.length} việc`"></span>
+                                <button @click="setTopBoxFilter('hasDirection')" class="text-purple-700 hover:text-purple-900 font-bold hover:underline cursor-pointer">
+                                    <span x-text="workFilter.quickBox === 'hasDirection' ? 'Bỏ lọc bảng' : 'Lọc trong bảng →'"></span>
+                                </button>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- BỘ LỌC ĐA TIÊU CHÍ -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-6 rounded-full inline-block" :class="themes[currentTheme].dotColor"></span>
+                                <h2 class="text-base font-bold text-slate-800">Kế Hoạch & Tiến Độ Công Việc</h2>
+                                <template x-if="workFilter.quickBox && workFilter.quickBox !== 'all'">
+                                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold shadow-2xs animate-in fade-in"
+                                          :class="{
+                                              'bg-rose-100 text-rose-800 border border-rose-300': workFilter.quickBox === 'overdue',
+                                              'bg-amber-100 text-amber-800 border border-amber-300': workFilter.quickBox === 'dueSoon',
+                                              'bg-sky-100 text-sky-800 border border-sky-300': workFilter.quickBox === 'recent',
+                                              'bg-purple-100 text-purple-800 border border-purple-300': workFilter.quickBox === 'hasDirection'
+                                          }">
+                                        <i class="fa-solid fa-filter text-[10px]"></i>
+                                        <span x-text="'Tiêu điểm: ' + getQuickBoxLabel(workFilter.quickBox)"></span>
+                                        <button @click.stop="setTopBoxFilter(workFilter.quickBox)" class="hover:text-rose-900 cursor-pointer ml-1" title="Bỏ lọc tiêu điểm này">
+                                            <i class="fa-solid fa-circle-xmark text-xs"></i>
+                                        </button>
+                                    </span>
+                                </template>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <!-- Ô TÌM KIẾM CÔNG VIỆC Ở TAB 1 -->
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                    </span>
+                                    <input type="text" x-model="workFilter.search" placeholder="Tìm kiếm công việc..." class="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs w-48 sm:w-56 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-2xs">
+                                </div>
+
+                                <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-slate-100">
+                                    <input type="checkbox" x-model="workFilter.onlyWatched" class="rounded text-amber-600 focus:ring-0">
+                                    <span class="text-amber-700 font-bold">⭐ Theo dõi</span>
+                                </label>
+
+                                <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-slate-100">
+                                    <input type="checkbox" x-model="workFilter.hideCompleted" class="rounded text-indigo-600 focus:ring-0">
+                                    <span>Ẩn việc đã xong</span>
+                                </label>
+
+                                <button @click="resetWorkFilter()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition" title="Đặt lại toàn bộ bộ lọc">
+                                    <i class="fa-solid fa-arrow-rotate-left"></i>
+                                    <span>Bỏ lọc</span>
+                                </button>
+
+                                <!-- NÚT ẨN / HIỆN CỘT THÔNG TIN TAB 1 (LƯU THEO TỪNG ACC) -->
+                                <div class="relative" x-data="{ openColMenu: false }">
+                                    <button @click="openColMenu = !openColMenu" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition" title="Tùy chọn ẩn hiện cột hiển thị">
+                                        <i class="fa-solid fa-table-columns text-indigo-600"></i>
+                                        <span>Ẩn/Hiện Cột</span>
+                                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                                    </button>
+                                    <div x-show="openColMenu" @click.away="openColMenu = false" x-cloak class="absolute right-0 mt-1.5 w-64 bg-white rounded-xl shadow-2xl border border-slate-200 py-2.5 px-3 z-50 text-xs">
+                                        <div class="flex items-center justify-between border-b pb-2 mb-2">
+                                            <span class="font-bold text-slate-800 uppercase text-[11px]">Cột Công Việc</span>
+                                            <button @click="showAllCols('work')" class="text-[10px] text-indigo-600 hover:underline font-bold">Hiện tất cả</button>
+                                        </div>
+                                        <div class="max-h-64 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+                                            <template x-for="c in workColDefs" :key="c.key">
+                                                <label class="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded select-none">
+                                                    <input type="checkbox" :checked="workCols[c.key]" @change="toggleColVisible('work', c.key)" class="rounded text-indigo-600 focus:ring-0">
+                                                    <span :class="workCols[c.key] ? 'text-slate-800 font-medium' : 'text-slate-400'" x-text="c.label"></span>
+                                                </label>
+                                            </template>
+                                        </div>
+                                        <div class="mt-2 pt-2 border-t text-[10px] text-slate-400 italic">
+                                            * Đã lưu nhớ theo tài khoản của bạn
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button @click="openCreateTaskModal()" :class="themes[currentTheme].buttonPrimary" class="text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                                    <i class="fa-solid fa-plus"></i>
+                                    <span>Thêm Công Việc Mới</span>
+                                </button>
+
+                                <!-- NÚT DUY NHẤT MỞ RỘNG / THU GỌN CẤP 2 (CÓ ĐỔI MÀU TRẠNG THÁI) -->
+                                <button @click="toggleExpandAllTasks()" 
+                                        :class="isAllSubtasksExpanded 
+                                            ? 'bg-purple-600 hover:bg-purple-700 text-white font-bold ring-2 ring-purple-300 shadow-sm' 
+                                            : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-semibold shadow-2xs'"
+                                        class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition select-none" 
+                                        :title="isAllSubtasksExpanded ? 'Nhấn để thu gọn toàn bộ nhiệm vụ Cấp 2' : 'Nhấn để mở rộng toàn bộ nhiệm vụ Cấp 2'">
+                                    <i :class="isAllSubtasksExpanded ? 'fa-solid fa-folder-open text-amber-300' : 'fa-solid fa-folder text-purple-600'"></i>
+                                    <span x-text="isAllSubtasksExpanded ? 'Thu gọn Cấp 2' : 'Mở rộng Cấp 2'"></span>
+                                    <span class="text-[10px] px-1.5 py-0.5 rounded-full font-bold ml-0.5" 
+                                          :class="isAllSubtasksExpanded ? 'bg-purple-800 text-white' : 'bg-slate-100 text-slate-600'"
+                                          x-text="isAllSubtasksExpanded ? 'Đang mở' : 'Đang đóng'"></span>
+                                </button>
+                                
+                                <template x-if="currentUser.role === 'Admin' || currentUser.role === 'Trưởng phòng'">
+                                    <div class="flex items-center gap-2">
+                                        <button @click="downloadTemplateExcel()" class="bg-sky-600 hover:bg-sky-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-sm transition" title="Tải file Excel mẫu (.xlsx)">
+                                            <i class="fa-solid fa-download"></i>
+                                            <span>Tải Mẫu Excel</span>
+                                        </button>
+                                        <label class="bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-sm transition cursor-pointer" title="Nhập danh sách từ file Excel">
+                                            <i class="fa-solid fa-file-import"></i>
+                                            <span>Nhập Excel</span>
+                                            <input type="file" @change="importExcelFile($event)" accept=".xlsx, .xls" class="hidden">
+                                        </label>
+                                    </div>
+                                </template>
+
+                                <!-- MENU XUẤT EXCEL TAB 1 (TOÀN BỘ / ĐANG LỌC) -->
+                                <div class="relative" x-data="{ openWorkExportMenu: false }">
+                                    <button @click="openWorkExportMenu = !openWorkExportMenu" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition" title="Tùy chọn xuất Excel nhiệm vụ">
+                                        <i class="fa-solid fa-file-excel"></i>
+                                        <span>Xuất Excel</span>
+                                        <i class="fa-solid fa-chevron-down text-[10px] opacity-80"></i>
+                                    </button>
+                                    <div x-show="openWorkExportMenu" @click.away="openWorkExportMenu = false" x-cloak class="absolute right-0 mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 text-xs overflow-hidden">
+                                        <button @click="openWorkExportMenu = false; exportWorkToExcel('all')" class="w-full text-left px-3 py-2.5 hover:bg-emerald-50 transition flex items-start justify-between gap-2 border-b border-slate-100">
+                                            <div>
+                                                <div class="font-bold text-emerald-700 flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-layer-group"></i>
+                                                    <span>Xuất toàn bộ nhiệm vụ</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Đủ Cấp 1 &amp; Cấp 2, mọi trạng thái và mọi trang</div>
+                                            </div>
+                                            <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] shrink-0" x-text="totalWorkExportAllCount"></span>
+                                        </button>
+                                        <button @click="openWorkExportMenu = false; exportWorkToExcel('filtered')" class="w-full text-left px-3 py-2.5 hover:bg-slate-50 transition flex items-start justify-between gap-2">
+                                            <div>
+                                                <div class="font-bold text-slate-700 flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-filter text-indigo-600"></i>
+                                                    <span>Xuất theo bộ lọc đang xem</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Đủ tất cả các trang đang lọc (kèm Cấp 2)</div>
+                                            </div>
+                                            <span class="px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-bold text-[10px] shrink-0" x-text="totalWorkExportFilteredCount"></span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CÁC Ô BỘ LỌC -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-10 gap-2 pt-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-amber-700 uppercase">Hạn Hoàn Thành</label>
+                                <select x-model="workFilter.deadlineFilter" class="w-full mt-1 bg-amber-50/70 border border-amber-300 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả mốc hạn</option>
+                                    <option value="overdue">⚠️ Quá hạn (Chưa xong)</option>
+                                    <option value="due-soon">⏰ Sắp đến hạn (5 ngày)</option>
+                                    <option value="this-week">Trong tuần này</option>
+                                    <option value="next-week">Tuần tới</option>
+                                    <option value="this-month">Trong tháng này</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-purple-700 uppercase">Cấp Nhiệm Vụ</label>
+                                <select x-model="workFilter.levelFilter" class="w-full mt-1 bg-purple-50/70 border border-purple-300 rounded-md p-1.5 text-xs text-purple-900 font-bold focus:outline-none">
+                                    <option value="all">Tất cả các cấp</option>
+                                    <option value="1">Chỉ Cấp 1 (Chính)</option>
+                                    <option value="2">Chỉ Cấp 2 (Con)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-teal-700 uppercase">Phòng Ban</label>
+                                <select x-model="workFilter.department" class="w-full mt-1 bg-teal-50/60 border border-teal-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả phòng</option>
+                                    <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
+                                        <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-700 uppercase">Loại Nhiệm Vụ</label>
+                                <select x-model="workFilter.workType" class="w-full mt-1 bg-indigo-50/60 border border-indigo-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả loại việc</option>
+                                    <template x-for="wt in config.workTypes" :key="typeof wt === 'object' ? (wt.id || wt.name) : wt">
+                                        <option :value="typeof wt === 'object' ? wt.name : wt" x-text="typeof wt === 'object' ? wt.name : wt"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-rose-700 uppercase">Trọng Số KPI</label>
+                                <select x-model="workFilter.weightFilter" class="w-full mt-1 bg-rose-50/60 border border-rose-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả trọng số</option>
+                                    <option value="5">⭐⭐⭐⭐⭐ Trọng số 5 (Rất quan trọng)</option>
+                                    <option value="4">⭐⭐⭐⭐ Trọng số 4</option>
+                                    <option value="3">⭐⭐⭐ Trọng số 3</option>
+                                    <option value="2">⭐⭐ Trọng số 2</option>
+                                    <option value="1">⭐ Trọng số 1</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Năm</label>
+                                <select x-model="workFilter.year" class="w-full mt-1 border rounded-md p-1.5 text-xs font-medium">
+                                    <option value="all">Tất cả năm</option>
+                                    <option value="2025" x-text="'2025' + (realCurrentYear === 2025 ? ' (Hiện tại)' : '')">2025</option>
+                                    <option value="2026" x-text="'2026' + (realCurrentYear === 2026 ? ' (Hiện tại)' : '')">2026 (Hiện tại)</option>
+                                    <option value="2027" x-text="'2027' + (realCurrentYear === 2027 ? ' (Hiện tại)' : '')">2027</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Tháng</label>
+                                <select x-model="workFilter.month" class="w-full mt-1 border rounded-md p-1.5 text-xs font-medium">
+                                    <option value="all">Tất cả tháng</option>
+                                    <template x-for="m in 12" :key="m">
+                                        <option :value="m" x-text="'Tháng ' + m + (m === realCurrentMonth ? ' (Hiện tại)' : '')"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Tuần</label>
+                                <select x-model="workFilter.week" class="w-full mt-1 border rounded-md p-1.5 text-xs font-medium">
+                                    <option value="all">Tất cả tuần</option>
+                                    <template x-for="w in 52" :key="w">
+                                        <option :value="w" x-text="'Tuần ' + w + (w === realCurrentWeek ? ' (Hiện tại)' : '')"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 uppercase">Nhân Sự</label>
+                                <select x-model="workFilter.person" class="w-full mt-1 bg-slate-50 border border-slate-300 rounded-md p-1.5 text-xs text-slate-800 font-medium">
+                                    <option value="all">Tất cả nhân sự</option>
+                                    <template x-for="p in operationalStaff" :key="p.id">
+                                        <option :value="p.name" x-text="p.name + ' (' + p.role + ')'"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Trạng Thái</label>
+                                <select x-model="workFilter.status" class="w-full mt-1 bg-slate-50 border border-slate-300 rounded-md p-1.5 text-xs text-slate-700 font-medium">
+                                    <option value="all">Tất cả</option>
+                                    <option value="Chưa bắt đầu">Chưa bắt đầu</option>
+                                    <option value="Đang thực hiện">Đang thực hiện</option>
+                                    <option value="Đã hoàn thành">Đã hoàn thành</option>
+                                    <option value="Chậm tiến độ">Chậm tiến độ</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BẢNG NHIỆM VỤ CHI TIẾT (ĐỦ RỘNG, KHÔNG DÀI TRANG, HỖ TRỢ CẤP 1 & CẤP 2) -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
+                                <i class="fa-solid fa-table text-indigo-600"></i>
+                                <span>Bảng Chi Tiết Công Việc & Tiến Độ (Sắp xếp mới nhất)</span>
+                            </span>
+                            <div class="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                                <span>Trang <strong class="text-indigo-600 font-bold" x-text="workPagination.currentPage"></strong> / <span x-text="totalWorkPages"></span> (Tổng <strong x-text="filteredWorkTasks.length"></strong> việc)</span>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto custom-scroll w-full">
+                            <table class="text-left border-collapse text-xs" style="min-width: 100%; width: max-content; table-layout: fixed;">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
+                                        <th x-show="workCols.index" class="p-2.5 text-center border-r border-slate-200" style="width: 55px;">TT</th>
+                                        <th x-show="workCols.watched" class="p-2.5 text-center border-r border-slate-200" style="width: 45px;" title="Theo dõi nhiệm vụ"><i class="fa-solid fa-bookmark text-amber-600"></i></th>
+                                        <th x-show="workCols.level" class="p-2.5 text-center border-r border-slate-200" style="width: 75px;">Cấp</th>
+                                        <th x-show="workCols.dept" class="p-2.5 border-r border-slate-200" style="width: 200px;">Phòng ban</th>
+                                        <th x-show="workCols.title" class="p-2.5 border-r border-slate-200" style="width: 270px;">Nội dung công việc</th>
+                                        <th x-show="workCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 95px;">Trọng số KPI</th>
+                                        <th x-show="workCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 110px;">Checklist</th>
+                                        <th x-show="workCols.workType" class="p-2.5 text-center border-r border-slate-200" style="width: 135px;">Loại nhiệm vụ</th>
+                                        <th x-show="workCols.lead" class="p-2.5 border-r border-slate-200" style="width: 155px;">Chủ trì</th>
+                                        <th x-show="workCols.collab" class="p-2.5 border-r border-slate-200" style="width: 155px;">Phối hợp</th>
+                                        <th x-show="workCols.deadline" class="p-2.5 text-center border-r border-slate-200" style="width: 115px;">Hạn hoàn thành</th>
+                                        <th x-show="workCols.priority" class="p-2.5 text-center border-r border-slate-200" style="width: 105px;">Độ ưu tiên</th>
+                                        <th x-show="workCols.status" class="p-2.5 text-center border-r border-slate-200" style="width: 130px;">Trạng thái</th>
+                                        <th x-show="workCols.result" class="p-2.5 border-r border-slate-200" style="width: 360px;">Kết quả / Tiến độ</th>
+                                        <th x-show="workCols.product" class="p-2.5 border-r border-slate-200 text-emerald-800" style="width: 260px;">Sản phẩm</th>
+                                        <th x-show="workCols.issues" class="p-2.5 border-r border-slate-200 text-rose-700" style="width: 300px;">Khó khăn vướng mắc</th>
+                                        <th x-show="workCols.directions" class="p-2.5 border-r border-slate-200 text-amber-800" style="width: 340px;">Ý kiến chỉ đạo</th>
+                                        <th x-show="workCols.actions" class="p-2.5 text-center sticky right-0 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 145px;">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    <template x-for="row in displayWorkRows" :key="row.rowKey">
+                                        <tr class="transition group" :id="'work-row-' + row.task.id" :class="(lastEditedTaskId && String(row.task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-4 ring-amber-400 font-semibold shadow-md transition-all duration-500' : (row.isSubtaskRow ? 'bg-purple-50/20 hover:bg-purple-50/50 border-l-4 border-purple-500' : ('hover:bg-indigo-50/40 ' + getRowHighlightClass(row.task)))">
+                                            <!-- 1. TT -->
+                                            <td x-show="workCols.index" class="p-2.5 text-center font-bold border-r border-slate-200 align-top"
+                                                :class="row.isSubtaskRow ? 'text-purple-700' : 'text-slate-500'"
+                                                x-text="row.isSubtaskRow ? row.taskIndexStr : row.taskIndex"></td>
+
+                                            <!-- 2. THEO DÕI NHIỆM VỤ -->
+                                            <td x-show="workCols.watched" class="p-2.5 text-center border-r border-slate-200 align-top">
+                                                <button @click="toggleWatchTask(row.task)" :title="isTaskWatched(row.task) ? 'Bỏ theo dõi' : 'Thêm vào mục theo dõi'">
+                                                    <i class="fa-solid fa-bookmark transition" :class="isTaskWatched(row.task) ? 'text-amber-500 scale-110' : 'text-slate-300 hover:text-amber-400'"></i>
+                                                </button>
+                                            </td>
+
+                                            <!-- 3. PHÂN CẤP (CẤP 1 HOẶC CẤP 2) -->
+                                            <td x-show="workCols.level" class="p-2.5 text-center border-r border-slate-200 align-top">
+                                                <template x-if="!row.isSubtaskRow">
+                                                    <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">Cấp 1</span>
+                                                </template>
+                                                <template x-if="row.isSubtaskRow">
+                                                    <span class="badge-fixed px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">Cấp 2</span>
+                                                </template>
+                                            </td>
+
+                                            <!-- 4. PHÒNG BAN -->
+                                            <td x-show="workCols.dept" class="p-2.5 border-r border-slate-200 align-top font-semibold cell-text-wrap"
+                                                :class="row.isSubtaskRow ? 'text-slate-600' : 'text-slate-700'"
+                                                x-text="row.task.department"></td>
+
+                                            <!-- 5. NỘI DUNG CÔNG VIỆC -->
+                                            <td x-show="workCols.title" class="p-2.5 border-r border-slate-200 align-top" :class="row.isSubtaskRow ? 'pl-4' : ''">
+                                                <template x-if="!row.isSubtaskRow">
+                                                    <div class="space-y-1.5">
+                                                        <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold text-slate-900 leading-snug cell-text-wrap" x-text="row.task.title"></div>
+                                                        <!-- Nút chọn hiển thị nhiệm vụ cấp 2 trong cấp 1 -->
+                                                        <template x-if="!row.task.parentId && getSubtasksCount(row.task.id) > 0">
+                                                            <div>
+                                                                <button @click="toggleExpandTask(row.task.id)" 
+                                                                        :class="isSubtasksExpanded(row.task.id) ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'"
+                                                                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold shadow-2xs transition">
+                                                                    <i :class="isSubtasksExpanded(row.task.id) ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"></i>
+                                                                    <span x-text="(isSubtasksExpanded(row.task.id) ? 'Thu gọn: ' : 'Hiển thị: ') + getSubtasksCount(row.task.id) + ' nhiệm vụ cấp 2'"></span>
+                                                                </button>
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                                <template x-if="row.isSubtaskRow">
+                                                    <div class="flex items-start gap-1.5">
+                                                        <span class="text-purple-600 font-black text-sm select-none">↳</span>
+                                                        <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-semibold text-purple-950 leading-snug cell-text-wrap" x-text="row.task.title"></div>
+                                                    </div>
+                                                </template>
+                                            </td>
+
+                                            <!-- 6. TRỌNG SỐ KPI -->
+                                            <td x-show="workCols.weight" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                                                    <span x-text="row.task.weight || 3"></span> <i class="fa-solid fa-star text-[10px] text-amber-600 ml-1"></i>
+                                                </span>
+                                            </td>
+
+                                            <!-- 7. CHECKLIST CÔNG VIỆC CON -->
+                                            <td x-show="workCols.checklist" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <button @click="openChecklistModal(row.task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 w-full">
+                                                    <i class="fa-solid fa-list-check" :class="row.isSubtaskRow ? 'text-purple-600' : 'text-indigo-600'"></i>
+                                                    <span x-text="getChecklistProgress(row.task)"></span>
+                                                </button>
+                                            </td>
+
+                                            <!-- 8. LOẠI NHIỆM VỤ -->
+                                            <td x-show="workCols.workType" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <span class="badge-fixed px-2.5 py-1 rounded text-[11px] font-bold" 
+                                                      :class="row.task.workType && row.task.workType.includes('Cục') ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-slate-100 text-slate-700 border border-slate-200'"
+                                                      x-text="row.task.workType"></span>
+                                            </td>
+
+                                            <!-- 9. CHỦ TRÌ -->
+                                            <td x-show="workCols.lead" class="p-2.5 border-r border-slate-200 align-top font-bold cell-text-wrap"
+                                                :class="row.isSubtaskRow ? 'text-purple-900' : 'text-indigo-800'"
+                                                x-text="row.task.lead"></td>
+
+                                            <!-- 10. PHỐI HỢP -->
+                                            <td x-show="workCols.collab" class="p-2.5 border-r border-slate-200 align-top font-medium cell-text-wrap"
+                                                :class="row.isSubtaskRow ? 'text-slate-500' : 'text-slate-600'"
+                                                x-text="row.task.collab || '-'"></td>
+
+                                            <!-- 11. HẠN HOÀN THÀNH -->
+                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="row.task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></td>
+
+                                            <!-- 12. ĐỘ ƯU TIÊN -->
+                                            <td x-show="workCols.priority" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <span class="badge-fixed min-w-[70px] px-2.5 py-1 rounded text-[11px] font-bold" :class="getPriorityBadgeClass(row.task.priority)" x-text="row.task.priority"></span>
+                                            </td>
+
+                                            <!-- 13. TRẠNG THÁI -->
+                                            <td x-show="workCols.status" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <span class="badge-fixed min-w-[95px] px-2.5 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(row.task.status)" x-text="row.task.status"></span>
+                                            </td>
+
+                                            <!-- 14. KẾT QUẢ / TIẾN ĐỘ -->
+                                            <td x-show="workCols.result" class="p-2.5 border-r border-slate-200 align-top">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700 leading-relaxed font-normal" x-text="row.task.result || '-'"></div>
+                                            </td>
+
+                                            <!-- 15. SẢN PHẨM HOÀN THÀNH / BÀN GIAO -->
+                                            <td x-show="workCols.product" class="p-2.5 border-r border-slate-200 align-top">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-emerald-800 font-medium leading-relaxed" x-text="row.task.product || '-'"></div>
+                                            </td>
+
+                                            <!-- 16. KHÓ KHĂN VƯỚNG MẮC -->
+                                            <td x-show="workCols.issues" class="p-2.5 border-r border-slate-200 align-top">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-rose-600 font-medium leading-relaxed" x-text="row.task.issues || '-'"></div>
+                                            </td>
+
+                                            <!-- 17. Ý KIẾN CHỈ ĐẠO -->
+                                            <td x-show="workCols.directions" class="p-2.5 border-r border-slate-200 align-top">
+                                                <template x-if="row.task.directionsList && row.task.directionsList.length > 0">
+                                                    <div class="max-h-28 overflow-y-auto custom-scroll bg-amber-50/80 p-2 rounded-lg border border-amber-200 text-xs cursor-pointer hover:bg-amber-100 transition" @click="openDirectionModal(row.task)">
+                                                        <p class="text-amber-950 font-medium leading-relaxed cell-text-wrap" x-text="row.task.directionsList[0].text"></p>
+                                                    </div>
+                                                </template>
+                                                <template x-if="!row.task.directionsList || row.task.directionsList.length === 0">
+                                                    <span class="text-slate-400 italic text-[11px]">-</span>
+                                                </template>
+                                            </td>
+
+                                            <!-- 18. THAO TÁC -->
+                                            <td x-show="workCols.actions" class="p-2.5 text-center sticky right-0 border-l border-slate-200 align-top"
+                                                :class="row.isSubtaskRow ? 'bg-purple-50/90' : 'bg-white group-hover:bg-indigo-50/90'">
+                                                <div class="flex items-center justify-center gap-1">
+                                                    <!-- Nút tạo Cấp 2 chỉ hiển thị trên dòng Cấp 1 -->
+                                                    <template x-if="!row.isSubtaskRow && !row.task.parentId">
+                                                        <button @click="openCreateSubtaskModal(row.task)" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2 py-1 rounded text-xs font-bold transition flex items-center gap-0.5" title="Tạo nhiệm vụ cấp 2 trực thuộc nhiệm vụ này">
+                                                            <i class="fa-solid fa-plus text-[10px]"></i>
+                                                            <span>Cấp 2</span>
+                                                        </button>
+                                                    </template>
+
+                                                    <template x-if="canEditTask(row.task)">
+                                                        <div class="flex items-center gap-1">
+                                                            <button @click="openEditTaskModal(row.task)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold transition" title="Sửa">
+                                                                <i class="fa-solid fa-pen-to-square"></i>
+                                                            </button>
+                                                            <button @click="deleteWorkTask(row.task.id)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2 py-1 rounded text-xs font-semibold transition" title="Xóa">
+                                                                <i class="fa-regular fa-trash-can"></i>
+                                                            </button>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="!canEditTask(row.task)">
+                                                        <span class="text-[10px] text-slate-400 italic bg-slate-100 px-1.5 py-0.5 rounded">Chỉ xem</span>
+                                                    </template>
+
+                                                    <button @click="openDirectionModal(row.task)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold transition" title="Ý kiến chỉ đạo">
+                                                        <i class="fa-solid fa-comment-dots"></i>
+                                                    </button>
+
+                                                    <button @click="openHistoryModal(row.task)" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-1.5 py-1 rounded text-xs font-semibold transition" title="Lịch sử">
+                                                        <i class="fa-solid fa-clock-rotate-left"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- PHÂN TRANG -->
+                        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-xs text-slate-500">Hiển thị <strong x-text="filteredWorkTasks.length"></strong> dòng</span>
+                            <div class="flex items-center gap-1.5">
+                                <button @click="workPagination.currentPage = 1" :disabled="workPagination.currentPage === 1" class="px-2.5 py-1 bg-white border rounded disabled:opacity-40">&laquo; Đầu</button>
+                                <button @click="workPagination.currentPage--" :disabled="workPagination.currentPage === 1" class="px-2.5 py-1 bg-white border rounded disabled:opacity-40">&lsaquo; Trước</button>
+                                <span class="px-3 py-1 bg-indigo-50 text-indigo-700 font-bold border border-indigo-200 rounded text-xs" x-text="workPagination.currentPage + ' / ' + totalWorkPages"></span>
+                                <button @click="workPagination.currentPage++" :disabled="workPagination.currentPage >= totalWorkPages" class="px-2.5 py-1 bg-white border rounded disabled:opacity-40">Sau &rsaquo;</button>
+                                <button @click="workPagination.currentPage = totalWorkPages" :disabled="workPagination.currentPage >= totalWorkPages" class="px-2.5 py-1 bg-white border rounded disabled:opacity-40">Cuối &raquo;</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ======================= TAB 2: VIỆC CỦA TÔI ======================= -->
+                <div x-show="mainTab === 'personal'" x-cloak class="space-y-3">
+                    <!-- KHỐI THỐNG KÊ NHANH VIỆC CỦA TÔI -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+                        <div @click="setPersonalQuickFilter('all')" 
+                             :class="personalFilter.status === 'all' && personalFilter.roleFilter === 'all' ? 'ring-2 ring-indigo-500 bg-indigo-50/80 font-bold' : 'bg-white hover:bg-slate-50'"
+                             class="p-3 rounded-xl border border-slate-200 shadow-sm cursor-pointer transition">
+                            <div class="text-[10px] font-bold text-slate-500 uppercase">Tổng Việc Của Tôi</div>
+                            <div class="text-xl font-black text-slate-800 mt-0.5" x-text="currentUserStats.total"></div>
+                        </div>
+
+                        <div @click="setPersonalQuickFilter('lead')" 
+                             :class="personalFilter.roleFilter === 'lead' ? 'ring-2 ring-indigo-500 bg-indigo-50/80 font-bold' : 'bg-white hover:bg-slate-50'"
+                             class="p-3 rounded-xl border border-indigo-100 shadow-sm cursor-pointer transition">
+                            <div class="text-[10px] font-bold text-indigo-700 uppercase">Tôi Chủ Trì</div>
+                            <div class="text-xl font-black text-indigo-700 mt-0.5" x-text="currentUserStats.leadCount"></div>
+                        </div>
+
+                        <div @click="setPersonalQuickFilter('collab')" 
+                             :class="personalFilter.roleFilter === 'collab' ? 'ring-2 ring-slate-500 bg-slate-100 font-bold' : 'bg-white hover:bg-slate-50'"
+                             class="p-3 rounded-xl border border-slate-200 shadow-sm cursor-pointer transition">
+                            <div class="text-[10px] font-bold text-slate-600 uppercase">Tôi Phối Hợp</div>
+                            <div class="text-xl font-black text-slate-700 mt-0.5" x-text="currentUserStats.collabCount"></div>
+                        </div>
+
+                        <div @click="setPersonalQuickFilter('inProgress')" 
+                             :class="personalFilter.status === 'Đang thực hiện' ? 'ring-2 ring-blue-500 bg-blue-50 font-bold' : 'bg-white hover:bg-slate-50'"
+                             class="p-3 rounded-xl border border-blue-100 shadow-sm cursor-pointer transition">
+                            <div class="text-[10px] font-bold text-blue-600 uppercase">Đang Thực Hiện</div>
+                            <div class="text-xl font-black text-blue-700 mt-0.5" x-text="currentUserStats.inProgress"></div>
+                        </div>
+
+                        <div @click="setPersonalQuickFilter('completed')" 
+                             :class="personalFilter.status === 'Đã hoàn thành' ? 'ring-2 ring-emerald-500 bg-emerald-50 font-bold' : 'bg-white hover:bg-slate-50'"
+                             class="p-3 rounded-xl border border-emerald-100 shadow-sm cursor-pointer transition">
+                            <div class="text-[10px] font-bold text-emerald-600 uppercase">Đã Hoàn Thành</div>
+                            <div class="text-xl font-black text-emerald-700 mt-0.5" x-text="currentUserStats.completed"></div>
+                        </div>
+
+                        <div @click="setPersonalQuickFilter('overdue')" 
+                             :class="personalFilter.status === 'Chậm tiến độ' ? 'ring-2 ring-rose-500 bg-rose-50 font-bold' : 'bg-white hover:bg-slate-50'"
+                             class="p-3 rounded-xl border border-rose-100 shadow-sm cursor-pointer transition">
+                            <div class="text-[10px] font-bold text-rose-600 uppercase">Chậm / Quá Hạn</div>
+                            <div class="text-xl font-black text-rose-700 mt-0.5" x-text="currentUserStats.overdue"></div>
+                        </div>
+
+                        <div class="bg-gradient-to-br from-indigo-500 to-indigo-700 text-white p-3 rounded-xl shadow-sm flex flex-col justify-between">
+                            <div class="text-[10px] font-bold text-indigo-100 uppercase">% Hoàn Thành</div>
+                            <div class="text-xl font-black text-white mt-0.5" x-text="currentUserStats.rate + '%'"></div>
+                        </div>
+                    </div>
+
+                    <!-- BỘ LỌC ĐA TIÊU CHÍ VIỆC CỦA TÔI -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-6 rounded-full inline-block bg-teal-600"></span>
+                                <h2 class="text-base font-bold text-slate-800">Kế Hoạch & Tiến Độ Việc Của Tôi: <span class="text-indigo-600" x-text="currentUser.name"></span></h2>
+                                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-700 border border-teal-200" x-text="filteredPersonalTasks.length + ' việc'"></span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <!-- Ô TÌM KIẾM VIỆC CỦA TÔI -->
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                    </span>
+                                    <input type="text" x-model="personalFilter.search" placeholder="Tìm kiếm việc của tôi..." class="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs w-48 sm:w-56 focus:outline-none focus:ring-1 focus:ring-teal-500 shadow-2xs">
+                                </div>
+
+                                <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-slate-100">
+                                    <input type="checkbox" x-model="personalFilter.onlyWatched" class="rounded text-amber-600 focus:ring-0">
+                                    <span class="text-amber-700 font-bold">⭐ Theo dõi</span>
+                                </label>
+
+                                <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 px-2.5 py-1.5 rounded-lg cursor-pointer hover:bg-slate-100">
+                                    <input type="checkbox" x-model="personalFilter.hideCompleted" class="rounded text-indigo-600 focus:ring-0">
+                                    <span>Ẩn việc đã xong</span>
+                                </label>
+
+                                <button @click="resetPersonalFilter()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition" title="Đặt lại bộ lọc việc của tôi">
+                                    <i class="fa-solid fa-arrow-rotate-left"></i>
+                                    <span>Bỏ lọc</span>
+                                </button>
+
+                                <!-- NÚT ẨN / HIỆN CỘT THÔNG TIN TAB 2 (LƯU THEO TỪNG ACC) -->
+                                <div class="relative" x-data="{ openPersonalColMenu: false }">
+                                    <button @click="openPersonalColMenu = !openPersonalColMenu" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition" title="Tùy chọn ẩn hiện cột hiển thị">
+                                        <i class="fa-solid fa-table-columns text-teal-600"></i>
+                                        <span>Ẩn/Hiện Cột</span>
+                                        <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
+                                    </button>
+                                    <div x-show="openPersonalColMenu" @click.away="openPersonalColMenu = false" x-cloak class="absolute right-0 mt-1.5 w-64 bg-white rounded-xl shadow-2xl border border-slate-200 py-2.5 px-3 z-50 text-xs">
+                                        <div class="flex items-center justify-between border-b pb-2 mb-2">
+                                            <span class="font-bold text-slate-800 uppercase text-[11px]">Cột Việc Của Tôi</span>
+                                            <button @click="showAllCols('personal')" class="text-[10px] text-teal-600 hover:underline font-bold">Hiện tất cả</button>
+                                        </div>
+                                        <div class="max-h-64 overflow-y-auto custom-scroll space-y-1.5 pr-1">
+                                            <template x-for="c in personalColDefs" :key="c.key">
+                                                <label class="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1 rounded select-none">
+                                                    <input type="checkbox" :checked="personalCols[c.key]" @change="toggleColVisible('personal', c.key)" class="rounded text-teal-600 focus:ring-0">
+                                                    <span :class="personalCols[c.key] ? 'text-slate-800 font-medium' : 'text-slate-400'" x-text="c.label"></span>
+                                                </label>
+                                            </template>
+                                        </div>
+                                        <div class="mt-2 pt-2 border-t text-[10px] text-slate-400 italic">
+                                            * Đã lưu nhớ theo tài khoản của bạn
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- MENU XUẤT EXCEL TAB 2 (TOÀN BỘ / ĐANG LỌC) -->
+                                <div class="relative" x-data="{ openPersonalExportMenu: false }">
+                                    <button @click="openPersonalExportMenu = !openPersonalExportMenu" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition" title="Tùy chọn xuất Excel việc của tôi">
+                                        <i class="fa-solid fa-file-excel"></i>
+                                        <span>Xuất Excel</span>
+                                        <i class="fa-solid fa-chevron-down text-[10px] opacity-80"></i>
+                                    </button>
+                                    <div x-show="openPersonalExportMenu" @click.away="openPersonalExportMenu = false" x-cloak class="absolute right-0 mt-1.5 w-72 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 text-xs overflow-hidden">
+                                        <button @click="openPersonalExportMenu = false; exportPersonalToExcel('all')" class="w-full text-left px-3 py-2.5 hover:bg-emerald-50 transition flex items-start justify-between gap-2 border-b border-slate-100">
+                                            <div>
+                                                <div class="font-bold text-emerald-700 flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-layer-group"></i>
+                                                    <span>Xuất toàn bộ việc của tôi</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Đủ Cấp 1 &amp; Cấp 2, mọi trạng thái và mọi trang</div>
+                                            </div>
+                                            <span class="px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px] shrink-0" x-text="totalPersonalExportAllCount"></span>
+                                        </button>
+                                        <button @click="openPersonalExportMenu = false; exportPersonalToExcel('filtered')" class="w-full text-left px-3 py-2.5 hover:bg-slate-50 transition flex items-start justify-between gap-2">
+                                            <div>
+                                                <div class="font-bold text-slate-700 flex items-center gap-1.5">
+                                                    <i class="fa-solid fa-filter text-teal-600"></i>
+                                                    <span>Xuất theo bộ lọc đang xem</span>
+                                                </div>
+                                                <div class="text-[10px] text-slate-500 mt-0.5">Đủ tất cả các trang đang lọc</div>
+                                            </div>
+                                            <span class="px-1.5 py-0.5 rounded-full bg-teal-100 text-teal-700 font-bold text-[10px] shrink-0" x-text="totalPersonalExportFilteredCount"></span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CÁC Ô BỘ LỌC ĐA TIÊU CHÍ CHO VIỆC CỦA TÔI -->
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-10 gap-2 pt-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-amber-700 uppercase">Hạn Hoàn Thành</label>
+                                <select x-model="personalFilter.deadlineFilter" class="w-full mt-1 bg-amber-50/70 border border-amber-300 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả mốc hạn</option>
+                                    <option value="overdue">⚠️ Quá hạn (Chưa xong)</option>
+                                    <option value="due-soon">⏰ Sắp đến hạn (5 ngày)</option>
+                                    <option value="this-week">Trong tuần này</option>
+                                    <option value="next-week">Tuần tới</option>
+                                    <option value="this-month">Trong tháng này</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-purple-700 uppercase">Cấp Nhiệm Vụ</label>
+                                <select x-model="personalFilter.levelFilter" class="w-full mt-1 bg-purple-50/70 border border-purple-300 rounded-md p-1.5 text-xs text-purple-900 font-bold focus:outline-none">
+                                    <option value="all">Tất cả các cấp</option>
+                                    <option value="1">Chỉ Cấp 1 (Chính)</option>
+                                    <option value="2">Chỉ Cấp 2 (Con)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-700 uppercase">Vai Trò Của Tôi</label>
+                                <select x-model="personalFilter.roleFilter" class="w-full mt-1 bg-indigo-50/70 border border-indigo-300 rounded-md p-1.5 text-xs text-indigo-900 font-bold focus:outline-none">
+                                    <option value="all">Tất cả vai trò</option>
+                                    <option value="lead">Tôi Chủ trì</option>
+                                    <option value="collab">Tôi Phối hợp</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-teal-700 uppercase">Phòng Ban</label>
+                                <select x-model="personalFilter.department" class="w-full mt-1 bg-teal-50/60 border border-teal-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả phòng</option>
+                                    <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
+                                        <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-700 uppercase">Loại Nhiệm Vụ</label>
+                                <select x-model="personalFilter.workType" class="w-full mt-1 bg-indigo-50/60 border border-indigo-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả loại việc</option>
+                                    <template x-for="wt in config.workTypes" :key="typeof wt === 'object' ? (wt.id || wt.name) : wt">
+                                        <option :value="typeof wt === 'object' ? wt.name : wt" x-text="typeof wt === 'object' ? wt.name : wt"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-rose-700 uppercase">Trọng Số KPI</label>
+                                <select x-model="personalFilter.weightFilter" class="w-full mt-1 bg-rose-50/60 border border-rose-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả trọng số</option>
+                                    <option value="5">⭐⭐⭐⭐⭐ Trọng số 5 (Rất quan trọng)</option>
+                                    <option value="4">⭐⭐⭐⭐ Trọng số 4</option>
+                                    <option value="3">⭐⭐⭐ Trọng số 3</option>
+                                    <option value="2">⭐⭐ Trọng số 2</option>
+                                    <option value="1">⭐ Trọng số 1</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Năm</label>
+                                <select x-model="personalFilter.year" class="w-full mt-1 border rounded-md p-1.5 text-xs font-medium">
+                                    <option value="all">Tất cả năm</option>
+                                    <option value="2025" x-text="'2025' + (realCurrentYear === 2025 ? ' (Hiện tại)' : '')">2025</option>
+                                    <option value="2026" x-text="'2026' + (realCurrentYear === 2026 ? ' (Hiện tại)' : '')">2026 (Hiện tại)</option>
+                                    <option value="2027" x-text="'2027' + (realCurrentYear === 2027 ? ' (Hiện tại)' : '')">2027</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Tháng</label>
+                                <select x-model="personalFilter.month" class="w-full mt-1 border rounded-md p-1.5 text-xs font-medium">
+                                    <option value="all">Tất cả tháng</option>
+                                    <template x-for="m in 12" :key="m">
+                                        <option :value="m" x-text="'Tháng ' + m + (m === realCurrentMonth ? ' (Hiện tại)' : '')"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Tuần</label>
+                                <select x-model="personalFilter.week" class="w-full mt-1 border rounded-md p-1.5 text-xs font-medium">
+                                    <option value="all">Tất cả tuần</option>
+                                    <template x-for="w in 52" :key="w">
+                                        <option :value="w" x-text="'Tuần ' + w + (w === realCurrentWeek ? ' (Hiện tại)' : '')"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-500 uppercase">Trạng Thái</label>
+                                <select x-model="personalFilter.status" class="w-full mt-1 bg-slate-50 border border-slate-300 rounded-md p-1.5 text-xs text-slate-700 font-medium">
+                                    <option value="all">Tất cả</option>
+                                    <option value="Chưa bắt đầu">Chưa bắt đầu</option>
+                                    <option value="Đang thực hiện">Đang thực hiện</option>
+                                    <option value="Đã hoàn thành">Đã hoàn thành</option>
+                                    <option value="Chậm tiến độ">Chậm tiến độ</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BẢNG VIỆC CỦA TÔI (ĐỦ RỘNG, KHÔNG DÀI TRANG) -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
+                                <i class="fa-solid fa-table text-teal-600"></i>
+                                <span>Bảng Chi Tiết Công Việc Của Tôi (Độ ưu tiên & Hạn hoàn thành)</span>
+                            </span>
+                            <div class="flex items-center gap-3 text-xs text-slate-500">
+                                <span>Trang <strong class="text-teal-600 font-bold" x-text="personalPagination.currentPage"></strong> / <span x-text="totalPersonalPages"></span> (Tổng <strong x-text="filteredPersonalTasks.length"></strong> việc)</span>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto custom-scroll w-full">
+                            <table class="text-left border-collapse text-xs" style="min-width: 100%; width: max-content; table-layout: fixed;">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
+                                        <th x-show="personalCols.index" class="p-2.5 text-center border-r border-slate-200" style="width: 55px;">TT</th>
+                                        <th x-show="personalCols.level" class="p-2.5 text-center border-r border-slate-200" style="width: 75px;">Cấp</th>
+                                        <th x-show="personalCols.dept" class="p-2.5 border-r border-slate-200" style="width: 200px;">Phòng ban</th>
+                                        <th x-show="personalCols.title" class="p-2.5 border-r border-slate-200" style="width: 270px;">Nội dung nhiệm vụ</th>
+                                        <th x-show="personalCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 95px;">Trọng số KPI</th>
+                                        <th x-show="personalCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 110px;">Checklist</th>
+                                        <th x-show="personalCols.role" class="p-2.5 text-center border-r border-slate-200" style="width: 105px;">Vai trò</th>
+                                        <th x-show="personalCols.deadline" class="p-2.5 text-center border-r border-slate-200" style="width: 115px;">Hạn hoàn thành</th>
+                                        <th x-show="personalCols.status" class="p-2.5 text-center border-r border-slate-200" style="width: 130px;">Trạng thái</th>
+                                        <th x-show="personalCols.result" class="p-2.5 border-r border-slate-200" style="width: 360px;">Kết quả / Tiến độ</th>
+                                        <th x-show="personalCols.product" class="p-2.5 border-r border-slate-200 text-emerald-800" style="width: 260px;">Sản phẩm</th>
+                                        <th x-show="personalCols.issues" class="p-2.5 border-r border-slate-200 text-rose-700" style="width: 300px;">Khó khăn vướng mắc</th>
+                                        <th x-show="personalCols.directions" class="p-2.5 border-r border-slate-200 text-amber-800" style="width: 340px;">Ý kiến chỉ đạo</th>
+                                        <th x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 110px;">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    <template x-for="(task, index) in paginatedPersonalTasks" :key="task.id">
+                                        <tr class="transition" :id="'personal-row-' + task.id" :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-4 ring-amber-400 font-semibold shadow-md transition-all duration-500' : 'hover:bg-teal-50/40'">
+                                            <td x-show="personalCols.index" class="p-2.5 text-center font-bold text-slate-400 border-r" x-text="(personalPagination.currentPage - 1) * personalPagination.pageSize + index + 1"></td>
+                                            <td x-show="personalCols.level" class="p-2.5 text-center border-r">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold" :class="task.parentId ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-indigo-100 text-indigo-800 border border-indigo-200'" x-text="task.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
+                                            </td>
+                                            <td x-show="personalCols.dept" class="p-2.5 border-r font-semibold text-slate-700 cell-text-wrap" x-text="task.department"></td>
+                                            <td x-show="personalCols.title" class="p-2.5 border-r align-top">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold text-slate-900 leading-snug cell-text-wrap" x-text="task.title"></div>
+                                            </td>
+                                            <td x-show="personalCols.weight" class="p-2.5 border-r text-center font-bold text-amber-800" x-text="(task.weight || 3) + ' ⭐'"></td>
+                                            <td x-show="personalCols.checklist" class="p-2.5 border-r text-center">
+                                                <button @click="openChecklistModal(task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700">
+                                                    <span x-text="getChecklistProgress(task)"></span>
+                                                </button>
+                                            </td>
+                                            <td x-show="personalCols.role" class="p-2.5 border-r text-center font-bold" :class="task.userRoleInTask === 'Chủ trì' ? 'text-indigo-700' : 'text-slate-600'" x-text="task.userRoleInTask"></td>
+                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center font-semibold" :class="task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
+                                            <td x-show="personalCols.status" class="p-2.5 border-r text-center">
+                                                <span class="badge-fixed min-w-[95px] px-2.5 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
+                                            </td>
+                                            <td x-show="personalCols.result" class="p-2.5 border-r">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700" x-text="task.result || '-'"></div>
+                                            </td>
+                                            <td x-show="personalCols.product" class="p-2.5 border-r">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-emerald-800 font-medium" x-text="task.product || '-'"></div>
+                                            </td>
+                                            <td x-show="personalCols.issues" class="p-2.5 border-r">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-rose-600 font-medium" x-text="task.issues || '-'"></div>
+                                            </td>
+                                            <td x-show="personalCols.directions" class="p-2.5 border-r">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap">
+                                                    <span class="text-amber-900 font-medium" x-text="task.directionsList?.[0]?.text || '-'"></span>
+                                                </div>
+                                            </td>
+                                            <td x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 bg-white border-l">
+                                                <div class="flex items-center justify-center gap-1">
+                                                    <button @click="openEditTaskModal(task)" class="bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 px-2 py-1 rounded text-xs font-semibold" title="Xem / Sửa">
+                                                        <i class="fa-solid fa-pen-to-square"></i>
+                                                    </button>
+                                                    <button @click="openDirectionModal(task)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold" title="Ý kiến chỉ đạo">
+                                                        <i class="fa-solid fa-comment-dots"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- PHÂN TRANG CHO VIỆC CỦA TÔI -->
+                        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                            <span class="text-xs text-slate-500">Hiển thị <strong x-text="filteredPersonalTasks.length"></strong> dòng</span>
+                            <div class="flex items-center gap-1.5">
+                                <button @click="personalPagination.currentPage = 1" :disabled="personalPagination.currentPage === 1" class="px-2.5 py-1 bg-white border rounded text-xs disabled:opacity-40">&laquo; Đầu</button>
+                                <button @click="personalPagination.currentPage--" :disabled="personalPagination.currentPage === 1" class="px-2.5 py-1 bg-white border rounded text-xs disabled:opacity-40">&lsaquo; Trước</button>
+                                <span class="px-3 py-1 bg-teal-50 text-teal-700 font-bold border border-teal-200 rounded text-xs" x-text="personalPagination.currentPage + ' / ' + totalPersonalPages"></span>
+                                <button @click="personalPagination.currentPage++" :disabled="personalPagination.currentPage >= totalPersonalPages" class="px-2.5 py-1 bg-white border rounded text-xs disabled:opacity-40">Sau &rsaquo;</button>
+                                <button @click="personalPagination.currentPage = totalPersonalPages" :disabled="personalPagination.currentPage >= totalPersonalPages" class="px-2.5 py-1 bg-white border rounded text-xs disabled:opacity-40">Cuối &raquo;</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ======================= TAB 3: BÁO CÁO THỐNG KÊ (ĐẦY ĐỦ NHƯ BẢN GỐC) ======================= -->
+                <div x-show="mainTab === 'stats'" x-cloak class="space-y-4">
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-bold text-slate-500 uppercase mr-1">Phạm vi:</span>
+                                <div class="inline-flex rounded-lg border border-slate-200 p-1 bg-slate-50">
+                                    <button @click="statsScope = 'general'; renderCharts();" 
+                                            :class="statsScope === 'general' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                            class="px-3.5 py-1.5 rounded-md text-xs transition">
+                                        <i class="fa-solid fa-building-columns mr-1"></i> Báo Cáo Toàn Đơn Vị
+                                    </button>
+                                    <button @click="statsScope = 'personal'; renderCharts();" 
+                                            :class="statsScope === 'personal' ? 'bg-teal-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:text-slate-900'"
+                                            class="px-3.5 py-1.5 rounded-md text-xs transition">
+                                        <i class="fa-solid fa-user-check mr-1"></i> Báo Cáo Cá Nhân (<span x-text="currentUser.name"></span>)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-bold text-slate-500 uppercase">Kỳ báo cáo:</span>
+                                
+                                <!-- NÚT CHỌN LOẠI KỲ RA NGOÀI -->
+                                <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-100">
+                                    <button @click="statsPeriodType = 'all'; renderCharts()" 
+                                            :class="statsPeriodType === 'all' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-700 hover:text-slate-900'"
+                                            class="px-2.5 py-1 rounded text-xs transition">Toàn bộ</button>
+                                    <button @click="statsPeriodType = 'week'; renderCharts()" 
+                                            :class="statsPeriodType === 'week' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-700 hover:text-slate-900'"
+                                            class="px-2.5 py-1 rounded text-xs transition">Tuần</button>
+                                    <button @click="statsPeriodType = 'month'; renderCharts()" 
+                                            :class="statsPeriodType === 'month' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-700 hover:text-slate-900'"
+                                            class="px-2.5 py-1 rounded text-xs transition">Tháng</button>
+                                    <button @click="statsPeriodType = 'quarter'; renderCharts()" 
+                                            :class="statsPeriodType === 'quarter' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-700 hover:text-slate-900'"
+                                            class="px-2.5 py-1 rounded text-xs transition">Quý</button>
+                                    <button @click="statsPeriodType = 'year'; renderCharts()" 
+                                            :class="statsPeriodType === 'year' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-700 hover:text-slate-900'"
+                                            class="px-2.5 py-1 rounded text-xs transition">Năm</button>
+                                </div>
+
+                                <!-- CỤM NÚT ĐIỀU HƯỚNG NHANH TRƯỚC / HIỆN TẠI / TỚI KÈM CHỌN KỲ CHI TIẾT -->
+                                <template x-if="statsPeriodType !== 'all'">
+                                    <div class="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-300">
+                                        <button @click="setPeriodQuick(-1)" class="px-2 py-1 text-xs font-semibold rounded bg-slate-50 hover:bg-slate-200 text-slate-700 transition" title="Kỳ trước">
+                                            <i class="fa-solid fa-chevron-left"></i> Trước
+                                        </button>
+                                        <button @click="setPeriodQuick(0)" class="px-2 py-1 text-xs font-bold rounded bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition" title="Kỳ hiện tại">
+                                            Hiện tại
+                                        </button>
+                                        <button @click="setPeriodQuick(1)" class="px-2 py-1 text-xs font-semibold rounded bg-slate-50 hover:bg-slate-200 text-slate-700 transition" title="Kỳ tới">
+                                            Tới <i class="fa-solid fa-chevron-right"></i>
+                                        </button>
+
+                                        <!-- CHỌN TUẦN -->
+                                        <template x-if="statsPeriodType === 'week'">
+                                            <select x-model="statsSelectedWeek" @change="renderCharts()" class="border-l border-slate-200 pl-1.5 pr-1 py-1 text-xs font-bold bg-white text-indigo-700 focus:outline-none">
+                                                <template x-for="w in 52" :key="w">
+                                                    <option :value="w" x-text="'Tuần ' + w + (w === realCurrentWeek ? ' (Hiện tại)' : '')"></option>
+                                                </template>
+                                            </select>
+                                        </template>
+
+                                        <!-- CHỌN THÁNG -->
+                                        <template x-if="statsPeriodType === 'month'">
+                                            <select x-model="statsSelectedMonth" @change="renderCharts()" class="border-l border-slate-200 pl-1.5 pr-1 py-1 text-xs font-bold bg-white text-indigo-700 focus:outline-none">
+                                                <template x-for="m in 12" :key="m">
+                                                    <option :value="m" x-text="'Tháng ' + m + (m === realCurrentMonth ? ' (Hiện tại)' : '')"></option>
+                                                </template>
+                                            </select>
+                                        </template>
+
+                                        <!-- CHỌN QUÝ -->
+                                        <template x-if="statsPeriodType === 'quarter'">
+                                            <select x-model="statsSelectedQuarter" @change="renderCharts()" class="border-l border-slate-200 pl-1.5 pr-1 py-1 text-xs font-bold bg-white text-indigo-700 focus:outline-none">
+                                                <option :value="1" x-text="'Quý 1 (T1-T3)' + (realCurrentQuarter === 1 ? ' (Hiện tại)' : '')">Quý 1 (T1-T3)</option>
+                                                <option :value="2" x-text="'Quý 2 (T4-T6)' + (realCurrentQuarter === 2 ? ' (Hiện tại)' : '')">Quý 2 (T4-T6)</option>
+                                                <option :value="3" x-text="'Quý 3 (T7-T9)' + (realCurrentQuarter === 3 ? ' (Hiện tại)' : '')">Quý 3 (T7-T9)</option>
+                                                <option :value="4" x-text="'Quý 4 (T10-T12)' + (realCurrentQuarter === 4 ? ' (Hiện tại)' : '')">Quý 4 (T10-T12)</option>
+                                            </select>
+                                        </template>
+
+                                        <!-- CHỌN NĂM -->
+                                        <select x-model="statsSelectedYear" @change="renderCharts()" class="border-l border-slate-200 pl-1.5 pr-1 py-1 text-xs font-bold bg-white text-slate-800 focus:outline-none">
+                                            <option value="2025" x-text="'2025' + (realCurrentYear === 2025 ? ' (Hiện tại)' : '')">2025</option>
+                                            <option value="2026" x-text="'2026' + (realCurrentYear === 2026 ? ' (Hiện tại)' : '')">2026</option>
+                                            <option value="2027" x-text="'2027' + (realCurrentYear === 2027 ? ' (Hiện tại)' : '')">2027</option>
+                                        </select>
+                                    </div>
+                                </template>
+
+                                <button @click="exportWordReportDocument()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition ml-2">
+                                    <i class="fa-solid fa-file-word"></i>
+                                    <span>Xuất Word Báo Cáo</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- CARDS CHỈ TIÊU BÁO CÁO -->
+                        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-3">
+                            <div @click="selectMetricView('all')" 
+                                 :class="selectedMetric === 'all' ? 'ring-2 ring-indigo-500 bg-indigo-50/80 font-bold' : 'bg-slate-50 hover:bg-slate-100'"
+                                 class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
+                                <p class="text-[11px] font-bold text-slate-500 uppercase">Tổng Nhiệm Vụ</p>
+                                <h4 class="text-2xl font-black text-slate-800 mt-0.5" x-text="getScopedTasks().length"></h4>
+                            </div>
+
+                            <div @click="selectMetricView('completed')" 
+                                 :class="selectedMetric === 'completed' ? 'ring-2 ring-emerald-500 bg-emerald-50/80 font-bold' : 'bg-emerald-50/40 hover:bg-emerald-50'"
+                                 class="p-3 rounded-xl border border-emerald-200 cursor-pointer transition">
+                                <p class="text-[11px] font-bold text-emerald-700 uppercase">Đã Hoàn Thành</p>
+                                <h4 class="text-2xl font-black text-emerald-600 mt-0.5" x-text="getScopedMetricCount('completed')"></h4>
+                            </div>
+
+                            <div @click="selectMetricView('inProgress')" 
+                                 :class="selectedMetric === 'inProgress' ? 'ring-2 ring-indigo-500 bg-indigo-50/80 font-bold' : 'bg-indigo-50/40 hover:bg-indigo-50'"
+                                 class="p-3 rounded-xl border border-indigo-200 cursor-pointer transition">
+                                <p class="text-[11px] font-bold text-indigo-700 uppercase">Đang Thực Hiện</p>
+                                <h4 class="text-2xl font-black text-indigo-600 mt-0.5" x-text="getScopedMetricCount('inProgress')"></h4>
+                            </div>
+
+                            <div @click="selectMetricView('overdue')" 
+                                 :class="selectedMetric === 'overdue' ? 'ring-2 ring-rose-500 bg-rose-50/80 font-bold' : 'bg-rose-50/40 hover:bg-rose-50'"
+                                 class="p-3 rounded-xl border border-rose-200 cursor-pointer transition">
+                                <p class="text-[11px] font-bold text-rose-700 uppercase">Đã Quá Hạn</p>
+                                <h4 class="text-2xl font-black text-rose-600 mt-0.5" x-text="getScopedMetricCount('overdue')"></h4>
+                            </div>
+
+                            <div @click="selectMetricView('issues')" 
+                                 :class="selectedMetric === 'issues' ? 'ring-2 ring-amber-500 bg-amber-50/80 font-bold' : 'bg-amber-50/40 hover:bg-amber-50'"
+                                 class="p-3 rounded-xl border border-amber-200 cursor-pointer transition">
+                                <p class="text-[11px] font-bold text-amber-700 uppercase">Có Khó Khăn</p>
+                                <h4 class="text-2xl font-black text-amber-600 mt-0.5" x-text="getScopedMetricCount('issues')"></h4>
+                            </div>
+
+                            <div @click="selectMetricView('highlight')" 
+                                 :class="selectedMetric === 'highlight' ? 'ring-2 ring-purple-500 bg-purple-50/80 font-bold' : 'bg-purple-50/40 hover:bg-purple-50'"
+                                 class="p-3 rounded-xl border border-purple-200 cursor-pointer transition">
+                                <p class="text-[11px] font-bold text-purple-700 uppercase">Nhiệm Vụ Cấp Cục</p>
+                                <h4 class="text-2xl font-black text-purple-600 mt-0.5" x-text="getScopedMetricCount('highlight')"></h4>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BẢNG NĂNG SUẤT NHÂN SỰ (ĐƯỢC ĐẶT LÊN TRÊN THEO YÊU CẦU) -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+                            <h3 class="text-sm font-bold text-slate-800 uppercase flex items-center gap-2">
+                                <i class="fa-solid fa-users text-indigo-600"></i>
+                                <span>Bảng Năng Suất Nhân Sự (Tách Việc Chủ Trì / Phối Hợp)</span>
+                            </h3>
+                            <div class="flex items-center gap-2">
+                                <label class="text-xs font-bold text-teal-800">Lọc theo Phòng Ban:</label>
+                                <select x-model="statsStaffDeptFilter" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                                    <option value="all">Tất cả các phòng ban</option>
+                                    <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
+                                        <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                                    </template>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto custom-scroll">
+                            <table class="w-full text-left text-xs border-collapse min-w-[950px]">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 border-b border-slate-300">
+                                        <th class="p-2.5 w-12 text-center">TT</th>
+                                        <th class="p-2.5 w-56 font-bold">Họ và tên nhân sự</th>
+                                        <th class="p-2.5 w-52 font-bold">Chức vụ - Phòng ban</th>
+                                        <th class="p-2.5 w-24 text-center font-bold text-indigo-700">Chủ trì</th>
+                                        <th class="p-2.5 w-24 text-center font-bold text-slate-600">Phối hợp</th>
+                                        <th class="p-2.5 w-24 text-center font-bold">Tổng việc</th>
+                                        <th class="p-2.5 w-28 text-center text-emerald-700 font-bold">Đã HT (Chủ trì)</th>
+                                        <th class="p-2.5 w-24 text-center text-rose-700 font-bold">Quá hạn</th>
+                                        <th class="p-2.5 w-36 text-center font-bold text-emerald-700">Tỷ lệ HT (Chủ trì)</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(staff, idx) in getScopedStaffStatistics()" :key="staff.name">
+                                        <tr class="hover:bg-slate-50 transition" :class="staff.name === currentUser.name ? 'bg-indigo-50/50 font-semibold' : ''">
+                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
+                                            <td class="p-2.5 font-bold text-slate-800" x-text="staff.name"></td>
+                                            <td class="p-2.5 text-slate-600" x-text="staff.role + ' - ' + staff.dept"></td>
+                                            <td class="p-2.5 text-center font-black text-indigo-700" x-text="staff.leadCount"></td>
+                                            <td class="p-2.5 text-center font-bold text-slate-600" x-text="staff.collabCount"></td>
+                                            <td class="p-2.5 text-center font-bold text-slate-800" x-text="staff.total"></td>
+                                            <td class="p-2.5 text-center font-bold text-emerald-600" x-text="staff.leadCompleted"></td>
+                                            <td class="p-2.5 text-center font-bold text-rose-600" x-text="staff.overdue"></td>
+                                            <td class="p-2.5 text-center font-bold text-emerald-700" x-text="staff.leadRate + '%'"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- BẢNG DANH SÁCH NHIỆM VỤ THEO CHỈ TIÊU (HIỂN THỊ KHI CLICK VÀO SỐ LƯỢNG Ở TRÊN) -->
+                    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2 border-b border-slate-100">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full bg-indigo-600 animate-pulse"></span>
+                                <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                    <span>Danh Sách Nhiệm Vụ Theo Chỉ Tiêu:</span>
+                                    <span class="text-indigo-600 font-extrabold" x-text="getMetricTitle(selectedMetric)"></span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" x-text="getScopedFilteredMetricTasks().length + ' việc'"></span>
+                                </h4>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="relative">
+                                    <span class="absolute inset-y-0 left-0 pl-2.5 flex items-center text-slate-400">
+                                        <i class="fa-solid fa-magnifying-glass text-xs"></i>
+                                    </span>
+                                    <input type="text" x-model="statsSearchQuery" placeholder="Tìm theo tên việc, người chủ trì..." class="pl-8 pr-3 py-1 border border-slate-300 rounded-lg text-xs w-64 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- BẢNG DANH SÁCH NHIỆM VỤ THỐNG KÊ -->
+                        <div class="overflow-x-auto custom-scroll max-h-[440px]">
+                            <table class="w-full text-left text-xs border-collapse min-w-[1500px]">
+                                <thead class="bg-slate-100 text-slate-700 font-semibold sticky top-0 border-b border-slate-300 select-none">
+                                    <tr>
+                                        <th class="p-2.5 w-12 text-center">TT</th>
+                                        <th class="p-2.5 w-20 text-center">Cấp</th>
+                                        <th class="p-2.5 w-44">Phòng ban</th>
+                                        <th class="p-2.5 min-w-[340px]">Nội dung nhiệm vụ</th>
+                                        <th class="p-2.5 w-36">Chủ trì</th>
+                                        <th class="p-2.5 w-24 text-center">Trọng số</th>
+                                        <th class="p-2.5 w-28 text-center">Hạn</th>
+                                        <th class="p-2.5 w-32 text-center">Trạng thái</th>
+                                        <th class="p-2.5 min-w-[280px]">Kết quả / Tiến độ</th>
+                                        <th class="p-2.5 min-w-[220px] text-emerald-800">Sản phẩm</th>
+                                        <th class="p-2.5 min-w-[240px] text-rose-700">Khó khăn vướng mắc</th>
+                                        <th class="p-2.5 w-24 text-center sticky right-0 bg-slate-100 border-l">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-for="(stTask, sIdx) in getScopedFilteredMetricTasks()" :key="stTask.id">
+                                        <tr class="hover:bg-indigo-50/30 transition">
+                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="sIdx + 1"></td>
+                                            <td class="p-2.5 text-center">
+                                                <span class="badge-fixed px-1.5 py-0.5 rounded text-[10px] font-bold" :class="stTask.parentId ? 'bg-purple-100 text-purple-800' : 'bg-indigo-100 text-indigo-800'" x-text="stTask.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
+                                            </td>
+                                            <td class="p-2.5 text-slate-600 font-medium" x-text="stTask.department"></td>
+                                            <td class="p-2.5 font-bold text-slate-900 cell-text-wrap" x-text="stTask.title"></td>
+                                            <td class="p-2.5 font-bold text-indigo-800" x-text="stTask.lead"></td>
+                                            <td class="p-2.5 text-center font-bold text-amber-800" x-text="(stTask.weight || 3) + ' ⭐'"></td>
+                                            <td class="p-2.5 text-center font-semibold" :class="stTask.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(stTask.deadline) || 'Không có hạn'"></td>
+                                            <td class="p-2.5 text-center">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(stTask.status)" x-text="stTask.status"></span>
+                                            </td>
+                                            <td class="p-2.5">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll cell-text-wrap text-slate-700" x-text="stTask.result || '-'"></div>
+                                            </td>
+                                            <td class="p-2.5">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll cell-text-wrap text-emerald-800 font-medium" x-text="stTask.product || '-'"></div>
+                                            </td>
+                                            <td class="p-2.5">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll cell-text-wrap text-rose-600 font-medium" x-text="stTask.issues || '-'"></div>
+                                            </td>
+                                            <td class="p-2.5 text-center sticky right-0 bg-white border-l">
+                                                <div class="flex items-center justify-center gap-1">
+                                                    <button @click="openEditTaskModal(stTask)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold" title="Xem / Sửa">
+                                                        <i class="fa-solid fa-pen-to-square"></i>
+                                                    </button>
+                                                    <button @click="openDirectionModal(stTask)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold" title="Ý kiến chỉ đạo">
+                                                        <i class="fa-solid fa-comment-dots"></i>
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                    <template x-if="getScopedFilteredMetricTasks().length === 0">
+                                        <tr>
+                                            <td colspan="12" class="p-8 text-center text-slate-400 italic">Không có nhiệm vụ nào trong nhóm chỉ tiêu này của kỳ báo cáo.</td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- KHỐI BIỂU ĐỒ BÁO CÁO -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                            <h4 class="text-xs font-bold text-slate-800 uppercase mb-3 flex items-center gap-1.5">
+                                <i class="fa-solid fa-chart-column text-indigo-600"></i>
+                                <span>So Sánh Số Lượng Nhiệm Vụ Các Tháng Giữa Các Năm</span>
+                            </h4>
+                            <div class="h-64 relative">
+                                <canvas id="chartMonthYearComparison"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                            <h4 class="text-xs font-bold text-slate-800 uppercase mb-3 flex items-center gap-1.5">
+                                <i class="fa-solid fa-chart-bar text-teal-600"></i>
+                                <span>Phân Bố Tiến Độ Các Tháng Trong Năm <span x-text="statsSelectedYear"></span></span>
+                            </h4>
+                            <div class="h-64 relative">
+                                <canvas id="chartStatusByMonth"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ======================= TAB 4: QUẢN LÝ HỢP ĐỒNG & HÓA ĐƠN ======================= -->
+                <div x-show="mainTab === 'contracts'" x-cloak class="space-y-3">
+                    <!-- THẺ THỐNG KÊ TỔNG QUAN HỢP ĐỒNG & HÓA ĐƠN -->
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                        <div @click="contractTabSub = 'OUT'" class="cursor-pointer bg-white p-3.5 rounded-xl border border-slate-200 hover:border-indigo-400 shadow-sm flex items-center justify-between transition">
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-500 uppercase">Hợp đồng Đầu Ra</div>
+                                <div class="text-2xl font-black text-indigo-700" x-text="contractsList.filter(c => c.contract_type_io === 'OUT').length"></div>
+                                <div class="text-[11px] text-slate-500 font-bold" x-text="formatCurrency(getTotalContractValue('OUT'))"></div>
+                            </div>
+                            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-base">
+                                <i class="fa-solid fa-file-export"></i>
+                            </div>
+                        </div>
+
+                        <div @click="contractTabSub = 'IN'" class="cursor-pointer bg-white p-3.5 rounded-xl border border-slate-200 hover:border-teal-400 shadow-sm flex items-center justify-between transition">
+                            <div>
+                                <div class="text-[10px] font-bold text-slate-500 uppercase">Hợp đồng Đầu Vào</div>
+                                <div class="text-2xl font-black text-teal-700" x-text="contractsList.filter(c => c.contract_type_io === 'IN').length"></div>
+                                <div class="text-[11px] text-slate-500 font-bold" x-text="formatCurrency(getTotalContractValue('IN'))"></div>
+                            </div>
+                            <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center font-bold text-base">
+                                <i class="fa-solid fa-file-import"></i>
+                            </div>
+                        </div>
+
+                        <div @click="contractTabSub = 'INVOICES'; invoiceFilter.io = 'OUT'" class="cursor-pointer bg-white p-3.5 rounded-xl border border-amber-200 hover:border-amber-400 shadow-sm flex items-center justify-between transition">
+                            <div>
+                                <div class="text-[10px] font-bold text-amber-700 uppercase">Hóa Đơn Đầu Ra</div>
+                                <div class="text-xl font-black text-amber-700">
+                                    <span x-text="invoicesList.filter(i => i.invoice_type_io === 'OUT' && i.status === 'Đã xuất').length"></span>
+                                    <span class="text-xs font-semibold text-slate-400" x-text="'/ ' + invoicesList.filter(i => i.invoice_type_io === 'OUT').length + ' HĐơn'"></span>
+                                </div>
+                                <div class="text-[11px] text-amber-800 font-bold" x-text="formatCurrency(getTotalInvoiceValue('OUT'))"></div>
+                            </div>
+                            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-base">
+                                <i class="fa-solid fa-file-invoice-dollar"></i>
+                            </div>
+                        </div>
+
+                        <div @click="contractTabSub = 'INVOICES'; invoiceFilter.io = 'IN'" class="cursor-pointer bg-white p-3.5 rounded-xl border border-emerald-200 hover:border-emerald-400 shadow-sm flex items-center justify-between transition">
+                            <div>
+                                <div class="text-[10px] font-bold text-emerald-700 uppercase">Hóa Đơn Đầu Vào</div>
+                                <div class="text-2xl font-black text-emerald-700" x-text="invoicesList.filter(i => i.invoice_type_io === 'IN').length"></div>
+                                <div class="text-[11px] text-emerald-700 font-bold" x-text="formatCurrency(getTotalInvoiceValue('IN'))"></div>
+                            </div>
+                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-base">
+                                <i class="fa-solid fa-receipt"></i>
+                            </div>
+                        </div>
+
+                        <div @click="contractTabSub = 'OUT'" class="cursor-pointer bg-white p-3.5 rounded-xl border border-rose-200 hover:border-rose-400 shadow-sm flex items-center justify-between transition">
+                            <div>
+                                <div class="text-[10px] font-bold text-rose-600 uppercase">Cảnh Báo Kiểm Soát</div>
+                                <div class="text-xl font-black text-rose-700">
+                                    <span x-text="getOutContractsMissingInputInvoiceCount()"></span>
+                                    <span class="text-xs font-semibold text-rose-500">HĐ thiếu đầu vào</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 font-medium" x-text="getExpiringContractsCount() + ' HĐ sắp hết hạn'"></div>
+                            </div>
+                            <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center font-bold text-base">
+                                <i class="fa-solid fa-shield-halved animate-pulse"></i>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- THANH CHUYỂN ĐỔI PHÂN HỆ HỢP ĐỒNG & QUẢN LÝ HÓA ĐƠN -->
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 flex flex-wrap justify-between items-center gap-3">
+                        <div class="inline-flex flex-wrap rounded-lg border border-slate-200 p-1 bg-slate-50 gap-1">
+                            <button @click="contractTabSub = 'OUT'" :class="contractTabSub === 'OUT' ? 'bg-indigo-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:bg-slate-100'" class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-export"></i>
+                                <span>Hợp đồng Đầu Ra (Chính)</span>
+                                <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="contractTabSub === 'OUT' ? 'bg-indigo-800 text-white' : 'bg-slate-200 text-slate-700'" x-text="contractsList.filter(c => c.contract_type_io === 'OUT').length"></span>
+                            </button>
+                            <button @click="contractTabSub = 'IN'" :class="contractTabSub === 'IN' ? 'bg-teal-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:bg-slate-100'" class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-import"></i>
+                                <span>Hợp đồng Đầu Vào (Thuê ngoài)</span>
+                                <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="contractTabSub === 'IN' ? 'bg-teal-800 text-white' : 'bg-slate-200 text-slate-700'" x-text="contractsList.filter(c => c.contract_type_io === 'IN').length"></span>
+                            </button>
+                            <button @click="contractTabSub = 'INVOICES'" :class="contractTabSub === 'INVOICES' ? 'bg-amber-600 text-white font-bold shadow-sm' : 'text-slate-600 hover:bg-slate-100'" class="px-3.5 py-1.5 rounded-md text-xs transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-invoice-dollar"></i>
+                                <span>Quản Lý Hóa Đơn (Đã / Sẽ Xuất)</span>
+                                <span class="px-1.5 py-0.2 rounded-full text-[10px]" :class="contractTabSub === 'INVOICES' ? 'bg-amber-800 text-white' : 'bg-amber-100 text-amber-800 font-bold'" x-text="invoicesList.length"></span>
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <!-- NÚT QUẢN LÝ ĐƠN VỊ KÝ KẾT TRỰC TIẾP TRONG MODULE HỢP ĐỒNG -->
+                            <button @click="openManagePartnersModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition" title="Quản lý danh sách các đơn vị ký kết (đối tác)">
+                                <i class="fa-solid fa-handshake"></i>
+                                <span>Đơn Vị Ký Kết</span>
+                                <span class="bg-emerald-800 text-white px-1.5 py-0.2 rounded-full text-[10px] font-bold" x-text="config.contractPartners?.length || 0"></span>
+                            </button>
+
+                            <template x-if="canAccessContractActions()">
+                                <div class="flex items-center gap-2">
+                                    <button @click="openCreateInvoiceModal()" class="bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                                        <i class="fa-solid fa-file-circle-plus"></i>
+                                        <span>Thêm Hóa Đơn</span>
+                                    </button>
+                                    <button @click="openCreateContractModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+                                        <i class="fa-solid fa-plus"></i>
+                                        <span>Thêm Hợp Đồng Mới</span>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- ======================= PHẦN 1: BẢNG DANH SÁCH HỢP ĐỒNG (OUT / IN) ======================= -->
+                    <div x-show="contractTabSub === 'OUT' || contractTabSub === 'IN'" class="space-y-3">
+                        <!-- Bộ lọc tìm kiếm hợp đồng -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center gap-3">
+                            <div class="relative flex-grow min-w-[240px]">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                                <input type="text" x-model="contractSearchQuery" placeholder="Tìm theo mã HĐ, tên hợp đồng, đơn vị ký kết, sản phẩm..." class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-500">
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-xs font-semibold text-slate-600">Cán bộ QL HĐ:</span>
+                                <select x-model="contractManagerFilter" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                                    <option value="all">-- Tất cả cán bộ --</option>
+                                    <template x-for="st in config.staff" :key="st.id">
+                                        <option :value="st.name" x-text="st.name"></option>
+                                    </template>
+                                </select>
+                            </div>
+                            <button x-show="contractSearchQuery !== '' || contractManagerFilter !== 'all'" @click="contractSearchQuery = ''; contractManagerFilter = 'all'" class="text-xs text-rose-600 hover:underline font-semibold">
+                                <i class="fa-solid fa-filter-circle-xmark mr-1"></i>Xóa lọc
+                            </button>
+                        </div>
+
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="overflow-x-auto custom-scroll w-full">
+                                <table class="w-full text-left border-collapse text-xs min-w-[1750px]">
+                                    <thead>
+                                        <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
+                                            <th class="p-2.5 w-10 text-center border-r">TT</th>
+                                            <th class="p-2.5 w-36 border-r">Mã hợp đồng</th>
+                                            <th class="p-2.5 w-72 border-r">Tên hợp đồng & Liên kết</th>
+                                            <th class="p-2.5 w-52 border-r">Đơn vị ký kết</th>
+                                            <th class="p-2.5 w-40 border-r">Cán bộ QL HĐ</th>
+                                            <th class="p-2.5 w-40 border-r">Hình thức / Loại</th>
+                                            <th class="p-2.5 w-28 text-center border-r">Ngày ký</th>
+                                            <th class="p-2.5 w-28 text-center border-r">Ngày hết hạn</th>
+                                            <th class="p-2.5 w-36 text-right border-r">Giá trị HĐ (VNĐ)</th>
+                                            <th class="p-2.5 w-72 border-r">Quản lý Hóa đơn & Kiểm soát Xuất HĐ</th>
+                                            <th class="p-2.5 w-28 text-center border-r">Hạn gia hạn</th>
+                                            <th class="p-2.5 w-28 text-center border-r">Trạng thái</th>
+                                            <th class="p-2.5 w-32 text-center sticky right-0 bg-slate-100 border-l">Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-200">
+                                        <template x-if="filteredContracts.length === 0">
+                                            <tr>
+                                                <td colspan="13" class="p-8 text-center text-slate-400 italic">Không có dữ liệu hợp đồng phù hợp</td>
+                                            </tr>
+                                        </template>
+                                        <template x-for="(ctr, idx) in filteredContracts" :key="ctr.id">
+                                            <tr class="hover:bg-slate-50 transition" :class="isContractExpiringSoon(ctr.end_date) ? 'bg-rose-50/40' : ''">
+                                                <td class="p-2.5 text-center font-bold text-slate-400 border-r align-top" x-text="idx + 1"></td>
+                                                <td class="p-2.5 border-r font-mono font-bold text-indigo-700 align-top">
+                                                    <div x-text="ctr.code || '-'"></div>
+                                                    <span class="inline-block mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" :class="ctr.contract_type_io === 'OUT' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-teal-50 text-teal-700 border border-teal-200'" x-text="ctr.contract_type_io === 'OUT' ? 'Đầu ra' : 'Đầu vào'"></span>
+                                                </td>
+                                                <td class="p-2.5 border-r align-top">
+                                                    <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold text-slate-800 cell-text-wrap" x-text="ctr.name || '-'"></div>
+                                                    <template x-if="ctr.contract_type_io === 'IN' && ctr.parent_contract_id">
+                                                        <div class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                                                            <i class="fa-solid fa-link text-[10px]"></i>
+                                                            <span x-text="'Phục vụ HĐ Đầu Ra: ' + getContractDisplayLabel(ctr.parent_contract_id)"></span>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="ctr.contract_type_io === 'OUT' && getChildInputContracts(ctr.id).length > 0">
+                                                        <div class="mt-1.5 text-[11px] text-teal-700 font-semibold">
+                                                            <i class="fa-solid fa-sitemap mr-1"></i>
+                                                            <span x-text="'Có ' + getChildInputContracts(ctr.id).length + ' HĐ đầu vào liên kết'"></span>
+                                                        </div>
+                                                    </template>
+                                                </td>
+                                                <td class="p-2.5 border-r font-semibold text-slate-700 align-top" x-text="ctr.partner || '-'"></td>
+                                                <td class="p-2.5 border-r align-top">
+                                                    <template x-if="ctr.manager">
+                                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-semibold">
+                                                            <i class="fa-solid fa-user-tie text-indigo-600 text-[10px]"></i>
+                                                            <span x-text="ctr.manager"></span>
+                                                        </span>
+                                                    </template>
+                                                    <template x-if="!ctr.manager">
+                                                        <span class="text-slate-400 italic text-[11px]">Chưa gán</span>
+                                                    </template>
+                                                </td>
+                                                <td class="p-2.5 border-r text-slate-600 align-top">
+                                                    <div class="font-semibold text-slate-700" x-text="ctr.form || '-'"></div>
+                                                    <div class="text-[11px] text-slate-500" x-text="ctr.category || '-'"></div>
+                                                </td>
+                                                <td class="p-2.5 border-r text-center align-top" x-text="formatDateDisplay(ctr.signed_date) || '-'"></td>
+                                                <td class="p-2.5 border-r text-center font-semibold align-top" :class="isContractExpiringSoon(ctr.end_date) ? 'text-rose-600 font-bold' : ''" x-text="formatDateDisplay(ctr.end_date) || '-'"></td>
+                                                <td class="p-2.5 border-r text-right font-bold text-emerald-700 align-top" x-text="formatCurrency(ctr.value)"></td>
+
+                                                <!-- CỘT KIỂM SOÁT HÓA ĐƠN -->
+                                                <td class="p-2.5 border-r align-top space-y-1.5">
+                                                    <template x-if="ctr.contract_type_io === 'OUT'">
+                                                        <div class="space-y-1">
+                                                            <!-- Trạng thái điều kiện hóa đơn đầu vào -->
+                                                            <template x-if="hasInputInvoiceForContract(ctr.id)">
+                                                                <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                                                                    <i class="fa-solid fa-circle-check"></i>
+                                                                    <span x-text="'Đủ ĐK xuất HĐ (' + getInputInvoicesForOutContract(ctr.id).length + ' HĐơn đầu vào)'"></span>
+                                                                </div>
+                                                            </template>
+                                                            <template x-if="!hasInputInvoiceForContract(ctr.id)">
+                                                                <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold" title="Phải có ít nhất 1 hóa đơn đầu vào trước khi chuyển hóa đơn đầu ra sang Đã xuất">
+                                                                    <i class="fa-solid fa-triangle-exclamation"></i>
+                                                                    <span>Chưa có HĐơn đầu vào (Chặn xuất)</span>
+                                                                </div>
+                                                            </template>
+
+                                                            <!-- Thống kê hóa đơn đầu ra của HĐ -->
+                                                            <div class="text-[11px] text-slate-600 flex flex-wrap items-center gap-1.5 pt-0.5">
+                                                                <span class="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded font-semibold" x-text="'Đã xuất: ' + getContractInvoicesByStatus(ctr.id, 'OUT', 'Đã xuất').length"></span>
+                                                                <span class="px-1.5 py-0.2 bg-blue-100 text-blue-800 rounded font-semibold" x-text="'Nháp: ' + getContractInvoicesByStatus(ctr.id, 'OUT', 'Đã xuất nháp').length"></span>
+                                                                <span class="px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded font-semibold" x-text="'Chưa xuất: ' + getContractInvoicesByStatus(ctr.id, 'OUT', 'Chưa xuất').length"></span>
+                                                            </div>
+                                                            <div class="text-[11px] font-bold text-indigo-700" x-show="getContractInvoicesTotal(ctr.id, 'OUT') > 0" x-text="'Tổng HĐơn: ' + formatCurrency(getContractInvoicesTotal(ctr.id, 'OUT'))"></div>
+                                                        </div>
+                                                    </template>
+
+                                                    <template x-if="ctr.contract_type_io === 'IN'">
+                                                        <div class="space-y-1">
+                                                            <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold">
+                                                                <i class="fa-solid fa-receipt"></i>
+                                                                <span x-text="getContractInvoices(ctr.id, 'IN').length + ' Hóa đơn đầu vào'"></span>
+                                                            </div>
+                                                            <div class="text-[11px] font-bold text-teal-700" x-show="getContractInvoicesTotal(ctr.id, 'IN') > 0" x-text="'Tổng HĐơn: ' + formatCurrency(getContractInvoicesTotal(ctr.id, 'IN'))"></div>
+                                                        </div>
+                                                    </template>
+                                                </td>
+
+                                                <td class="p-2.5 border-r text-center text-amber-700 font-semibold align-top" x-text="formatDateDisplay(ctr.extension_date) || '-'"></td>
+                                                <td class="p-2.5 border-r text-center align-top">
+                                                    <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold" :class="ctr.status === 'Đã hoàn thành' ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800'" x-text="ctr.status || 'Đang thực hiện'"></span>
+                                                </td>
+                                                <td class="p-2.5 text-center sticky right-0 bg-white border-l align-top">
+                                                    <div class="flex items-center justify-center gap-1 flex-wrap">
+                                                        <template x-if="canManageContract(ctr)">
+                                                            <button @click="openCreateInvoiceModalForContract(ctr)" class="bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 px-2 py-1 rounded text-xs font-semibold" title="Thêm hóa đơn cho hợp đồng này">
+                                                                <i class="fa-solid fa-file-invoice-dollar"></i>
+                                                            </button>
+                                                        </template>
+                                                        <button @click="viewInvoicesOfContract(ctr)" class="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-2 py-1 rounded text-xs font-semibold" title="Xem danh sách hóa đơn của hợp đồng này">
+                                                            <i class="fa-solid fa-list-check"></i>
+                                                        </button>
+                                                        <template x-if="canManageContract(ctr)">
+                                                            <button @click="openEditContractModal(ctr)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold" title="Chỉnh sửa hợp đồng">
+                                                                <i class="fa-solid fa-pen-to-square"></i>
+                                                            </button>
+                                                        </template>
+                                                        <template x-if="canManageContract(ctr)">
+                                                            <button @click="deleteContract(ctr.id)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2 py-1 rounded text-xs font-semibold" title="Xóa hợp đồng">
+                                                                <i class="fa-regular fa-trash-can"></i>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ======================= PHẦN 2: QUẢN LÝ HÓA ĐƠN ĐÃ / SẼ XUẤT TƯƠNG ỨNG HỢP ĐỒNG ======================= -->
+                    <div x-show="contractTabSub === 'INVOICES'" class="space-y-3">
+                        <!-- Thanh bộ lọc Hóa đơn -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 flex flex-wrap items-center gap-3">
+                            <div class="relative flex-grow min-w-[220px]">
+                                <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-400 text-xs"></i>
+                                <input type="text" x-model="invoiceFilter.search" placeholder="Tìm ký hiệu, số hóa đơn, mã HĐ, đối tác, ghi chú..." class="w-full pl-8 pr-3 py-1.5 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-amber-500">
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-slate-600">Loại HĐơn:</span>
+                                <select x-model="invoiceFilter.io" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white font-semibold">
+                                    <option value="all">Tất cả (Đầu ra & Đầu vào)</option>
+                                    <option value="OUT">Hóa đơn Đầu Ra (Xuất cho KH)</option>
+                                    <option value="IN">Hóa đơn Đầu Vào (Nhận từ ĐT)</option>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-slate-600">Hợp đồng:</span>
+                                <select x-model="invoiceFilter.contractId" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white max-w-[240px]">
+                                    <option value="all">-- Tất cả Hợp đồng --</option>
+                                    <template x-for="c in contractsList" :key="c.id">
+                                        <option :value="c.id" x-text="(c.code ? '[' + c.code + '] ' : '') + c.name"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-slate-600">Trạng thái:</span>
+                                <select x-model="invoiceFilter.status" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                                    <option value="all">-- Tất cả --</option>
+                                    <option value="Chưa xuất">Chưa xuất (Dự kiến)</option>
+                                    <option value="Đã xuất nháp">Đã xuất nháp</option>
+                                    <option value="Đã xuất">Đã xuất (Chính thức)</option>
+                                </select>
+                            </div>
+
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-xs font-semibold text-slate-600">%VAT:</span>
+                                <select x-model="invoiceFilter.vat" class="border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+                                    <option value="all">Tất cả</option>
+                                    <option value="0">0%</option>
+                                    <option value="5">5%</option>
+                                    <option value="8">8%</option>
+                                    <option value="10">10%</option>
+                                </select>
+                            </div>
+
+                            <button x-show="invoiceFilter.search !== '' || invoiceFilter.io !== 'all' || invoiceFilter.contractId !== 'all' || invoiceFilter.status !== 'all' || invoiceFilter.vat !== 'all'"
+                                    @click="resetInvoiceFilter()"
+                                    class="text-xs text-rose-600 hover:underline font-semibold">
+                                <i class="fa-solid fa-filter-circle-xmark mr-1"></i>Xóa lọc
+                            </button>
+                        </div>
+
+                        <!-- Bảng Danh sách Hóa đơn -->
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                            <div class="overflow-x-auto custom-scroll w-full">
+                                <table class="w-full text-left border-collapse text-xs min-w-[1650px]">
+                                    <thead>
+                                        <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
+                                            <th class="p-2.5 w-10 text-center border-r">TT</th>
+                                            <th class="p-2.5 w-28 text-center border-r">Phân loại</th>
+                                            <th class="p-2.5 w-64 border-r">Tương ứng với Hợp đồng</th>
+                                            <th class="p-2.5 w-48 border-r">Đơn vị / Đối tác</th>
+                                            <th class="p-2.5 w-28 text-center border-r">Thời gian</th>
+                                            <th class="p-2.5 w-36 border-r">Ký hiệu & Số HĐơn</th>
+                                            <th class="p-2.5 w-36 text-right border-r">Giá trị trước thuế</th>
+                                            <th class="p-2.5 w-24 text-center border-r">% VAT</th>
+                                            <th class="p-2.5 w-32 text-right border-r">Tiền thuế VAT</th>
+                                            <th class="p-2.5 w-36 text-right border-r">Tổng giá trị HĐơn</th>
+                                            <th class="p-2.5 w-44 text-center border-r">Trạng thái Hóa đơn</th>
+                                            <th class="p-2.5 w-52 border-r">Nội dung / Ghi chú</th>
+                                            <th class="p-2.5 w-24 text-center sticky right-0 bg-slate-100 border-l">Thao tác</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-slate-200">
+                                        <template x-if="filteredInvoices.length === 0">
+                                            <tr>
+                                                <td colspan="13" class="p-8 text-center text-slate-400 italic">
+                                                    Chưa có hóa đơn nào phù hợp với bộ lọc hiện tại.
+                                                </td>
+                                            </tr>
+                                        </template>
+                                        <template x-for="(inv, idx) in filteredInvoices" :key="inv.id">
+                                            <tr class="hover:bg-slate-50 transition">
+                                                <td class="p-2.5 text-center font-bold text-slate-400 border-r align-top" x-text="idx + 1"></td>
+                                                <td class="p-2.5 text-center border-r align-top">
+                                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold"
+                                                          :class="inv.invoice_type_io === 'OUT' ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' : 'bg-teal-100 text-teal-800 border border-teal-200'"
+                                                          x-text="inv.invoice_type_io === 'OUT' ? 'HĐơn Đầu Ra' : 'HĐơn Đầu Vào'"></span>
+                                                </td>
+                                                <td class="p-2.5 border-r align-top">
+                                                    <div class="font-mono font-bold text-indigo-700" x-text="inv.contract_code || getContractById(inv.contract_id)?.code || '-'"></div>
+                                                    <div class="font-semibold text-slate-800 line-clamp-2" x-text="getContractById(inv.contract_id)?.name || 'Hợp đồng không xác định'"></div>
+                                                    <template x-if="getContractById(inv.contract_id)?.manager">
+                                                        <div class="text-[11px] text-slate-500 mt-0.5">
+                                                            <i class="fa-solid fa-user-tie mr-1"></i><span x-text="'QL: ' + getContractById(inv.contract_id)?.manager"></span>
+                                                        </div>
+                                                    </template>
+                                                    <template x-if="inv.invoice_type_io === 'OUT' && !hasInputInvoiceForContract(inv.contract_id)">
+                                                        <div class="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-bold">
+                                                            <i class="fa-solid fa-ban"></i>
+                                                            <span>HĐ chưa có HĐơn đầu vào</span>
+                                                        </div>
+                                                    </template>
+                                                </td>
+                                                <td class="p-2.5 border-r font-semibold text-slate-700 align-top" x-text="inv.partner_name || getContractById(inv.contract_id)?.partner || '-'"></td>
+                                                <td class="p-2.5 border-r text-center font-semibold text-slate-700 align-top" x-text="formatDateDisplay(inv.date) || '-'"></td>
+                                                <td class="p-2.5 border-r align-top">
+                                                    <div class="font-mono font-bold text-slate-800" x-text="inv.symbol ? ('KH: ' + inv.symbol) : '-'"></div>
+                                                    <div class="font-mono text-[11px] text-indigo-600 font-semibold" x-show="inv.invoice_no" x-text="'Số: ' + inv.invoice_no"></div>
+                                                </td>
+                                                <td class="p-2.5 border-r text-right font-semibold text-slate-700 align-top" x-text="formatCurrency(inv.pre_tax_amount)"></td>
+                                                <td class="p-2.5 border-r text-center font-bold text-amber-700 align-top" x-text="(inv.vat_rate || 0) + '%'"></td>
+                                                <td class="p-2.5 border-r text-right text-slate-600 align-top" x-text="formatCurrency(inv.vat_amount)"></td>
+                                                <td class="p-2.5 border-r text-right font-black text-emerald-700 align-top" x-text="formatCurrency(inv.total_amount)"></td>
+                                                <td class="p-2.5 border-r text-center align-top">
+                                                    <template x-if="canManageInvoice(inv)">
+                                                        <select :value="inv.status"
+                                                                @change="quickChangeInvoiceStatus(inv, $event.target.value, $event)"
+                                                                class="px-2 py-1 rounded text-[11px] font-bold border cursor-pointer focus:outline-none"
+                                                                :class="{
+                                                                    'bg-amber-50 text-amber-800 border-amber-300': inv.status === 'Chưa xuất',
+                                                                    'bg-blue-50 text-blue-800 border-blue-300': inv.status === 'Đã xuất nháp',
+                                                                    'bg-emerald-100 text-emerald-800 border-emerald-300': inv.status === 'Đã xuất'
+                                                                }">
+                                                            <option value="Chưa xuất">Chưa xuất (Dự kiến)</option>
+                                                            <option value="Đã xuất nháp">Đã xuất nháp</option>
+                                                            <option value="Đã xuất">Đã xuất (Chính thức)</option>
+                                                        </select>
+                                                    </template>
+                                                    <template x-if="!canManageInvoice(inv)">
+                                                        <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold"
+                                                              :class="{
+                                                                  'bg-amber-100 text-amber-800': inv.status === 'Chưa xuất',
+                                                                  'bg-blue-100 text-blue-800': inv.status === 'Đã xuất nháp',
+                                                                  'bg-emerald-100 text-emerald-800': inv.status === 'Đã xuất'
+                                                              }"
+                                                              x-text="inv.status || 'Chưa xuất'"></span>
+                                                    </template>
+                                                </td>
+                                                <td class="p-2.5 border-r text-slate-600 align-top">
+                                                    <div class="cell-text-wrap" x-text="inv.note || '-'"></div>
+                                                    <div class="text-[10px] text-slate-400 mt-1" x-show="inv.createdBy" x-text="'Người lập: ' + inv.createdBy"></div>
+                                                </td>
+                                                <td class="p-2.5 text-center sticky right-0 bg-white border-l align-top">
+                                                    <div class="flex items-center justify-center gap-1">
+                                                        <template x-if="canManageInvoice(inv)">
+                                                            <button @click="openEditInvoiceModal(inv)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold" title="Chỉnh sửa hóa đơn">
+                                                                <i class="fa-solid fa-pen-to-square"></i>
+                                                            </button>
+                                                        </template>
+                                                        <template x-if="canManageInvoice(inv)">
+                                                            <button @click="deleteInvoice(inv.id)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2 py-1 rounded text-xs font-semibold" title="Xóa hóa đơn">
+                                                                <i class="fa-regular fa-trash-can"></i>
+                                                            </button>
+                                                        </template>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
