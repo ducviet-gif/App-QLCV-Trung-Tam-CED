@@ -212,11 +212,13 @@
                             </div>
                         </div>
 
-                        <!-- NÚT LỊCH SỬ THAO TÁC HỆ THỐNG -->
-                        <button @click="openHistoryModal(null)" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer" title="Xem toàn bộ nhật ký & lịch sử thao tác hệ thống">
-                            <i class="fa-solid fa-clock-rotate-left text-sm"></i>
-                            <span class="hidden md:inline">Lịch Sử</span>
-                        </button>
+                        <!-- NÚT LỊCH SỬ THAO TÁC TOÀN HỆ THỐNG (CHỈ ADMIN) -->
+                        <template x-if="isAdmin()">
+                            <button @click="openHistoryModal(null)" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer" title="Xem toàn bộ nhật ký & lịch sử thao tác hệ thống (Chỉ Quản trị viên)">
+                                <i class="fa-solid fa-clock-rotate-left text-sm"></i>
+                                <span class="hidden md:inline">Lịch Sử</span>
+                            </button>
+                        </template>
 
                         <!-- NÚT ĐỔI MẬT KHẨU CÁ NHÂN -->
                         <button @click="openChangePasswordModal()" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition" title="Đổi mật khẩu tài khoản">
@@ -245,6 +247,14 @@
                                 </button>
                             </div>
                         </template>
+
+                        <!-- NÚT CHUYỂN CHẾ ĐỘ SÁNG / TỐI (CHỐNG MỎI MẮT) -->
+                        <button type="button" @click="toggleDarkMode()"
+                                :title="isDarkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối (nền đen chống mỏi mắt)'"
+                                class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                            <i class="fa-solid text-sm" :class="isDarkMode ? 'fa-sun text-amber-300' : 'fa-moon text-sky-200'"></i>
+                            <span class="hidden xl:inline text-xs" x-text="isDarkMode ? 'Sáng' : 'Tối'"></span>
+                        </button>
 
                         <!-- BẢNG CHỌN 10 MÀU -->
                         <div class="relative" x-data="{ openTheme: false }">

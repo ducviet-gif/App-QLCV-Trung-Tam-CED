@@ -655,28 +655,36 @@
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto custom-scroll w-full">
+                        <!-- THANH KÉO NGANG TRÊN CÙNG (ĐỒNG BỘ 2 CHIỀU VỚI BẢNG) -->
+                        <div id="work-table-top-scroll" class="top-scroll-bar w-full border-b border-slate-200 bg-slate-50/70"
+                             @scroll="syncHorizontalScroll('work', 'top', $event)"
+                             x-init="$nextTick(() => updateTopScrollWidths())"
+                             title="Kéo ngang nhanh để xem toàn bộ thông tin nhiệm vụ">
+                            <div id="work-table-top-scroll-inner" style="height: 1px;"></div>
+                        </div>
+
+                        <div id="work-table-scroll" class="overflow-x-auto custom-scroll w-full" @scroll="syncHorizontalScroll('work', 'bottom', $event)">
                             <table class="text-left border-collapse text-xs" style="min-width: 100%; width: max-content; table-layout: fixed;">
                                 <thead>
                                     <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
-                                        <th x-show="workCols.index" class="p-2.5 text-center border-r border-slate-200" style="width: 55px;">TT</th>
-                                        <th x-show="workCols.watched" class="p-2.5 text-center border-r border-slate-200" style="width: 45px;" title="Theo dõi nhiệm vụ"><i class="fa-solid fa-bookmark text-amber-600"></i></th>
-                                        <th x-show="workCols.level" class="p-2.5 text-center border-r border-slate-200" style="width: 75px;">Cấp</th>
-                                        <th x-show="workCols.dept" class="p-2.5 border-r border-slate-200" style="width: 200px;">Phòng ban</th>
-                                        <th x-show="workCols.title" class="p-2.5 border-r border-slate-200" style="width: 270px;">Nội dung công việc</th>
-                                        <th x-show="workCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 95px;">Trọng số KPI</th>
-                                        <th x-show="workCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 110px;">Checklist</th>
-                                        <th x-show="workCols.workType" class="p-2.5 text-center border-r border-slate-200" style="width: 135px;">Loại nhiệm vụ</th>
-                                        <th x-show="workCols.lead" class="p-2.5 border-r border-slate-200" style="width: 155px;">Chủ trì</th>
-                                        <th x-show="workCols.collab" class="p-2.5 border-r border-slate-200" style="width: 155px;">Phối hợp</th>
-                                        <th x-show="workCols.deadline" class="p-2.5 text-center border-r border-slate-200" style="width: 115px;">Hạn hoàn thành</th>
-                                        <th x-show="workCols.priority" class="p-2.5 text-center border-r border-slate-200" style="width: 105px;">Độ ưu tiên</th>
-                                        <th x-show="workCols.status" class="p-2.5 text-center border-r border-slate-200" style="width: 130px;">Trạng thái</th>
-                                        <th x-show="workCols.result" class="p-2.5 border-r border-slate-200" style="width: 360px;">Kết quả / Tiến độ</th>
-                                        <th x-show="workCols.product" class="p-2.5 border-r border-slate-200 text-emerald-800" style="width: 260px;">Sản phẩm</th>
-                                        <th x-show="workCols.issues" class="p-2.5 border-r border-slate-200 text-rose-700" style="width: 300px;">Khó khăn vướng mắc</th>
-                                        <th x-show="workCols.directions" class="p-2.5 border-r border-slate-200 text-amber-800" style="width: 340px;">Ý kiến chỉ đạo</th>
-                                        <th x-show="workCols.actions" class="p-2.5 text-center sticky right-0 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 145px;">Thao tác</th>
+                                        <th x-show="workCols.index" class="p-2.5 text-center border-r border-slate-200" style="width: 50px;">TT</th>
+                                        <th x-show="workCols.watched" class="p-2.5 text-center border-r border-slate-200" style="width: 42px;" title="Theo dõi nhiệm vụ"><i class="fa-solid fa-bookmark text-amber-600"></i></th>
+                                        <th x-show="workCols.title" class="p-2.5 border-r border-slate-300 sticky-title-col z-30 bg-slate-100" style="width: 265px;">Nội dung công việc</th>
+                                        <th x-show="workCols.deadline" class="p-2.5 text-center border-r border-slate-200" style="width: 105px;">Hạn hoàn thành</th>
+                                        <th x-show="workCols.status" class="p-2.5 text-center border-r border-slate-200" style="width: 120px;">Trạng thái</th>
+                                        <th x-show="workCols.result" class="p-2.5 border-r border-slate-200" style="width: 300px;">Kết quả / Tiến độ</th>
+                                        <th x-show="workCols.product" class="p-2.5 border-r border-slate-200 text-emerald-800" style="width: 170px;">Sản phẩm</th>
+                                        <th x-show="workCols.directions" class="p-2.5 border-r border-slate-200 text-amber-800" style="width: 220px;">Ý kiến chỉ đạo</th>
+                                        <th x-show="workCols.issues" class="p-2.5 border-r border-slate-200 text-rose-700" style="width: 210px;">Khó khăn vướng mắc</th>
+                                        <th x-show="workCols.lead" class="p-2.5 border-r border-slate-200" style="width: 145px;">Chủ trì</th>
+                                        <th x-show="workCols.collab" class="p-2.5 border-r border-slate-200" style="width: 145px;">Phối hợp</th>
+                                        <th x-show="workCols.dept" class="p-2.5 border-r border-slate-200" style="width: 185px;">Phòng ban</th>
+                                        <th x-show="workCols.level" class="p-2.5 text-center border-r border-slate-200" style="width: 70px;">Cấp</th>
+                                        <th x-show="workCols.priority" class="p-2.5 text-center border-r border-slate-200" style="width: 95px;">Độ ưu tiên</th>
+                                        <th x-show="workCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 88px;">Trọng số KPI</th>
+                                        <th x-show="workCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 100px;">Checklist</th>
+                                        <th x-show="workCols.workType" class="p-2.5 text-center border-r border-slate-200" style="width: 125px;">Loại nhiệm vụ</th>
+                                        <th x-show="workCols.actions" class="p-2.5 text-center sticky right-0 z-30 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 145px;">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-200">
@@ -694,36 +702,9 @@
                                                 </button>
                                             </td>
 
-                                            <!-- 3. PHÂN CẤP (CẤP 1 HOẶC CẤP 2) -->
-                                            <td x-show="workCols.level" class="p-2.5 text-center border-r border-slate-200 align-top">
-                                                <template x-if="!row.isSubtaskRow">
-                                                    <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">Cấp 1</span>
-                                                </template>
-                                                <template x-if="row.isSubtaskRow">
-                                                    <span class="badge-fixed px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">Cấp 2</span>
-                                                </template>
-                                            </td>
-
-                                            <!-- 4. PHÒNG CHỦ TRÌ & PHÒNG PHỐI HỢP -->
-                                            <td x-show="workCols.dept" class="p-2.5 border-r border-slate-200 align-top cell-text-wrap">
-                                                <div class="font-bold leading-snug" :class="row.isSubtaskRow ? 'text-slate-600' : 'text-slate-800'" x-text="row.task.department"></div>
-                                                <template x-if="!row.isSubtaskRow && isCollabDeptForTask(row.task) && !isHostDeptForTask(row.task)">
-                                                    <span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-sky-100 text-sky-800 border border-sky-300">
-                                                        <i class="fa-solid fa-eye"></i> Phối hợp • Theo dõi
-                                                    </span>
-                                                </template>
-                                                <template x-if="!row.isSubtaskRow && Array.isArray(row.task.collabDepartments) && row.task.collabDepartments.length > 0">
-                                                    <div class="mt-1 flex flex-wrap gap-1">
-                                                        <span class="text-[9px] font-bold text-slate-400 uppercase">PH:</span>
-                                                        <template x-for="cd in row.task.collabDepartments" :key="cd">
-                                                            <span class="text-[9px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded" x-text="cd.replace(/^Phòng\s+/i, 'P. ')"></span>
-                                                        </template>
-                                                    </div>
-                                                </template>
-                                            </td>
-
-                                            <!-- 5. NỘI DUNG CÔNG VIỆC -->
-                                            <td x-show="workCols.title" class="p-2.5 border-r border-slate-200 align-top" :class="row.isSubtaskRow ? 'pl-4' : ''">
+                                            <!-- 3. NỘI DUNG CÔNG VIỆC (CỐ ĐỊNH KHI KÉO NGANG) -->
+                                            <td x-show="workCols.title" class="p-2.5 border-r border-slate-300 align-top sticky-title-col z-10"
+                                                :class="(row.isSubtaskRow ? 'pl-4 bg-purple-50' : (lastEditedTaskId && String(row.task.id) === String(lastEditedTaskId) ? 'bg-amber-100' : 'bg-white group-hover:bg-indigo-50'))">
                                                 <template x-if="!row.isSubtaskRow">
                                                     <div class="space-y-1.5">
                                                         <template x-if="row.task.assignedBy && isDirectionRoleBgd(getStaffRoleByName(row.task.assignedBy))">
@@ -754,14 +735,102 @@
                                                 </template>
                                             </td>
 
-                                            <!-- 6. TRỌNG SỐ KPI -->
+                                            <!-- 4. HẠN HOÀN THÀNH -->
+                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="row.task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></td>
+
+                                            <!-- 5. TRẠNG THÁI -->
+                                            <td x-show="workCols.status" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <span class="badge-fixed min-w-[90px] px-2 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(row.task.status)" x-text="row.task.status"></span>
+                                            </td>
+
+                                            <!-- 6. KẾT QUẢ / TIẾN ĐỘ -->
+                                            <td x-show="workCols.result" class="p-2.5 border-r border-slate-200 align-top">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700 leading-relaxed font-normal" x-text="row.task.result || '-'"></div>
+                                            </td>
+
+                                            <!-- 7. SẢN PHẨM (THU GỌN) -->
+                                            <td x-show="workCols.product" class="p-2.5 border-r border-slate-200 align-top">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-emerald-800 font-medium leading-snug text-[11px]" x-text="row.task.product || '-'"></div>
+                                            </td>
+
+                                            <!-- 8. Ý KIẾN CHỈ ĐẠO (THU GỌN) -->
+                                            <td x-show="workCols.directions" class="p-2.5 border-r border-slate-200 align-top">
+                                                <template x-if="getVisibleDirectionsForTask(row.task).length > 0">
+                                                    <div class="max-h-24 overflow-y-auto custom-scroll bg-amber-50/80 p-1.5 rounded-lg border border-amber-200 text-[11px] cursor-pointer hover:bg-amber-100 transition space-y-1" @click="openDirectionModal(row.task)">
+                                                        <div class="flex items-center justify-between gap-1 text-[10px]">
+                                                            <span class="font-bold text-amber-900 truncate" x-text="getVisibleDirectionsForTask(row.task)[0].author"></span>
+                                                            <span class="px-1.5 py-0.2 rounded-full font-bold shrink-0 text-[9px]"
+                                                                  :class="{
+                                                                      'bg-rose-100 text-rose-700': getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task) === 'Chưa phản hồi',
+                                                                      'bg-amber-200 text-amber-900': getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task) === 'Đang thực hiện',
+                                                                      'bg-emerald-100 text-emerald-700': getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task) === 'Đã hoàn thành'
+                                                                  }"
+                                                                  x-text="getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task)"></span>
+                                                        </div>
+                                                        <p class="text-amber-950 font-medium leading-snug cell-text-wrap" x-text="getVisibleDirectionsForTask(row.task)[0].text"></p>
+                                                    </div>
+                                                </template>
+                                                <template x-if="getVisibleDirectionsForTask(row.task).length === 0">
+                                                    <span class="text-slate-400 italic text-[11px]">-</span>
+                                                </template>
+                                            </td>
+
+                                            <!-- 9. KHÓ KHĂN VƯỚNG MẮC -->
+                                            <td x-show="workCols.issues" class="p-2.5 border-r border-slate-200 align-top">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-rose-600 font-medium leading-snug text-[11px]" x-text="row.task.issues || '-'"></div>
+                                            </td>
+
+                                            <!-- 10. CHỦ TRÌ -->
+                                            <td x-show="workCols.lead" class="p-2.5 border-r border-slate-200 align-top font-bold cell-text-wrap"
+                                                :class="row.isSubtaskRow ? 'text-purple-900' : 'text-indigo-800'"
+                                                x-text="row.task.lead"></td>
+
+                                            <!-- 11. PHỐI HỢP -->
+                                            <td x-show="workCols.collab" class="p-2.5 border-r border-slate-200 align-top font-medium cell-text-wrap"
+                                                :class="row.isSubtaskRow ? 'text-slate-500' : 'text-slate-600'"
+                                                x-text="row.task.collab || '-'"></td>
+
+                                            <!-- 12. PHÒNG CHỦ TRÌ & PHÒNG PHỐI HỢP -->
+                                            <td x-show="workCols.dept" class="p-2.5 border-r border-slate-200 align-top cell-text-wrap">
+                                                <div class="font-bold leading-snug" :class="row.isSubtaskRow ? 'text-slate-600' : 'text-slate-800'" x-text="row.task.department"></div>
+                                                <template x-if="!row.isSubtaskRow && isCollabDeptForTask(row.task) && !isHostDeptForTask(row.task)">
+                                                    <span class="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[9px] font-black bg-sky-100 text-sky-800 border border-sky-300">
+                                                        <i class="fa-solid fa-eye"></i> Phối hợp • Theo dõi
+                                                    </span>
+                                                </template>
+                                                <template x-if="!row.isSubtaskRow && Array.isArray(row.task.collabDepartments) && row.task.collabDepartments.length > 0">
+                                                    <div class="mt-1 flex flex-wrap gap-1">
+                                                        <span class="text-[9px] font-bold text-slate-400 uppercase">PH:</span>
+                                                        <template x-for="cd in row.task.collabDepartments" :key="cd">
+                                                            <span class="text-[9px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 px-1.5 py-0.2 rounded" x-text="cd.replace(/^Phòng\s+/i, 'P. ')"></span>
+                                                        </template>
+                                                    </div>
+                                                </template>
+                                            </td>
+
+                                            <!-- 13. PHÂN CẤP (CẤP 1 HOẶC CẤP 2) -->
+                                            <td x-show="workCols.level" class="p-2.5 text-center border-r border-slate-200 align-top">
+                                                <template x-if="!row.isSubtaskRow">
+                                                    <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-100 text-indigo-800 border border-indigo-200">Cấp 1</span>
+                                                </template>
+                                                <template x-if="row.isSubtaskRow">
+                                                    <span class="badge-fixed px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-300">Cấp 2</span>
+                                                </template>
+                                            </td>
+
+                                            <!-- 14. ĐỘ ƯU TIÊN -->
+                                            <td x-show="workCols.priority" class="p-2.5 border-r border-slate-200 text-center align-top">
+                                                <span class="badge-fixed min-w-[65px] px-2 py-1 rounded text-[11px] font-bold" :class="getPriorityBadgeClass(row.task.priority)" x-text="row.task.priority"></span>
+                                            </td>
+
+                                            <!-- 15. TRỌNG SỐ KPI -->
                                             <td x-show="workCols.weight" class="p-2.5 border-r border-slate-200 text-center align-top">
                                                 <span class="badge-fixed px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
                                                     <span x-text="row.task.weight || 3"></span> <i class="fa-solid fa-star text-[10px] text-amber-600 ml-1"></i>
                                                 </span>
                                             </td>
 
-                                            <!-- 7. CHECKLIST CÔNG VIỆC CON (CHỈ PHÒNG CHỦ TRÌ ĐƯỢC XEM) -->
+                                            <!-- 16. CHECKLIST CÔNG VIỆC CON (CHỈ PHÒNG CHỦ TRÌ ĐƯỢC XEM) -->
                                             <td x-show="workCols.checklist" class="p-2.5 border-r border-slate-200 text-center align-top">
                                                 <template x-if="canViewSubtasksAndChecklist(row.task)">
                                                     <button @click="openChecklistModal(row.task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700 flex items-center justify-center gap-1 w-full">
@@ -776,71 +845,11 @@
                                                 </template>
                                             </td>
 
-                                            <!-- 8. LOẠI NHIỆM VỤ -->
+                                            <!-- 17. LOẠI NHIỆM VỤ -->
                                             <td x-show="workCols.workType" class="p-2.5 border-r border-slate-200 text-center align-top">
-                                                <span class="badge-fixed px-2.5 py-1 rounded text-[11px] font-bold" 
+                                                <span class="badge-fixed px-2 py-1 rounded text-[11px] font-bold" 
                                                       :class="row.task.workType && row.task.workType.includes('Cục') ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-slate-100 text-slate-700 border border-slate-200'"
                                                       x-text="row.task.workType"></span>
-                                            </td>
-
-                                            <!-- 9. CHỦ TRÌ -->
-                                            <td x-show="workCols.lead" class="p-2.5 border-r border-slate-200 align-top font-bold cell-text-wrap"
-                                                :class="row.isSubtaskRow ? 'text-purple-900' : 'text-indigo-800'"
-                                                x-text="row.task.lead"></td>
-
-                                            <!-- 10. PHỐI HỢP -->
-                                            <td x-show="workCols.collab" class="p-2.5 border-r border-slate-200 align-top font-medium cell-text-wrap"
-                                                :class="row.isSubtaskRow ? 'text-slate-500' : 'text-slate-600'"
-                                                x-text="row.task.collab || '-'"></td>
-
-                                            <!-- 11. HẠN HOÀN THÀNH -->
-                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="row.task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></td>
-
-                                            <!-- 12. ĐỘ ƯU TIÊN -->
-                                            <td x-show="workCols.priority" class="p-2.5 border-r border-slate-200 text-center align-top">
-                                                <span class="badge-fixed min-w-[70px] px-2.5 py-1 rounded text-[11px] font-bold" :class="getPriorityBadgeClass(row.task.priority)" x-text="row.task.priority"></span>
-                                            </td>
-
-                                            <!-- 13. TRẠNG THÁI -->
-                                            <td x-show="workCols.status" class="p-2.5 border-r border-slate-200 text-center align-top">
-                                                <span class="badge-fixed min-w-[95px] px-2.5 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(row.task.status)" x-text="row.task.status"></span>
-                                            </td>
-
-                                            <!-- 14. KẾT QUẢ / TIẾN ĐỘ -->
-                                            <td x-show="workCols.result" class="p-2.5 border-r border-slate-200 align-top">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700 leading-relaxed font-normal" x-text="row.task.result || '-'"></div>
-                                            </td>
-
-                                            <!-- 15. SẢN PHẨM HOÀN THÀNH / BÀN GIAO -->
-                                            <td x-show="workCols.product" class="p-2.5 border-r border-slate-200 align-top">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-emerald-800 font-medium leading-relaxed" x-text="row.task.product || '-'"></div>
-                                            </td>
-
-                                            <!-- 16. KHÓ KHĂN VƯỚNG MẮC -->
-                                            <td x-show="workCols.issues" class="p-2.5 border-r border-slate-200 align-top">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-rose-600 font-medium leading-relaxed" x-text="row.task.issues || '-'"></div>
-                                            </td>
-
-                                            <!-- 17. Ý KIẾN CHỈ ĐẠO (THEO PHẠM VI PHÂN QUYỀN CHỈ ĐẠO) -->
-                                            <td x-show="workCols.directions" class="p-2.5 border-r border-slate-200 align-top">
-                                                <template x-if="getVisibleDirectionsForTask(row.task).length > 0">
-                                                    <div class="max-h-28 overflow-y-auto custom-scroll bg-amber-50/80 p-2 rounded-lg border border-amber-200 text-xs cursor-pointer hover:bg-amber-100 transition space-y-1" @click="openDirectionModal(row.task)">
-                                                        <div class="flex items-center justify-between gap-1 text-[10px]">
-                                                            <span class="font-bold text-amber-900 truncate" x-text="(getVisibleDirectionsForTask(row.task)[0].role ? getVisibleDirectionsForTask(row.task)[0].role + ': ' : '') + getVisibleDirectionsForTask(row.task)[0].author"></span>
-                                                            <span class="px-1.5 py-0.2 rounded-full font-bold shrink-0 text-[9px]"
-                                                                  :class="{
-                                                                      'bg-rose-100 text-rose-700': getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task) === 'Chưa phản hồi',
-                                                                      'bg-amber-200 text-amber-900': getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task) === 'Đang thực hiện',
-                                                                      'bg-emerald-100 text-emerald-700': getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task) === 'Đã hoàn thành'
-                                                                  }"
-                                                                  x-text="getDirectionEffectiveStatus(getVisibleDirectionsForTask(row.task)[0], row.task)"></span>
-                                                        </div>
-                                                        <p class="text-amber-950 font-medium leading-relaxed cell-text-wrap" x-text="getVisibleDirectionsForTask(row.task)[0].text"></p>
-                                                    </div>
-                                                </template>
-                                                <template x-if="getVisibleDirectionsForTask(row.task).length === 0">
-                                                    <span class="text-slate-400 italic text-[11px]">-</span>
-                                                </template>
                                             </td>
 
                                             <!-- 18. THAO TÁC -->
@@ -1162,39 +1171,67 @@
                             </div>
                         </div>
 
-                        <div class="overflow-x-auto custom-scroll w-full">
+                        <!-- THANH KÉO NGANG TRÊN CÙNG (ĐỒNG BỘ 2 CHIỀU VỚI BẢNG VIỆC CỦA TÔI) -->
+                        <div id="personal-table-top-scroll" class="top-scroll-bar w-full border-b border-slate-200 bg-slate-50/70"
+                             @scroll="syncHorizontalScroll('personal', 'top', $event)"
+                             x-init="$nextTick(() => updateTopScrollWidths())"
+                             title="Kéo ngang nhanh để xem toàn bộ thông tin nhiệm vụ">
+                            <div id="personal-table-top-scroll-inner" style="height: 1px;"></div>
+                        </div>
+
+                        <div id="personal-table-scroll" class="overflow-x-auto custom-scroll w-full" @scroll="syncHorizontalScroll('personal', 'bottom', $event)">
                             <table class="text-left border-collapse text-xs" style="min-width: 100%; width: max-content; table-layout: fixed;">
                                 <thead>
                                     <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
-                                        <th x-show="personalCols.index" class="p-2.5 text-center border-r border-slate-200" style="width: 55px;">TT</th>
-                                        <th x-show="personalCols.level" class="p-2.5 text-center border-r border-slate-200" style="width: 75px;">Cấp</th>
-                                        <th x-show="personalCols.dept" class="p-2.5 border-r border-slate-200" style="width: 200px;">Phòng ban</th>
-                                        <th x-show="personalCols.title" class="p-2.5 border-r border-slate-200" style="width: 270px;">Nội dung nhiệm vụ</th>
-                                        <th x-show="personalCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 95px;">Trọng số KPI</th>
-                                        <th x-show="personalCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 110px;">Checklist</th>
-                                        <th x-show="personalCols.role" class="p-2.5 text-center border-r border-slate-200" style="width: 105px;">Vai trò</th>
-                                        <th x-show="personalCols.deadline" class="p-2.5 text-center border-r border-slate-200" style="width: 115px;">Hạn hoàn thành</th>
-                                        <th x-show="personalCols.status" class="p-2.5 text-center border-r border-slate-200" style="width: 130px;">Trạng thái</th>
-                                        <th x-show="personalCols.result" class="p-2.5 border-r border-slate-200" style="width: 360px;">Kết quả / Tiến độ</th>
-                                        <th x-show="personalCols.product" class="p-2.5 border-r border-slate-200 text-emerald-800" style="width: 260px;">Sản phẩm</th>
-                                        <th x-show="personalCols.issues" class="p-2.5 border-r border-slate-200 text-rose-700" style="width: 300px;">Khó khăn vướng mắc</th>
-                                        <th x-show="personalCols.directions" class="p-2.5 border-r border-slate-200 text-amber-800" style="width: 340px;">Ý kiến chỉ đạo</th>
-                                        <th x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 110px;">Thao tác</th>
+                                        <th x-show="personalCols.index" class="p-2.5 text-center border-r border-slate-200" style="width: 50px;">TT</th>
+                                        <th x-show="personalCols.title" class="p-2.5 border-r border-slate-300 sticky-title-col z-30 bg-slate-100" style="width: 265px;">Nội dung nhiệm vụ</th>
+                                        <th x-show="personalCols.deadline" class="p-2.5 text-center border-r border-slate-200" style="width: 105px;">Hạn hoàn thành</th>
+                                        <th x-show="personalCols.status" class="p-2.5 text-center border-r border-slate-200" style="width: 120px;">Trạng thái</th>
+                                        <th x-show="personalCols.result" class="p-2.5 border-r border-slate-200" style="width: 300px;">Kết quả / Tiến độ</th>
+                                        <th x-show="personalCols.product" class="p-2.5 border-r border-slate-200 text-emerald-800" style="width: 170px;">Sản phẩm</th>
+                                        <th x-show="personalCols.directions" class="p-2.5 border-r border-slate-200 text-amber-800" style="width: 220px;">Ý kiến chỉ đạo</th>
+                                        <th x-show="personalCols.issues" class="p-2.5 border-r border-slate-200 text-rose-700" style="width: 210px;">Khó khăn vướng mắc</th>
+                                        <th x-show="personalCols.role" class="p-2.5 text-center border-r border-slate-200" style="width: 95px;">Vai trò</th>
+                                        <th x-show="personalCols.dept" class="p-2.5 border-r border-slate-200" style="width: 185px;">Phòng ban</th>
+                                        <th x-show="personalCols.level" class="p-2.5 text-center border-r border-slate-200" style="width: 70px;">Cấp</th>
+                                        <th x-show="personalCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 88px;">Trọng số KPI</th>
+                                        <th x-show="personalCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 100px;">Checklist</th>
+                                        <th x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 z-30 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 110px;">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-200">
                                     <template x-for="(task, index) in paginatedPersonalTasks" :key="task.id">
-                                        <tr class="transition" :id="'personal-row-' + task.id" :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-4 ring-amber-400 font-semibold shadow-md transition-all duration-500' : 'hover:bg-teal-50/40'">
-                                            <td x-show="personalCols.index" class="p-2.5 text-center font-bold text-slate-400 border-r" x-text="(personalPagination.currentPage - 1) * personalPagination.pageSize + index + 1"></td>
-                                            <td x-show="personalCols.level" class="p-2.5 text-center border-r">
-                                                <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold" :class="task.parentId ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-indigo-100 text-indigo-800 border border-indigo-200'" x-text="task.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
-                                            </td>
-                                            <td x-show="personalCols.dept" class="p-2.5 border-r font-semibold text-slate-700 cell-text-wrap" x-text="task.department"></td>
-                                            <td x-show="personalCols.title" class="p-2.5 border-r align-top">
+                                        <tr class="transition group" :id="'personal-row-' + task.id" :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-4 ring-amber-400 font-semibold shadow-md transition-all duration-500' : ('hover:bg-teal-50/40 ' + getRowHighlightClass(task))">
+                                            <td x-show="personalCols.index" class="p-2.5 text-center font-bold text-slate-400 border-r align-top" x-text="(personalPagination.currentPage - 1) * personalPagination.pageSize + index + 1"></td>
+                                            <td x-show="personalCols.title" class="p-2.5 border-r border-slate-300 align-top sticky-title-col z-10"
+                                                :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100' : 'bg-white group-hover:bg-teal-50'">
                                                 <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold leading-snug cell-text-wrap" :class="task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="task.title"></div>
                                             </td>
-                                            <td x-show="personalCols.weight" class="p-2.5 border-r text-center font-bold text-amber-800" x-text="(task.weight || 3) + ' ⭐'"></td>
-                                            <td x-show="personalCols.checklist" class="p-2.5 border-r text-center">
+                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center align-top font-semibold" :class="task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
+                                            <td x-show="personalCols.status" class="p-2.5 border-r text-center align-top">
+                                                <span class="badge-fixed min-w-[90px] px-2 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
+                                            </td>
+                                            <td x-show="personalCols.result" class="p-2.5 border-r align-top">
+                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700" x-text="task.result || '-'"></div>
+                                            </td>
+                                            <td x-show="personalCols.product" class="p-2.5 border-r align-top">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-emerald-800 font-medium text-[11px]" x-text="task.product || '-'"></div>
+                                            </td>
+                                            <td x-show="personalCols.directions" class="p-2.5 border-r align-top">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-[11px]">
+                                                    <span class="text-amber-900 font-medium" x-text="getVisibleDirectionsForTask(task)[0]?.text || '-'"></span>
+                                                </div>
+                                            </td>
+                                            <td x-show="personalCols.issues" class="p-2.5 border-r align-top">
+                                                <div class="max-h-24 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-rose-600 font-medium text-[11px]" x-text="task.issues || '-'"></div>
+                                            </td>
+                                            <td x-show="personalCols.role" class="p-2.5 border-r text-center align-top font-bold" :class="task.userRoleInTask === 'Chủ trì' ? 'text-indigo-700' : 'text-slate-600'" x-text="task.userRoleInTask"></td>
+                                            <td x-show="personalCols.dept" class="p-2.5 border-r align-top font-semibold text-slate-700 cell-text-wrap" x-text="task.department"></td>
+                                            <td x-show="personalCols.level" class="p-2.5 text-center border-r align-top">
+                                                <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-bold" :class="task.parentId ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-indigo-100 text-indigo-800 border border-indigo-200'" x-text="task.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
+                                            </td>
+                                            <td x-show="personalCols.weight" class="p-2.5 border-r text-center align-top font-bold text-amber-800" x-text="(task.weight || 3) + ' ⭐'"></td>
+                                            <td x-show="personalCols.checklist" class="p-2.5 border-r text-center align-top">
                                                 <template x-if="canViewSubtasksAndChecklist(task)">
                                                     <button @click="openChecklistModal(task)" class="px-2 py-1 bg-slate-100 hover:bg-slate-200 border rounded text-[11px] font-semibold text-slate-700">
                                                         <span x-text="getChecklistProgress(task)"></span>
@@ -1203,25 +1240,6 @@
                                                 <template x-if="!canViewSubtasksAndChecklist(task)">
                                                     <span class="text-[10px] text-slate-400 italic"><i class="fa-solid fa-lock text-[9px] mr-0.5"></i>Nội bộ phòng</span>
                                                 </template>
-                                            </td>
-                                            <td x-show="personalCols.role" class="p-2.5 border-r text-center font-bold" :class="task.userRoleInTask === 'Chủ trì' ? 'text-indigo-700' : 'text-slate-600'" x-text="task.userRoleInTask"></td>
-                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center font-semibold" :class="task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
-                                            <td x-show="personalCols.status" class="p-2.5 border-r text-center">
-                                                <span class="badge-fixed min-w-[95px] px-2.5 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
-                                            </td>
-                                            <td x-show="personalCols.result" class="p-2.5 border-r">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700" x-text="task.result || '-'"></div>
-                                            </td>
-                                            <td x-show="personalCols.product" class="p-2.5 border-r">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-emerald-800 font-medium" x-text="task.product || '-'"></div>
-                                            </td>
-                                            <td x-show="personalCols.issues" class="p-2.5 border-r">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-rose-600 font-medium" x-text="task.issues || '-'"></div>
-                                            </td>
-                                            <td x-show="personalCols.directions" class="p-2.5 border-r">
-                                                <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap">
-                                                    <span class="text-amber-900 font-medium" x-text="getVisibleDirectionsForTask(task)[0]?.text || '-'"></span>
-                                                </div>
                                             </td>
                                             <td x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 bg-white border-l">
                                                 <div class="flex items-center justify-center gap-1">

@@ -39,6 +39,7 @@ isLoggedIn: false,
                 mainTab: 'work',
                 contractTabSub: 'OUT',
                 currentTheme: 'indigo',
+                isDarkMode: false,
                 currentMonth: 10,
                 currentWeek: 40,
                 currentYear: 2026,
@@ -163,21 +164,21 @@ isLoggedIn: false,
                 workColDefs: [
                     { key: 'index', label: 'TT' },
                     { key: 'watched', label: 'Dấu sao (Theo dõi)' },
-                    { key: 'level', label: 'Cấp nhiệm vụ' },
+                    { key: 'title', label: 'Nội dung công việc (Cố định)' },
+                    { key: 'deadline', label: 'Hạn hoàn thành' },
+                    { key: 'status', label: 'Trạng thái' },
+                    { key: 'result', label: 'Kết quả / Tiến độ' },
+                    { key: 'product', label: 'Sản phẩm' },
+                    { key: 'directions', label: 'Ý kiến chỉ đạo' },
+                    { key: 'issues', label: 'Khó khăn vướng mắc' },
+                    { key: 'lead', label: 'Người chủ trì' },
+                    { key: 'collab', label: 'Người phối hợp' },
                     { key: 'dept', label: 'Phòng ban thực hiện' },
-                    { key: 'title', label: 'Tên nhiệm vụ / công việc' },
+                    { key: 'level', label: 'Cấp nhiệm vụ' },
+                    { key: 'priority', label: 'Độ ưu tiên' },
                     { key: 'weight', label: 'Trọng số KPI' },
                     { key: 'checklist', label: 'Checklist việc con' },
                     { key: 'workType', label: 'Loại nhiệm vụ' },
-                    { key: 'lead', label: 'Người chủ trì' },
-                    { key: 'collab', label: 'Người phối hợp' },
-                    { key: 'deadline', label: 'Hạn hoàn thành' },
-                    { key: 'priority', label: 'Ưu tiên' },
-                    { key: 'status', label: 'Trạng thái' },
-                    { key: 'result', label: 'Kết quả / Tiến độ' },
-                    { key: 'product', label: 'Sản phẩm đầu ra' },
-                    { key: 'issues', label: 'Khó khăn / Vướng mắc' },
-                    { key: 'directions', label: 'Ý kiến chỉ đạo' },
                     { key: 'actions', label: 'Thao tác' }
                 ],
 
@@ -200,18 +201,18 @@ isLoggedIn: false,
                 },
                 personalColDefs: [
                     { key: 'index', label: 'TT' },
-                    { key: 'level', label: 'Cấp nhiệm vụ' },
-                    { key: 'dept', label: 'Phòng ban' },
-                    { key: 'title', label: 'Nhiệm vụ / Công việc' },
-                    { key: 'weight', label: 'Trọng số KPI' },
-                    { key: 'checklist', label: 'Checklist việc con' },
-                    { key: 'role', label: 'Vai trò (Chủ trì / Phối hợp)' },
+                    { key: 'title', label: 'Nội dung nhiệm vụ (Cố định)' },
                     { key: 'deadline', label: 'Hạn hoàn thành' },
                     { key: 'status', label: 'Trạng thái' },
                     { key: 'result', label: 'Kết quả / Tiến độ' },
-                    { key: 'product', label: 'Sản phẩm đầu ra' },
-                    { key: 'issues', label: 'Khó khăn / Vướng mắc' },
+                    { key: 'product', label: 'Sản phẩm' },
                     { key: 'directions', label: 'Ý kiến chỉ đạo' },
+                    { key: 'issues', label: 'Khó khăn vướng mắc' },
+                    { key: 'role', label: 'Vai trò (Chủ trì / Phối hợp)' },
+                    { key: 'dept', label: 'Phòng ban' },
+                    { key: 'level', label: 'Cấp nhiệm vụ' },
+                    { key: 'weight', label: 'Trọng số KPI' },
+                    { key: 'checklist', label: 'Checklist việc con' },
                     { key: 'actions', label: 'Thao tác' }
                 ],
 
@@ -270,6 +271,7 @@ isLoggedIn: false,
                             logs = this.currentHistoryTarget.history;
                         }
                     } else {
+                        if (!this.isAdmin()) return [];
                         logs = this.systemActionLogs || [];
                     }
 
@@ -292,6 +294,10 @@ isLoggedIn: false,
                 },
 
                 openHistoryModal(target, moduleName) {
+                    if (!target && !this.isAdmin()) {
+                        this.triggerToast('Chỉ Quản trị viên (Admin) mới được xem Nhật ký & Lịch sử toàn hệ thống!');
+                        return;
+                    }
                     if (target) {
                         this.currentHistoryTarget = target;
                         this.currentHistoryTask = target;
@@ -305,6 +311,69 @@ isLoggedIn: false,
                     }
                     this.historySearchText = '';
                     this.showHistoryModal = true;
+                },
+
+                // ==================== CHẾ ĐỘ SÁNG / TỐI (DARK MODE) ====================
+                applyDarkMode() {
+                    try {
+                        const uId = String(this.currentUserId || 'guest');
+                        const saved = localStorage.getItem('WK_DARK_MODE_' + uId) ?? localStorage.getItem('WK_DARK_MODE_GLOBAL');
+                        this.isDarkMode = saved === '1' || saved === 'true';
+                    } catch(e) {
+                        this.isDarkMode = false;
+                    }
+                    this._syncDarkModeClass();
+                },
+
+                toggleDarkMode() {
+                    this.isDarkMode = !this.isDarkMode;
+                    this._syncDarkModeClass();
+                    try {
+                        const uId = String(this.currentUserId || 'guest');
+                        const val = this.isDarkMode ? '1' : '0';
+                        localStorage.setItem('WK_DARK_MODE_' + uId, val);
+                        localStorage.setItem('WK_DARK_MODE_GLOBAL', val);
+                    } catch(e) {}
+                },
+
+                _syncDarkModeClass() {
+                    if (typeof document === 'undefined') return;
+                    if (this.isDarkMode) {
+                        document.documentElement.classList.add('dark-mode');
+                        if (document.body) document.body.classList.add('dark-mode');
+                    } else {
+                        document.documentElement.classList.remove('dark-mode');
+                        if (document.body) document.body.classList.remove('dark-mode');
+                    }
+                },
+
+                // ==================== ĐỒNG BỘ THANH KÉO NGANG TRÊN / DƯỚI BẢNG CÔNG VIỆC ====================
+                syncHorizontalScroll(key, source, event) {
+                    if (typeof document === 'undefined') return;
+                    const topEl = document.getElementById(key + '-table-top-scroll');
+                    const botEl = document.getElementById(key + '-table-scroll');
+                    if (!topEl || !botEl) return;
+                    if (this._syncingScroll === key) return;
+                    this._syncingScroll = key;
+                    if (source === 'top') {
+                        botEl.scrollLeft = topEl.scrollLeft;
+                    } else {
+                        topEl.scrollLeft = botEl.scrollLeft;
+                    }
+                    requestAnimationFrame(() => { this._syncingScroll = null; });
+                },
+
+                updateTopScrollWidths() {
+                    if (typeof document === 'undefined') return;
+                    ['work', 'personal'].forEach(key => {
+                        const botEl = document.getElementById(key + '-table-scroll');
+                        const innerEl = document.getElementById(key + '-table-top-scroll-inner');
+                        const tblEl = botEl ? botEl.querySelector('table') : null;
+                        if (botEl && innerEl && tblEl) {
+                            const w = Math.max(tblEl.scrollWidth || 0, botEl.scrollWidth || 0);
+                            if (w > 0) innerEl.style.width = w + 'px';
+                        }
+                    });
                 },
 
                 get currentUser() {
@@ -671,6 +740,7 @@ isLoggedIn: false,
                     if (savedTheme && this.themes[savedTheme]) {
                         this.currentTheme = savedTheme;
                     }
+                    if (typeof this.applyDarkMode === 'function') this.applyDarkMode();
                 },
 
                 // QUẢN LÝ ẨN/HIỆN CỘT CHO BẢNG THEO TỪNG TÀI KHOẢN
@@ -783,7 +853,13 @@ isLoggedIn: false,
 
                     this.loadColPreferences();
                     this.applySavedTheme();
-                    this.loadDataFromSheets();
+                    this.applyDarkMode();
+                    if (typeof window !== 'undefined') {
+                        window.addEventListener('resize', () => this.updateTopScrollWidths());
+                    }
+                    this.loadDataFromSheets(() => {
+                        setTimeout(() => this.updateTopScrollWidths(), 150);
+                    });
                     if (typeof this.initProjectsModule === 'function') {
                         this.initProjectsModule();
                     }
@@ -796,8 +872,12 @@ isLoggedIn: false,
                             this.$nextTick(() => { setTimeout(() => { this.renderCharts(); }, 150); });
                         } else if (tab === 'dashboard') {
                             if (typeof this.scheduleDashboardChartsRender === 'function') this.scheduleDashboardChartsRender();
+                        } else if (tab === 'work' || tab === 'personal') {
+                            this.$nextTick(() => { setTimeout(() => this.updateTopScrollWidths(), 80); });
                         }
                     });
+                    this.$watch('workCols', () => { setTimeout(() => this.updateTopScrollWidths(), 50); }, { deep: true });
+                    this.$watch('personalCols', () => { setTimeout(() => this.updateTopScrollWidths(), 50); }, { deep: true });
                     this.$watch('statsSelectedYear', () => {
                         if (this.mainTab === 'stats') setTimeout(() => { this.renderCharts(); }, 50);
                     });
@@ -974,6 +1054,7 @@ isLoggedIn: false,
                                     }
 
                                     self.expandAllTasks();
+                                    setTimeout(() => { if (typeof self.updateTopScrollWidths === 'function') self.updateTopScrollWidths(); }, 120);
                                     if (self.mainTab === 'stats') self.renderCharts();
                                     if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') {
                                         self.scheduleDashboardChartsRender();

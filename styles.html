@@ -226,8 +226,269 @@
             -webkit-user-select: none;
         }
 
+        /* ==================== THANH KÉO NGANG PHÍA TRÊN & CỘT TÊN NHIỆM VỤ CỐ ĐỊNH ==================== */
+        .top-scroll-bar {
+            overflow-x: auto;
+            overflow-y: hidden;
+            height: 14px;
+        }
+        .top-scroll-bar::-webkit-scrollbar {
+            height: 10px;
+        }
+        .top-scroll-bar::-webkit-scrollbar-thumb {
+            background: linear-gradient(90deg, #6366f1 0%, #3b82f6 100%);
+            border-radius: 999px;
+            border: 2px solid transparent;
+            background-clip: content-box;
+        }
+        .top-scroll-bar::-webkit-scrollbar-thumb:hover {
+            background: linear-gradient(90deg, #4f46e5 0%, #2563eb 100%);
+            background-clip: content-box;
+        }
+        .top-scroll-bar::-webkit-scrollbar-track {
+            background-color: #e2e8f0;
+        }
+        .sticky-title-col {
+            position: sticky !important;
+            left: 0 !important;
+            box-shadow: 4px 0 10px -3px rgba(15, 23, 42, 0.14);
+        }
+
+        /* ==================== CHẾ ĐỘ GIAO DIỆN TỐI (DARK MODE CHỐNG MỎI MẮT) ==================== */
+        html.dark-mode,
+        body.dark-mode {
+            background:
+                radial-gradient(circle at 12% 8%, rgba(79, 70, 229, 0.14), transparent 38%),
+                radial-gradient(circle at 88% 12%, rgba(14, 165, 233, 0.10), transparent 36%),
+                linear-gradient(180deg, #090d16 0%, #0f172a 100%) !important;
+            color: #e2e8f0 !important;
+            color-scheme: dark;
+        }
+        body.dark-mode .custom-scroll::-webkit-scrollbar-track,
+        body.dark-mode .top-scroll-bar::-webkit-scrollbar-track {
+            background-color: #1e293b;
+        }
+        body.dark-mode .custom-scroll::-webkit-scrollbar-thumb {
+            background: linear-gradient(180deg, #475569 0%, #334155 100%);
+        }
+        body.dark-mode .top-scroll-bar {
+            background-color: #0f172a !important;
+            border-color: #334155 !important;
+        }
+
+        /* Khung nền trắng / sáng -> chuyển sang nền tối dịu mắt */
+        body.dark-mode .bg-white,
+        body.dark-mode main .bg-white.rounded-xl,
+        body.dark-mode main .bg-white.rounded-2xl,
+        body.dark-mode .card-3d,
+        body.dark-mode .glass-box,
+        body.dark-mode .fixed.inset-0 > .bg-white.rounded-2xl {
+            background: linear-gradient(180deg, #131c2e 0%, #101827 100%) !important;
+            border-color: #293548 !important;
+            color: #e2e8f0 !important;
+            box-shadow:
+                0 12px 28px -10px rgba(0, 0, 0, 0.65),
+                0 0 0 1px rgba(51, 65, 85, 0.55) !important;
+        }
+        body.dark-mode .bg-slate-50,
+        body.dark-mode .bg-slate-50\/70,
+        body.dark-mode .bg-slate-50\/80,
+        body.dark-mode .bg-slate-100,
+        body.dark-mode .bg-slate-100\/80,
+        body.dark-mode .bg-slate-100\/90,
+        body.dark-mode .bg-gray-50,
+        body.dark-mode .bg-gray-100 {
+            background-color: #162033 !important;
+            background-image: none !important;
+            color: #e2e8f0 !important;
+        }
+        body.dark-mode .bg-indigo-50,
+        body.dark-mode .bg-indigo-50\/30,
+        body.dark-mode .bg-indigo-50\/40,
+        body.dark-mode .bg-indigo-50\/50,
+        body.dark-mode .bg-indigo-50\/60,
+        body.dark-mode .bg-indigo-50\/70,
+        body.dark-mode .bg-indigo-50\/80,
+        body.dark-mode .bg-indigo-50\/90 {
+            background-color: rgba(49, 46, 129, 0.35) !important;
+        }
+        body.dark-mode .bg-teal-50,
+        body.dark-mode .bg-teal-50\/40,
+        body.dark-mode .bg-teal-50\/50,
+        body.dark-mode .bg-teal-50\/60,
+        body.dark-mode .bg-emerald-50,
+        body.dark-mode .bg-emerald-50\/40,
+        body.dark-mode .bg-emerald-50\/50,
+        body.dark-mode .bg-emerald-50\/60,
+        body.dark-mode .bg-emerald-50\/80 {
+            background-color: rgba(6, 78, 59, 0.32) !important;
+        }
+        body.dark-mode .bg-sky-50,
+        body.dark-mode .bg-sky-50\/50,
+        body.dark-mode .bg-sky-50\/70,
+        body.dark-mode .bg-blue-50 {
+            background-color: rgba(12, 74, 110, 0.35) !important;
+        }
+        body.dark-mode .bg-amber-50,
+        body.dark-mode .bg-amber-50\/40,
+        body.dark-mode .bg-amber-50\/50,
+        body.dark-mode .bg-amber-50\/60,
+        body.dark-mode .bg-amber-50\/70,
+        body.dark-mode .bg-amber-50\/80 {
+            background-color: rgba(120, 53, 15, 0.32) !important;
+        }
+        body.dark-mode .bg-rose-50,
+        body.dark-mode .bg-rose-50\/40,
+        body.dark-mode .bg-rose-50\/60,
+        body.dark-mode .bg-rose-50\/70 {
+            background-color: rgba(136, 19, 55, 0.34) !important;
+        }
+        body.dark-mode .bg-purple-50,
+        body.dark-mode .bg-purple-50\/20,
+        body.dark-mode .bg-purple-50\/40,
+        body.dark-mode .bg-purple-50\/50,
+        body.dark-mode .bg-purple-50\/70,
+        body.dark-mode .bg-purple-50\/90 {
+            background-color: rgba(88, 28, 135, 0.34) !important;
+        }
+
+        /* Bảng dữ liệu & cột cố định trong Dark Mode */
+        body.dark-mode table thead tr {
+            background: linear-gradient(180deg, #1e293b 0%, #172033 100%) !important;
+            color: #e2e8f0 !important;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.35) !important;
+        }
+        body.dark-mode table tbody {
+            background-color: #0f172a !important;
+        }
+        body.dark-mode table tbody tr:hover {
+            background-color: rgba(51, 65, 85, 0.55) !important;
+        }
+        body.dark-mode table tfoot tr {
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
+        }
+        body.dark-mode th.sticky,
+        body.dark-mode th.sticky-title-col {
+            background-color: #1e293b !important;
+            color: #f1f5f9 !important;
+        }
+        body.dark-mode td.sticky,
+        body.dark-mode td.sticky-title-col {
+            background-color: #111a2c !important;
+        }
+        body.dark-mode tr:hover td.sticky,
+        body.dark-mode tr:hover td.sticky-title-col {
+            background-color: #1e293b !important;
+        }
+        body.dark-mode .sticky-title-col {
+            box-shadow: 4px 0 12px -2px rgba(0, 0, 0, 0.65);
+        }
+
+        /* Chữ & đường viền tương phản cao trong Dark Mode */
+        body.dark-mode .text-slate-900,
+        body.dark-mode .text-slate-800,
+        body.dark-mode .text-gray-900,
+        body.dark-mode .text-gray-800 {
+            color: #f1f5f9 !important;
+        }
+        body.dark-mode .text-slate-700,
+        body.dark-mode .text-gray-700 {
+            color: #cbd5e1 !important;
+        }
+        body.dark-mode .text-slate-600,
+        body.dark-mode .text-slate-500 {
+            color: #94a3b8 !important;
+        }
+        body.dark-mode .text-indigo-950,
+        body.dark-mode .text-indigo-900,
+        body.dark-mode .text-indigo-800,
+        body.dark-mode .text-indigo-700 {
+            color: #a5b4fc !important;
+        }
+        body.dark-mode .text-purple-950,
+        body.dark-mode .text-purple-900,
+        body.dark-mode .text-purple-800,
+        body.dark-mode .text-purple-700 {
+            color: #d8b4fe !important;
+        }
+        body.dark-mode .text-emerald-900,
+        body.dark-mode .text-emerald-800,
+        body.dark-mode .text-emerald-700,
+        body.dark-mode .text-emerald-600,
+        body.dark-mode .text-teal-950,
+        body.dark-mode .text-teal-800,
+        body.dark-mode .text-teal-700 {
+            color: #6ee7b7 !important;
+        }
+        body.dark-mode .text-sky-950,
+        body.dark-mode .text-sky-800,
+        body.dark-mode .text-sky-700,
+        body.dark-mode .text-blue-800,
+        body.dark-mode .text-blue-700 {
+            color: #7dd3fc !important;
+        }
+        body.dark-mode .text-amber-950,
+        body.dark-mode .text-amber-900,
+        body.dark-mode .text-amber-800,
+        body.dark-mode .text-amber-700 {
+            color: #fcd34d !important;
+        }
+        body.dark-mode .text-rose-800,
+        body.dark-mode .text-rose-700,
+        body.dark-mode .text-rose-600 {
+            color: #fda4af !important;
+        }
+        body.dark-mode .border-slate-100,
+        body.dark-mode .border-slate-200,
+        body.dark-mode .border-slate-300,
+        body.dark-mode .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+        body.dark-mode .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+            border-color: #293548 !important;
+        }
+
+        /* Badge giữ độ dễ đọc trong Dark Mode */
+        body.dark-mode .badge-fixed,
+        body.dark-mode .badge-3d {
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+        }
+        body.dark-mode .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.22) !important; border-color: rgba(52, 211, 153, 0.4) !important; }
+        body.dark-mode .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.24) !important; border-color: rgba(129, 140, 248, 0.4) !important; }
+        body.dark-mode .bg-rose-100 { background-color: rgba(244, 63, 94, 0.24) !important; border-color: rgba(251, 113, 133, 0.45) !important; }
+        body.dark-mode .bg-amber-100, body.dark-mode .bg-amber-200 { background-color: rgba(245, 158, 11, 0.24) !important; border-color: rgba(251, 191, 36, 0.45) !important; }
+        body.dark-mode .bg-purple-100 { background-color: rgba(168, 85, 247, 0.24) !important; border-color: rgba(192, 132, 252, 0.45) !important; }
+        body.dark-mode .bg-sky-100 { background-color: rgba(14, 165, 233, 0.24) !important; border-color: rgba(56, 189, 248, 0.45) !important; }
+        body.dark-mode .bg-slate-200 { background-color: rgba(100, 116, 139, 0.3) !important; border-color: rgba(148, 163, 184, 0.4) !important; }
+
+        /* Ô nhập liệu, dropdown, textarea trong Dark Mode */
+        body.dark-mode input:not([type="checkbox"]):not([type="radio"]),
+        body.dark-mode select,
+        body.dark-mode textarea {
+            background-color: #0b1220 !important;
+            color: #f1f5f9 !important;
+            border-color: #3b4a62 !important;
+        }
+        body.dark-mode select option {
+            background-color: #0f172a !important;
+            color: #f1f5f9 !important;
+        }
+        body.dark-mode input::placeholder,
+        body.dark-mode textarea::placeholder {
+            color: #64748b !important;
+        }
+
+        /* Giữ nguyên Banner điều hành nổi bật ở Dark Mode */
+        body.dark-mode .from-indigo-950 {
+            background: linear-gradient(90deg, #1e1b4b 0%, #1e293b 55%, #0c4a6e 100%) !important;
+            border-color: #3730a3 !important;
+        }
+        body.dark-mode header .text-white,
+        body.dark-mode .from-indigo-950 .text-white {
+            color: #ffffff !important;
+        }
+
         @media print {
-            body { background: white !important; }
+            body { background: white !important; color: black !important; }
             header, nav, .no-print { display: none !important; }
             .print-full { width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
         }
