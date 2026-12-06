@@ -211,6 +211,69 @@ login() {
                     }
                 },
 
+                canDeleteDirection(d) {
+                    if (!d || !this.currentUser) return false;
+                    if (this.isAdmin()) return true;
+                    const myName = String(this.currentUser.name || '').trim().toLowerCase();
+                    const dirAuthor = String(d.author || '').trim().toLowerCase();
+                    return myName !== '' && dirAuthor === myName;
+                },
+
+                deleteDirection(d) {
+                    if (!d || !this.currentDirectionTask) return;
+                    this.deleteDirectionFromDashboard(this.currentDirectionTask, d);
+                },
+
+                deleteDirectionFromDashboard(task, d) {
+                    if (!task || !d) return;
+                    if (!this.canDeleteDirection(d)) {
+                        return alert('Chỉ người đã tạo ý kiến chỉ đạo này (hoặc Quản trị viên) mới có quyền xóa!');
+                    }
+                    const preview = String(d.text || '').trim().slice(0, 80);
+                    if (!confirm('Xác nhận XÓA ý kiến chỉ đạo này?\n\n"' + preview + (String(d.text || '').length > 80 ? '...' : '') + '"')) return;
+
+                    const self = this;
+                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self.isLoading = true;
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                self.isLoading = false;
+                                if (res && res.success) {
+                                    task.directionsList = res.directionsList || [];
+                                    if (self.currentDirectionTask && String(self.currentDirectionTask.id) === String(task.id)) {
+                                        self.currentDirectionTask.directionsList = res.directionsList || [];
+                                    }
+                                    if (self.editingDirectionId && String(self.editingDirectionId) === String(d.id)) {
+                                        self.editingDirectionId = null;
+                                        self.newDirectionText = '';
+                                        self.newDirectionDeadline = '';
+                                    }
+                                    if (self.respondingDirectionId && String(self.respondingDirectionId) === String(d.id)) {
+                                        self.respondingDirectionId = null;
+                                    }
+                                    self.loadDataFromSheets(() => {
+                                        self.showToast('Đã xóa ý kiến chỉ đạo thành công!');
+                                    });
+                                } else {
+                                    alert(res?.message || 'Không thể xóa ý kiến chỉ đạo!');
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                alert('Lỗi xóa ý kiến chỉ đạo: ' + (err?.message || err));
+                            })
+                            .deleteDirectionFromSheet(task.id, d.id, self.currentUser);
+                    } else {
+                        const updated = (Array.isArray(task.directionsList) ? task.directionsList : []).filter(x => String(x.id) !== String(d.id));
+                        task.directionsList = updated;
+                        if (self.currentDirectionTask && String(self.currentDirectionTask.id) === String(task.id)) {
+                            self.currentDirectionTask.directionsList = updated;
+                        }
+                        self.workTasks = [...self.workTasks];
+                        self.showToast('Đã xóa ý kiến chỉ đạo!');
+                    }
+                },
+
                 verifyDirectionDone(d) {
                     if (!d || !this.currentDirectionTask) return;
                     if (!confirm('Xác nhận đã hoàn thành thực hiện ý kiến chỉ đạo này?')) return;
@@ -928,10 +991,11 @@ login() {
                     targetDate.setHours(0, 0, 0, 0);
                     const diffDays = Math.round((targetDate - today) / (1000 * 60 * 60 * 24));
                     
+                    const isInactiveStatus = task.status === 'Đã hoàn thành' || task.status === 'Tạm dừng' || task.status === 'Hủy';
                     if (filterVal === 'overdue') {
-                        return diffDays < 0 && task.status !== 'Đã hoàn thành';
+                        return diffDays < 0 && !isInactiveStatus;
                     } else if (filterVal === 'due-soon' || filterVal === 'due_soon') {
-                        return diffDays >= 0 && diffDays <= 5 && task.status !== 'Đã hoàn thành';
+                        return diffDays >= 0 && diffDays <= 5 && !isInactiveStatus;
                     } else if (filterVal === 'today') {
                         return diffDays === 0;
                     } else if (filterVal === 'this-week' || filterVal === 'this_week') {
@@ -1117,7 +1181,7 @@ login() {
                                 if (!isDir) return false;
                             }
                         }
-                        if (this.workFilter.hideCompleted && t.status === 'Đã hoàn thành') return false;
+                        if (this.workFilter.hideCompleted && this.workFilter.status !== 'Đã hoàn thành' && this.workFilter.status !== 'Hủy' && (t.status === 'Đã hoàn thành' || t.status === 'Hủy')) return false;
                         if (this.workFilter.onlyWatched && !this.isTaskWatched(t)) return false;
                         if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter)) return false;
                         if (this.workFilter.status !== 'all' && t.status !== this.workFilter.status) return false;
@@ -1376,14 +1440,14 @@ login() {
                 },
 
                 get currentUserStats() {
-                    const allMyTasks = this.currentUserTasks;
+                    const allMyTasks = this.currentUserTasks.filter(t => t.status !== 'Hủy');
                     const myName = (this.currentUser?.name || '').toLowerCase();
                     let leadCount = 0, collabCount = 0, inProgress = 0, completed = 0, overdue = 0;
                     allMyTasks.forEach(t => {
                         if (String(t.lead || '').toLowerCase().includes(myName)) leadCount++;
                         else collabCount++;
                         if (t.status === 'Đã hoàn thành') completed++;
-                        else if (t.status === 'Chậm tiến độ') overdue++;
+                        else if (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ') overdue++;
                         else inProgress++;
                     });
                     const total = allMyTasks.length;
@@ -1475,9 +1539,9 @@ login() {
                         list = list.filter(t => t.status === f.status);
                     }
 
-                    // 7. Ẩn việc hoàn thành
-                    if (f.hideCompleted) {
-                        list = list.filter(t => t.status !== 'Đã hoàn thành');
+                    // 7. Ẩn việc hoàn thành & Hủy (trừ khi đang chủ động lọc chính trạng thái đó)
+                    if (f.hideCompleted && f.status !== 'Đã hoàn thành' && f.status !== 'Hủy') {
+                        list = list.filter(t => t.status !== 'Đã hoàn thành' && t.status !== 'Hủy');
                     }
 
                     // 8. Đánh dấu theo dõi
@@ -1572,6 +1636,7 @@ login() {
 
                 get baseWorkTasksForStats() {
                     return this.visibleWorkTasks.filter(t => {
+                        if (t.status === 'Hủy') return false;
                         if (this.workFilter.levelFilter === '1') {
                             if (t.parentId) return false;
                         } else if (this.workFilter.levelFilter === '2') {
@@ -1982,14 +2047,14 @@ login() {
                 // ==================== 4 BOX TIÊU ĐIỂM TRÊN CÙNG (MODULE 1) ====================
                 isTaskOverdue(task) {
                     if (!task) return false;
-                    if (task.status === 'Đã hoàn thành') return false;
+                    if (task.status === 'Đã hoàn thành' || task.status === 'Tạm dừng' || task.status === 'Hủy') return false;
                     if (task.status === 'Chậm tiến độ') return true;
                     return this.matchesDeadlineFilter(task, 'overdue');
                 },
 
                 isTaskDueSoon(task) {
                     if (!task) return false;
-                    if (task.status === 'Đã hoàn thành') return false;
+                    if (task.status === 'Đã hoàn thành' || task.status === 'Tạm dừng' || task.status === 'Hủy') return false;
                     return this.matchesDeadlineFilter(task, 'due-soon');
                 },
 
@@ -2288,11 +2353,15 @@ login() {
                     if (s === 'Đã hoàn thành') return 'bg-emerald-100 text-emerald-800 border border-emerald-300';
                     if (s === 'Đang thực hiện') return 'bg-indigo-100 text-indigo-800 border border-indigo-300';
                     if (s === 'Chậm tiến độ') return 'bg-rose-100 text-rose-800 border border-rose-300 font-bold';
+                    if (s === 'Tạm dừng') return 'bg-amber-100 text-amber-800 border border-amber-300 font-bold';
+                    if (s === 'Hủy') return 'bg-slate-200 text-slate-600 border border-slate-300 line-through font-semibold';
                     return 'bg-slate-100 text-slate-700 border border-slate-300';
                 },
 
                 getRowHighlightClass(task) {
                     if (task.status === 'Chậm tiến độ') return 'bg-rose-50/70 border-l-4 border-rose-500';
+                    if (task.status === 'Tạm dừng') return 'bg-amber-50/60 border-l-4 border-amber-400';
+                    if (task.status === 'Hủy') return 'bg-slate-100/80 border-l-4 border-slate-400 opacity-75';
                     return '';
                 },
 
@@ -2441,7 +2510,7 @@ login() {
                 },
 
                 getScopedTasks() {
-                    let source = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
+                    let source = (this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks).filter(t => t.status !== 'Hủy');
                     if (this.statsScope === 'general' && Array.isArray(this.statsAllowedDepartments)) {
                         const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
                         source = source.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
@@ -2665,7 +2734,7 @@ login() {
                     const monthlyInProgress = new Array(12).fill(0);
                     const monthlyOverdue = new Array(12).fill(0);
 
-                    let tasksToAnalyze = this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks;
+                    let tasksToAnalyze = (this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks).filter(t => t.status !== 'Hủy');
                     if (this.statsScope === 'general' && Array.isArray(this.statsAllowedDepartments)) {
                         const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
                         tasksToAnalyze = tasksToAnalyze.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
@@ -3454,7 +3523,7 @@ Bấm Hủy để không xóa.`)) return;
                             { "Cột thông tin": "Trọng số KPI (1-5)", "Hướng dẫn nhập liệu": "Số nguyên từ 1 đến 5 (5 = Rất quan trọng, 4 = Quan trọng, 3 = Bình thường, 2 = Thấp, 1 = Rất thấp)." },
                             { "Cột thông tin": "Hạn hoàn thành (dd/mm/yyyy)", "Hướng dẫn nhập liệu": "Định dạng Ngày/Tháng/Năm (VD: 25/12/2026). Để trống nếu nhiệm vụ không có hạn." },
                             { "Cột thông tin": "Ngày hoàn thành thực tế (dd/mm/yyyy)", "Hướng dẫn nhập liệu": "Tùy chọn, định dạng Ngày/Tháng/Năm (chỉ điền khi nhiệm vụ Đã hoàn thành)." },
-                            { "Cột thông tin": "Trạng thái", "Hướng dẫn nhập liệu": "Chưa bắt đầu; Đang thực hiện; Đã hoàn thành; Chậm tiến độ." }
+                            { "Cột thông tin": "Trạng thái", "Hướng dẫn nhập liệu": "Chưa bắt đầu; Đang thực hiện; Đã hoàn thành; Chậm tiến độ; Tạm dừng; Hủy." }
                         ];
                         const wsGuide = XLSX.utils.json_to_sheet(guideRows);
                         wsGuide['!cols'] = [{ wch: 34 }, { wch: 95 }];

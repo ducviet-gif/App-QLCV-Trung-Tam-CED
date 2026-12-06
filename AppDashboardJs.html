@@ -56,8 +56,8 @@ window.AppDashboardModule = {
     },
 
     get dashboardScopedTasks() {
-        // Dashboard điều hành luôn tính thống nhất trên Nhiệm vụ Cấp 1 để gọn gàng và công bằng giữa các phòng
-        let list = (this.visibleWorkTasks || []).filter(t => !t.parentId);
+        // Dashboard điều hành luôn tính thống nhất trên Nhiệm vụ Cấp 1 (loại trừ nhiệm vụ đã Hủy)
+        let list = (this.visibleWorkTasks || []).filter(t => !t.parentId && t.status !== 'Hủy');
         const f = this.dashboardFilter || {};
 
         if (f.scope === 'managed' && this.dashboardManagedDepts.length > 0) {
@@ -447,12 +447,13 @@ window.AppDashboardModule = {
                 t.collabDepartments.some(cd => String(cd || '').trim().toLowerCase() === dLower)
             ).length;
 
-            let doneOnTime = 0, doneLate = 0, pendingOnTime = 0, pendingOverdue = 0, keyTasks = 0, pendingDirs = 0;
+            let doneOnTime = 0, doneLate = 0, pendingOnTime = 0, pendingOverdue = 0, pausedCount = 0, keyTasks = 0, pendingDirs = 0;
             hostTasks.forEach(t => {
                 if (t.status === 'Đã hoàn thành') {
                     if (this.isTaskCompletedLate(t)) doneLate++;
                     else doneOnTime++;
                 } else {
+                    if (t.status === 'Tạm dừng') pausedCount++;
                     if (this.isTaskOverdue && this.isTaskOverdue(t)) pendingOverdue++;
                     else pendingOnTime++;
                 }
@@ -471,6 +472,7 @@ window.AppDashboardModule = {
             const isManaged = this.dashboardManagedDepts.some(m => m.toLowerCase() === dLower);
 
             const noteParts = [];
+            if (pausedCount > 0) noteParts.push('Tạm dừng: ' + pausedCount);
             if (collabCount > 0) noteParts.push('Phối hợp: ' + collabCount);
             if (pendingDirs > 0) noteParts.push('CĐ chờ: ' + pendingDirs);
 
@@ -607,7 +609,7 @@ window.AppDashboardModule = {
     },
 
     get dashboardCriticalTasks() {
-        const tasks = this.dashboardScopedTasks.filter(t => t.status !== 'Đã hoàn thành');
+        const tasks = this.dashboardScopedTasks.filter(t => t.status !== 'Đã hoàn thành' && t.status !== 'Tạm dừng' && t.status !== 'Hủy');
         const flagged = tasks.filter(t =>
             (this.isTaskOverdue && this.isTaskOverdue(t)) ||
             Number(t.weight) >= 4 ||

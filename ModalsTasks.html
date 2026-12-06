@@ -72,8 +72,11 @@
                                     </span>
                                     <div class="flex items-center gap-2">
                                         <span class="text-[10px] text-slate-400 font-mono" x-text="d.timestamp"></span>
-                                        <template x-if="isAdmin() || currentUser.name === d.author">
-                                            <button @click="startEditDirection(d)" class="text-indigo-600 hover:underline text-[11px] font-bold" title="Sửa ý kiến">Sửa</button>
+                                        <template x-if="canDeleteDirection(d)">
+                                            <div class="inline-flex items-center gap-2">
+                                                <button type="button" @click="startEditDirection(d)" class="text-indigo-600 hover:underline text-[11px] font-bold cursor-pointer" title="Sửa ý kiến">Sửa</button>
+                                                <button type="button" @click="deleteDirection(d)" class="text-rose-600 hover:underline text-[11px] font-bold cursor-pointer" title="Xóa ý kiến chỉ đạo này">Xóa</button>
+                                            </div>
                                         </template>
                                     </div>
                                 </div>
@@ -744,6 +747,8 @@
                             <option value="Đang thực hiện">Đang thực hiện</option>
                             <option value="Đã hoàn thành">Đã hoàn thành</option>
                             <option value="Chậm tiến độ">Chậm tiến độ</option>
+                            <option value="Tạm dừng">Tạm dừng</option>
+                            <option value="Hủy">Hủy</option>
                         </select>
                     </div>
                 </div>

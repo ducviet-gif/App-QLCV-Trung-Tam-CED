@@ -444,6 +444,62 @@ function respondToDirectionInSheet(taskId, directionId, payload, currentUser) {
 }
 
 /**
+ * 3.2. Xóa Ý kiến chỉ đạo (Chỉ người tạo chỉ đạo hoặc Admin mới được phép xóa)
+ */
+function deleteDirectionFromSheet(taskId, directionId, currentUser) {
+  if (!currentUser || !currentUser.name) {
+    throw new Error('Không xác định được tài khoản thực hiện xóa chỉ đạo!');
+  }
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const taskSheet = getTasksSheet(ss);
+  const histSheet = getHistorySheet(ss);
+  const taskRows = taskSheet.getDataRange().getValues();
+  const nowStr = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+  const isAdmin = isAdminRoleServer(currentUser);
+  const uNameLower = String(currentUser.name || '').trim().toLowerCase();
+
+  for (let i = 1; i < taskRows.length; i++) {
+    if (String(taskRows[i][0]) === String(taskId)) {
+      let currentDirections = [];
+      const rawDirections = taskRows[i][17];
+      if (rawDirections && String(rawDirections).trim() !== '') {
+        try { currentDirections = JSON.parse(rawDirections); } catch(e) { currentDirections = []; }
+      }
+
+      const idx = currentDirections.findIndex(d => String(d.id) === String(directionId));
+      if (idx === -1) {
+        return { success: false, message: 'Không tìm thấy ý kiến chỉ đạo cần xóa!' };
+      }
+
+      const targetDir = currentDirections[idx];
+      const authorLower = String(targetDir.author || '').trim().toLowerCase();
+      if (!isAdmin && authorLower !== uNameLower) {
+        throw new Error('Chỉ người đã tạo ý kiến chỉ đạo này (hoặc Quản trị viên) mới có quyền xóa!');
+      }
+
+      currentDirections.splice(idx, 1);
+      taskSheet.getRange(i + 1, 18).setValue(JSON.stringify(currentDirections));
+
+      histSheet.appendRow([
+        String(Date.now()),
+        String(taskId),
+        currentUser.name,
+        currentUser.role,
+        'Xóa ý kiến chỉ đạo',
+        `Đã xóa chỉ đạo của ${targetDir.author || 'Lãnh đạo'}: "${targetDir.text || ''}"`,
+        nowStr,
+        'Quản lý nhiệm vụ'
+      ]);
+
+      SpreadsheetApp.flush();
+      safeInvalidateCacheServer();
+      return { success: true, directionsList: currentDirections };
+    }
+  }
+  return { success: false, message: 'Không tìm thấy nhiệm vụ!' };
+}
+
+/**
  * 4. Bật / Tắt theo dõi nhiệm vụ
  */
 function toggleWatchTaskInSheet(taskId, userId) {

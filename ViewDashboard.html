@@ -497,6 +497,12 @@
                                             <i class="fa-solid fa-check-double mr-0.5"></i>Xác nhận xong
                                         </button>
                                     </template>
+                                    <template x-if="canDeleteDirection(item.direction)">
+                                        <button type="button" @click="deleteDirectionFromDashboard(item.rawTask, item.direction)"
+                                                class="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer transition" title="Xóa ý kiến chỉ đạo đã tạo">
+                                            <i class="fa-solid fa-trash-can mr-0.5"></i>Xóa chỉ đạo
+                                        </button>
+                                    </template>
                                 </div>
                             </td>
                         </tr>
