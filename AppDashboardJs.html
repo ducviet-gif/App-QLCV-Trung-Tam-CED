@@ -314,45 +314,103 @@ window.AppDashboardModule = {
     openStaffStatDetail(staffName, metric) {
         const cleanName = String(staffName || '').trim();
         if (!cleanName) return;
-        const cleanLower = cleanName.toLowerCase();
-        const tasks = this.getScopedTasks ? this.getScopedTasks() : [];
+        const tasks = this.getScopedStaffTasks
+            ? this.getScopedStaffTasks()
+            : (this.getScopedTasks ? this.getScopedTasks() : []);
+        const filteredStaff = this.getScopedStaffFilteredList ? this.getScopedStaffFilteredList() : [];
+        const staffKeySet = new Set(filteredStaff.map(st => String(st.name || '').trim().toLowerCase()).filter(Boolean));
+        const deptScopeLabel = (this.statsStaffDeptFilter && this.statsStaffDeptFilter !== 'all')
+            ? this.statsStaffDeptFilter
+            : 'Toàn phạm vi';
+        const isOverdueFn = (t) => (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ');
 
         let filtered = [];
         let titleLabel = 'Danh sách nhiệm vụ của ' + cleanName;
         let bucketStyle = 'all';
 
-        if (metric === 'lead') {
-            filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower);
-            titleLabel = 'Nhiệm vụ Chủ trì — ' + cleanName;
-            bucketStyle = 'all';
-        } else if (metric === 'collab') {
-            filtered = tasks.filter(t => {
+        if (cleanName === '__ALL__') {
+            if (metric === 'lead' || metric === 'total') {
+                filtered = [...tasks];
+                titleLabel = 'Tổng nhiệm vụ Chủ trì — ' + deptScopeLabel;
+                bucketStyle = 'all';
+            } else if (metric === 'collab') {
+                filtered = tasks.filter(t => {
+                    const leadLower = String(t.lead || '').trim().toLowerCase();
+                    const collabLower = String(t.collab || '').toLowerCase();
+                    if (!collabLower) return false;
+                    for (const stKey of staffKeySet) {
+                        if (collabLower.includes(stKey) && leadLower !== stKey) return true;
+                    }
+                    return false;
+                });
+                titleLabel = 'Các nhiệm vụ có nhân sự Phối hợp — ' + deptScopeLabel;
+                bucketStyle = 'pending_ontime';
+            } else if (metric === 'leadCompleted') {
+                filtered = tasks.filter(t => t.status === 'Đã hoàn thành');
+                titleLabel = 'Tổng nhiệm vụ Đã hoàn thành — ' + deptScopeLabel;
+                bucketStyle = 'done_ontime';
+            } else if (metric === 'overdue') {
+                filtered = tasks.filter(t => isOverdueFn(t));
+                titleLabel = 'Tổng nhiệm vụ Quá hạn — ' + deptScopeLabel;
+                bucketStyle = 'pending_overdue';
+            }
+        } else if (cleanName === '__UNMATCHED__') {
+            const unmatchedTasks = tasks.filter(t => {
                 const leadLower = String(t.lead || '').trim().toLowerCase();
-                return leadLower !== cleanLower && String(t.collab || '').toLowerCase().includes(cleanLower);
+                return !leadLower || !staffKeySet.has(leadLower);
             });
-            titleLabel = 'Nhiệm vụ Phối hợp — ' + cleanName;
-            bucketStyle = 'pending_ontime';
-        } else if (metric === 'total') {
-            filtered = tasks.filter(t =>
-                String(t.lead || '').trim().toLowerCase() === cleanLower ||
-                String(t.collab || '').toLowerCase().includes(cleanLower)
-            );
-            titleLabel = 'Tổng nhiệm vụ (Chủ trì & Phối hợp) — ' + cleanName;
-            bucketStyle = 'all';
-        } else if (metric === 'leadCompleted') {
-            filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower && t.status === 'Đã hoàn thành');
-            titleLabel = 'Nhiệm vụ Đã hoàn thành (Chủ trì) — ' + cleanName;
-            bucketStyle = 'done_ontime';
-        } else if (metric === 'overdue') {
-            filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower && (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ'));
-            titleLabel = 'Nhiệm vụ Quá hạn (Chủ trì) — ' + cleanName;
-            bucketStyle = 'pending_overdue';
+            if (metric === 'leadCompleted') {
+                filtered = unmatchedTasks.filter(t => t.status === 'Đã hoàn thành');
+                titleLabel = 'Nhiệm vụ Đã hoàn thành — Chưa phân công / Ngoài danh sách phòng';
+                bucketStyle = 'done_ontime';
+            } else if (metric === 'overdue') {
+                filtered = unmatchedTasks.filter(t => isOverdueFn(t));
+                titleLabel = 'Nhiệm vụ Quá hạn — Chưa phân công / Ngoài danh sách phòng';
+                bucketStyle = 'pending_overdue';
+            } else if (metric === 'collab') {
+                filtered = [];
+                titleLabel = 'Nhiệm vụ Phối hợp — Chưa phân công / Ngoài danh sách phòng';
+                bucketStyle = 'pending_ontime';
+            } else {
+                filtered = unmatchedTasks;
+                titleLabel = 'Nhiệm vụ chưa rõ / Chủ trì ngoài danh sách phòng (' + deptScopeLabel + ')';
+                bucketStyle = 'done_late';
+            }
+        } else {
+            const cleanLower = cleanName.toLowerCase();
+            if (metric === 'lead') {
+                filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower);
+                titleLabel = 'Nhiệm vụ Chủ trì — ' + cleanName;
+                bucketStyle = 'all';
+            } else if (metric === 'collab') {
+                filtered = tasks.filter(t => {
+                    const leadLower = String(t.lead || '').trim().toLowerCase();
+                    return leadLower !== cleanLower && String(t.collab || '').toLowerCase().includes(cleanLower);
+                });
+                titleLabel = 'Nhiệm vụ Phối hợp — ' + cleanName;
+                bucketStyle = 'pending_ontime';
+            } else if (metric === 'total') {
+                filtered = tasks.filter(t =>
+                    String(t.lead || '').trim().toLowerCase() === cleanLower ||
+                    String(t.collab || '').toLowerCase().includes(cleanLower)
+                );
+                titleLabel = 'Tổng nhiệm vụ (Chủ trì & Phối hợp) — ' + cleanName;
+                bucketStyle = 'all';
+            } else if (metric === 'leadCompleted') {
+                filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower && t.status === 'Đã hoàn thành');
+                titleLabel = 'Nhiệm vụ Đã hoàn thành (Chủ trì) — ' + cleanName;
+                bucketStyle = 'done_ontime';
+            } else if (metric === 'overdue') {
+                filtered = tasks.filter(t => String(t.lead || '').trim().toLowerCase() === cleanLower && isOverdueFn(t));
+                titleLabel = 'Nhiệm vụ Quá hạn (Chủ trì) — ' + cleanName;
+                bucketStyle = 'pending_overdue';
+            }
         }
 
         this.reportDrilldownTitle = titleLabel;
-        this.reportDrilldownDept = 'ALL';
+        this.reportDrilldownDept = (this.statsStaffDeptFilter && this.statsStaffDeptFilter !== 'all') ? this.statsStaffDeptFilter : 'ALL';
         this.reportDrilldownBucket = bucketStyle;
-        this.reportDrilldownSubtitle = 'Năng suất nhân sự (' + (this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2') + ') • ' + filtered.length + ' nhiệm vụ';
+        this.reportDrilldownSubtitle = 'Năng suất nhân sự • ' + deptScopeLabel + ' (' + (this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2') + ') • ' + filtered.length + ' nhiệm vụ';
         this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
         this.showReportDrilldownModal = true;
     },

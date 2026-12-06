@@ -1489,11 +1489,14 @@
 
                     <!-- BẢNG NĂNG SUẤT NHÂN SỰ (ĐƯỢC ĐẶT LÊN TRÊN THEO YÊU CẦU) -->
                     <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
-                            <h3 class="text-sm font-bold text-slate-800 uppercase flex items-center gap-2">
-                                <i class="fa-solid fa-users text-indigo-600"></i>
-                                <span>Bảng Năng Suất Nhân Sự (Tách Việc Chủ Trì / Phối Hợp)</span>
-                            </h3>
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
+                            <div>
+                                <h3 class="text-sm font-bold text-slate-800 uppercase flex items-center gap-2">
+                                    <i class="fa-solid fa-users text-indigo-600"></i>
+                                    <span>Bảng Năng Suất Nhân Sự (Tách Việc Chủ Trì / Phối Hợp)</span>
+                                </h3>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Cột <strong>Chủ trì</strong> đối chiếu 1–1 với tổng số nhiệm vụ của phòng ở bảng trên • Cột <strong>Tổng việc</strong> tính theo tổng lượt tham gia (Chủ trì + Phối hợp)</p>
+                            </div>
                             <div class="flex items-center gap-2" x-show="statsAllowedDepartments.length > 1">
                                 <label class="text-xs font-bold text-teal-800">Lọc theo Phòng Ban:</label>
                                 <select x-model="statsStaffDeptFilter" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs font-semibold bg-white text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500">
@@ -1521,30 +1524,54 @@
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
-                                    <template x-for="(staff, idx) in getScopedStaffStatistics()" :key="staff.name">
-                                        <tr class="hover:bg-slate-50 transition" :class="staff.name === currentUser.name ? 'bg-indigo-50/50 font-semibold' : ''">
-                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="idx + 1"></td>
-                                            <td class="p-2.5 font-bold text-slate-800" x-text="staff.name"></td>
-                                            <td class="p-2.5 text-slate-600" x-text="staff.role + ' - ' + staff.dept"></td>
+                                    <template x-for="(staff, idx) in getScopedStaffStatistics()" :key="staff.isUnmatched ? '__UNMATCHED__' : staff.name">
+                                        <tr class="hover:bg-slate-50 transition" :class="staff.isUnmatched ? 'bg-amber-50/80 border-t border-amber-200' : (staff.name === currentUser.name ? 'bg-indigo-50/50 font-semibold' : '')">
+                                            <td class="p-2.5 text-center font-bold text-slate-400" x-text="staff.isUnmatched ? '!' : (idx + 1)"></td>
+                                            <td class="p-2.5 font-bold" :class="staff.isUnmatched ? 'text-amber-900' : 'text-slate-800'">
+                                                <span x-text="staff.name"></span>
+                                                <template x-if="staff.isUnmatched">
+                                                    <span class="ml-1.5 inline-block text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 px-1.5 py-0.2 rounded-full">Cần rà soát</span>
+                                                </template>
+                                            </td>
+                                            <td class="p-2.5" :class="staff.isUnmatched ? 'text-amber-700 italic' : 'text-slate-600'" x-text="staff.role + ' - ' + staff.dept"></td>
                                             <td class="p-2.5 text-center">
-                                                <button type="button" @click="openStaffStatDetail(staff.name, 'lead')" class="font-black text-indigo-700 hover:underline px-1.5 py-0.5 rounded hover:bg-indigo-100 cursor-pointer" title="Xem danh sách việc Chủ trì" x-text="staff.leadCount"></button>
+                                                <button type="button" @click="openStaffStatDetail(staff.isUnmatched ? '__UNMATCHED__' : staff.name, 'lead')" class="font-black text-indigo-700 hover:underline px-1.5 py-0.5 rounded hover:bg-indigo-100 cursor-pointer" title="Xem danh sách việc Chủ trì" x-text="staff.leadCount"></button>
                                             </td>
                                             <td class="p-2.5 text-center">
-                                                <button type="button" @click="openStaffStatDetail(staff.name, 'collab')" class="font-bold text-sky-700 hover:underline px-1.5 py-0.5 rounded hover:bg-sky-100 cursor-pointer" title="Xem danh sách việc Phối hợp" x-text="staff.collabCount"></button>
+                                                <button type="button" @click="openStaffStatDetail(staff.isUnmatched ? '__UNMATCHED__' : staff.name, 'collab')" class="font-bold text-sky-700 hover:underline px-1.5 py-0.5 rounded hover:bg-sky-100 cursor-pointer" title="Xem danh sách việc Phối hợp" x-text="staff.collabCount"></button>
                                             </td>
                                             <td class="p-2.5 text-center">
-                                                <button type="button" @click="openStaffStatDetail(staff.name, 'total')" class="font-black text-slate-800 hover:underline px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Xem tổng số việc" x-text="staff.total"></button>
+                                                <button type="button" @click="openStaffStatDetail(staff.isUnmatched ? '__UNMATCHED__' : staff.name, 'total')" class="font-black text-slate-800 hover:underline px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Xem tổng số việc" x-text="staff.total"></button>
                                             </td>
                                             <td class="p-2.5 text-center">
-                                                <button type="button" @click="openStaffStatDetail(staff.name, 'leadCompleted')" class="font-bold text-emerald-600 hover:underline px-1.5 py-0.5 rounded hover:bg-emerald-100 cursor-pointer" title="Xem việc đã hoàn thành (Chủ trì)" x-text="staff.leadCompleted"></button>
+                                                <button type="button" @click="openStaffStatDetail(staff.isUnmatched ? '__UNMATCHED__' : staff.name, 'leadCompleted')" class="font-bold text-emerald-600 hover:underline px-1.5 py-0.5 rounded hover:bg-emerald-100 cursor-pointer" title="Xem việc đã hoàn thành (Chủ trì)" x-text="staff.leadCompleted"></button>
                                             </td>
                                             <td class="p-2.5 text-center">
-                                                <button type="button" @click="openStaffStatDetail(staff.name, 'overdue')" class="font-bold hover:underline px-1.5 py-0.5 rounded hover:bg-rose-100 cursor-pointer" :class="staff.overdue > 0 ? 'text-rose-600 font-black' : 'text-slate-400'" title="Xem việc quá hạn (Chủ trì)" x-text="staff.overdue"></button>
+                                                <button type="button" @click="openStaffStatDetail(staff.isUnmatched ? '__UNMATCHED__' : staff.name, 'overdue')" class="font-bold hover:underline px-1.5 py-0.5 rounded hover:bg-rose-100 cursor-pointer" :class="staff.overdue > 0 ? 'text-rose-600 font-black' : 'text-slate-400'" title="Xem việc quá hạn (Chủ trì)" x-text="staff.overdue"></button>
                                             </td>
                                             <td class="p-2.5 text-center font-bold text-emerald-700" x-text="staff.leadRate + '%'"></td>
                                         </tr>
                                     </template>
                                 </tbody>
+                                <tfoot x-show="getScopedStaffStatistics().length > 0">
+                                    <tr class="bg-indigo-50/80 font-black text-slate-900 border-t-2 border-indigo-200">
+                                        <td colspan="3" class="p-2.5 text-right uppercase">Tổng cộng:</td>
+                                        <td class="p-2.5 text-center">
+                                            <button type="button" @click="openStaffStatDetail('__ALL__', 'lead')" class="font-black text-indigo-800 hover:underline px-1.5 py-0.5 rounded hover:bg-indigo-100 cursor-pointer" title="Xem toàn bộ nhiệm vụ Chủ trì trong phạm vi" x-text="getScopedStaffTotals().leadCount"></button>
+                                        </td>
+                                        <td class="p-2.5 text-center">
+                                            <button type="button" @click="openStaffStatDetail('__ALL__', 'collab')" class="font-bold text-sky-700 hover:underline px-1.5 py-0.5 rounded hover:bg-sky-100 cursor-pointer" title="Xem các nhiệm vụ có nhân sự Phối hợp" x-text="getScopedStaffTotals().collabCount"></button>
+                                        </td>
+                                        <td class="p-2.5 text-center text-slate-900" title="Tổng lượt tham gia (Chủ trì + Phối hợp)" x-text="getScopedStaffTotals().total"></td>
+                                        <td class="p-2.5 text-center">
+                                            <button type="button" @click="openStaffStatDetail('__ALL__', 'leadCompleted')" class="font-bold text-emerald-700 hover:underline px-1.5 py-0.5 rounded hover:bg-emerald-100 cursor-pointer" title="Xem toàn bộ nhiệm vụ Đã hoàn thành" x-text="getScopedStaffTotals().leadCompleted"></button>
+                                        </td>
+                                        <td class="p-2.5 text-center">
+                                            <button type="button" @click="openStaffStatDetail('__ALL__', 'overdue')" class="font-bold hover:underline px-1.5 py-0.5 rounded hover:bg-rose-100 cursor-pointer" :class="getScopedStaffTotals().overdue > 0 ? 'text-rose-600 font-black' : 'text-slate-500'" title="Xem toàn bộ nhiệm vụ Quá hạn" x-text="getScopedStaffTotals().overdue"></button>
+                                        </td>
+                                        <td class="p-2.5 text-center font-black text-emerald-700" x-text="getScopedStaffTotals().leadRate + '%'"></td>
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
                     </div>

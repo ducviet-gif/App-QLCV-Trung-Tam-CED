@@ -316,7 +316,56 @@
         </div>
     </div>
 
-    <!-- 4. BẢNG THEO DÕI THỰC HIỆN Ý KIẾN CHỈ ĐẠO CỦA BAN GIÁM ĐỐC -->
+    <!-- 4. NHIỆM VỤ TRỌNG ĐIỂM / QUÁ HẠN CẦN LƯU Ý (CẤP 1) -->
+    <div class="card-3d rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between pb-2.5 border-b border-slate-200/80">
+            <h3 class="text-sm font-black text-rose-800 uppercase flex items-center gap-2">
+                <i class="fa-solid fa-fire text-rose-600"></i>
+                <span>Nhiệm Vụ Trọng Điểm / Quá Hạn Cần Lưu Ý (Cấp 1)</span>
+            </h3>
+            <button type="button" @click="jumpToDepartmentTasks('all', 'overdue')" class="text-xs font-bold text-indigo-600 hover:underline cursor-pointer">
+                Xem tất cả &rarr;
+            </button>
+        </div>
+
+        <div class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
+            <template x-for="task in dashboardCriticalTasks" :key="task.id">
+                <div class="p-3 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-rose-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
+                    <div class="min-w-0 flex-grow">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <template x-if="isTaskOverdue(task)">
+                                <span class="bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-black px-2 py-0.2 rounded-full" x-text="'Trễ ' + getOverdueDays(task) + ' ngày'"></span>
+                            </template>
+                            <span class="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold px-2 py-0.2 rounded-full" x-text="(task.weight || 3) + ' ⭐'"></span>
+                            <span class="bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold px-2 py-0.2 rounded-full" x-text="task.department"></span>
+                            <span class="text-[11px] text-slate-500 font-semibold" x-text="'Chủ trì: ' + (task.lead || '-')"></span>
+                        </div>
+                        <div class="font-bold text-xs text-slate-900 mt-1 leading-snug" x-text="task.title"></div>
+                        <template x-if="task.issues">
+                            <div class="text-[11px] text-rose-600 mt-0.5 line-clamp-1">
+                                <i class="fa-solid fa-circle-exclamation mr-1"></i>
+                                <span x-text="'Vướng mắc: ' + task.issues"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded-lg" x-text="formatDateDisplay(task.deadline) || 'Không hạn'"></span>
+                        <button type="button" @click="openDirectionModal(task)"
+                                class="btn-3d bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" title="Ghi ý kiến chỉ đạo">
+                            <i class="fa-solid fa-comment-dots mr-1"></i>Chỉ đạo
+                        </button>
+                    </div>
+                </div>
+            </template>
+            <template x-if="dashboardCriticalTasks.length === 0">
+                <div class="p-6 text-center text-emerald-700 bg-emerald-50/50 rounded-xl border border-emerald-200 text-xs font-semibold">
+                    <i class="fa-solid fa-circle-check mr-1.5"></i>Hiện không có nhiệm vụ quá hạn hoặc trọng điểm nào đang gặp vướng mắc!
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- 5. BẢNG THEO DÕI THỰC HIỆN Ý KIẾN CHỈ ĐẠO CỦA BAN GIÁM ĐỐC -->
     <div id="bgd-directions-panel" class="card-3d rounded-2xl p-4 sm:p-5 space-y-3">
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
             <div class="flex items-center gap-2.5">
@@ -462,119 +511,4 @@
         </div>
     </div>
 
-    <!-- 5. CẢNH BÁO VIỆC TRỌNG ĐIỂM / QUÁ HẠN & ĐIỂM TIN NHANH LIÊN PHÂN HỆ -->
-    <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <!-- Việc trọng điểm / quá hạn cần BGĐ lưu ý (8 cột) -->
-        <div class="xl:col-span-8 card-3d rounded-2xl p-4 sm:p-5 space-y-3">
-            <div class="flex items-center justify-between pb-2.5 border-b border-slate-200/80">
-                <h3 class="text-sm font-black text-rose-800 uppercase flex items-center gap-2">
-                    <i class="fa-solid fa-fire text-rose-600"></i>
-                    <span>Nhiệm Vụ Trọng Điểm / Quá Hạn Cần Lưu Ý (Cấp 1)</span>
-                </h3>
-                <button type="button" @click="jumpToDepartmentTasks('all', 'overdue')" class="text-xs font-bold text-indigo-600 hover:underline cursor-pointer">
-                    Xem tất cả &rarr;
-                </button>
-            </div>
-
-            <div class="space-y-2 max-h-72 overflow-y-auto custom-scroll pr-1">
-                <template x-for="task in dashboardCriticalTasks" :key="task.id">
-                    <div class="p-3 rounded-xl border border-slate-200/90 bg-white/90 hover:bg-rose-50/40 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-2xs">
-                        <div class="min-w-0 flex-grow">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <template x-if="isTaskOverdue(task)">
-                                    <span class="bg-rose-100 text-rose-700 border border-rose-300 text-[10px] font-black px-2 py-0.2 rounded-full" x-text="'Trễ ' + getOverdueDays(task) + ' ngày'"></span>
-                                </template>
-                                <span class="bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold px-2 py-0.2 rounded-full" x-text="(task.weight || 3) + ' ⭐'"></span>
-                                <span class="bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold px-2 py-0.2 rounded-full" x-text="task.department"></span>
-                                <span class="text-[11px] text-slate-500 font-semibold" x-text="'Chủ trì: ' + (task.lead || '-')"></span>
-                            </div>
-                            <div class="font-bold text-xs text-slate-900 mt-1 leading-snug" x-text="task.title"></div>
-                            <template x-if="task.issues">
-                                <div class="text-[11px] text-rose-600 mt-0.5 line-clamp-1">
-                                    <i class="fa-solid fa-circle-exclamation mr-1"></i>
-                                    <span x-text="'Vướng mắc: ' + task.issues"></span>
-                                </div>
-                            </template>
-                        </div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <span class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-1 rounded-lg" x-text="formatDateDisplay(task.deadline) || 'Không hạn'"></span>
-                            <button type="button" @click="openDirectionModal(task)"
-                                    class="btn-3d bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer" title="Ghi ý kiến chỉ đạo">
-                                <i class="fa-solid fa-comment-dots mr-1"></i>Chỉ đạo
-                            </button>
-                        </div>
-                    </div>
-                </template>
-                <template x-if="dashboardCriticalTasks.length === 0">
-                    <div class="p-6 text-center text-emerald-700 bg-emerald-50/50 rounded-xl border border-emerald-200 text-xs font-semibold">
-                        <i class="fa-solid fa-circle-check mr-1.5"></i>Hiện không có nhiệm vụ quá hạn hoặc trọng điểm nào đang gặp vướng mắc!
-                    </div>
-                </template>
-            </div>
-        </div>
-
-        <!-- Điểm tin nhanh Liên phân hệ (4 cột) -->
-        <div class="xl:col-span-4 card-3d rounded-2xl p-4 sm:p-5 space-y-3">
-            <h3 class="text-sm font-black text-slate-800 uppercase flex items-center gap-2 pb-2.5 border-b border-slate-200/80">
-                <i class="fa-solid fa-cubes text-indigo-600"></i>
-                <span>Điểm Tin Nhanh Các Phân Hệ</span>
-            </h3>
-
-            <div class="space-y-2.5">
-                <template x-if="hasMenuAccess('contracts')">
-                    <div @click="mainTab = 'contracts'" class="p-3 rounded-xl bg-gradient-to-r from-indigo-50 to-white border border-indigo-200 hover:border-indigo-400 cursor-pointer transition flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-3">
-                            <div class="icon-orb-3d w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-700 text-white flex items-center justify-center shrink-0">
-                                <i class="fa-solid fa-file-contract"></i>
-                            </div>
-                            <div>
-                                <div class="text-xs font-black text-indigo-950">4. Quản Lý Hợp Đồng</div>
-                                <div class="text-[11px] text-slate-600 mt-0.5">
-                                    <strong x-text="dashboardCrossModuleSummary.contractsCount"></strong> HĐ • Sắp hết hạn: <strong class="text-rose-600" x-text="dashboardCrossModuleSummary.contractsExpiring"></strong>
-                                </div>
-                                <div class="text-[11px] font-bold text-indigo-700" x-text="'Tổng Đầu ra: ' + formatExportNumber(dashboardCrossModuleSummary.contractsOutValue) + ' đ'"></div>
-                            </div>
-                        </div>
-                        <i class="fa-solid fa-chevron-right text-indigo-400 text-xs"></i>
-                    </div>
-                </template>
-
-                <template x-if="hasMenuAccess('enrollment')">
-                    <div @click="mainTab = 'enrollment'" class="p-3 rounded-xl bg-gradient-to-r from-teal-50 to-white border border-teal-200 hover:border-teal-400 cursor-pointer transition flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-3">
-                            <div class="icon-orb-3d w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-emerald-600 text-white flex items-center justify-center shrink-0">
-                                <i class="fa-solid fa-graduation-cap"></i>
-                            </div>
-                            <div>
-                                <div class="text-xs font-black text-teal-950">5. HĐ Tuyển Sinh</div>
-                                <div class="text-[11px] text-slate-600 mt-0.5">
-                                    Bản cứng: <strong class="text-emerald-700" x-text="dashboardCrossModuleSummary.tsHardReceived + '/' + dashboardCrossModuleSummary.tsTotal"></strong> trường
-                                </div>
-                                <div class="text-[11px] font-bold text-teal-700" x-text="'Đã bàn giao: ' + dashboardCrossModuleSummary.tsBkHanded + ' trường'"></div>
-                            </div>
-                        </div>
-                        <i class="fa-solid fa-chevron-right text-teal-400 text-xs"></i>
-                    </div>
-                </template>
-
-                <template x-if="hasMenuAccess('projects')">
-                    <div @click="mainTab = 'projects'" class="p-3 rounded-xl bg-gradient-to-r from-sky-50 to-white border border-sky-200 hover:border-sky-400 cursor-pointer transition flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-3">
-                            <div class="icon-orb-3d w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 text-white flex items-center justify-center shrink-0">
-                                <i class="fa-solid fa-diagram-project"></i>
-                            </div>
-                            <div>
-                                <div class="text-xs font-black text-sky-950">6. Dự Án CNTT</div>
-                                <div class="text-[11px] text-slate-600 mt-0.5">
-                                    <strong class="text-sky-700" x-text="dashboardCrossModuleSummary.projectsCount"></strong> dự án • <strong class="text-indigo-700" x-text="dashboardCrossModuleSummary.packagesCount"></strong> gói thầu
-                                </div>
-                                <div class="text-[11px] font-bold text-sky-700">Theo dõi tiến độ NĐ 349/2026</div>
-                            </div>
-                        </div>
-                        <i class="fa-solid fa-chevron-right text-sky-400 text-xs"></i>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
 </div>

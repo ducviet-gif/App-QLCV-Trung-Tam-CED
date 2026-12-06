@@ -2478,7 +2478,7 @@ login() {
                     switch (metric) {
                         case 'completed': return tasks.filter(t => t.status === 'Đã hoàn thành').length;
                         case 'inProgress': return tasks.filter(t => t.status === 'Đang thực hiện').length;
-                        case 'overdue': return tasks.filter(t => t.status === 'Chậm tiến độ').length;
+                        case 'overdue': return tasks.filter(t => this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ').length;
                         case 'issues': return tasks.filter(t => t.issues && String(t.issues).trim() !== '').length;
                         case 'highlight': return tasks.filter(t => t.workType === 'Nhiệm vụ Cục').length;
                         default: return tasks.length;
@@ -2512,7 +2512,7 @@ login() {
                             result = tasks.filter(t => t.status === 'Đang thực hiện');
                             break;
                         case 'overdue':
-                            result = tasks.filter(t => t.status === 'Chậm tiến độ');
+                            result = tasks.filter(t => this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ');
                             break;
                         case 'issues':
                             result = tasks.filter(t => t.issues && String(t.issues).trim() !== '');
@@ -2542,39 +2542,108 @@ login() {
                     return result;
                 },
 
-                getScopedStaffStatistics() {
-                    const tasks = this.getScopedTasks();
-                    const staffMap = {};
+                getScopedStaffFilteredList() {
                     const allowedDeptsLower = (this.statsAllowedDepartments || []).map(d => String(d || '').trim().toLowerCase());
-                    const filteredStaff = this.operationalStaff.filter(st => {
-                        const stDept = (st.dept || '').trim().toLowerCase();
+                    const filterDeptLower = String(this.statsStaffDeptFilter || 'all').trim().toLowerCase();
+                    return (this.operationalStaff || []).filter(st => {
+                        const stDept = String(st.dept || '').trim().toLowerCase();
                         if (allowedDeptsLower.length > 0 && !allowedDeptsLower.includes(stDept)) return false;
-                        if (this.statsStaffDeptFilter === 'all') return true;
-                        return stDept === this.statsStaffDeptFilter.trim().toLowerCase();
+                        if (filterDeptLower === 'all') return true;
+                        return stDept === filterDeptLower;
                     });
+                },
+
+                getScopedStaffTasks() {
+                    const tasks = this.getScopedTasks();
+                    const filterDeptLower = String(this.statsStaffDeptFilter || 'all').trim().toLowerCase();
+                    if (filterDeptLower === 'all') return tasks;
+                    return tasks.filter(t => String(t.department || '').trim().toLowerCase() === filterDeptLower);
+                },
+
+                getScopedStaffStatistics() {
+                    const tasks = this.getScopedStaffTasks();
+                    const filteredStaff = this.getScopedStaffFilteredList();
+                    const staffByLower = {};
+                    const orderedKeys = [];
                     filteredStaff.forEach(st => {
-                        staffMap[st.name] = { name: st.name, role: st.role, dept: st.dept, leadCount: 0, collabCount: 0, total: 0, leadCompleted: 0, overdue: 0, leadRate: 0 };
+                        const key = String(st.name || '').trim().toLowerCase();
+                        if (!key || staffByLower[key]) return;
+                        staffByLower[key] = {
+                            name: String(st.name || '').trim(),
+                            role: st.role,
+                            dept: st.dept,
+                            isUnmatched: false,
+                            leadCount: 0,
+                            collabCount: 0,
+                            total: 0,
+                            leadCompleted: 0,
+                            overdue: 0,
+                            leadRate: 0
+                        };
+                        orderedKeys.push(key);
                     });
+
+                    const unmatchedRow = {
+                        name: 'Chưa phân công / Chủ trì ngoài danh sách phòng',
+                        role: 'Cần rà soát lại chủ trì',
+                        dept: (this.statsStaffDeptFilter && this.statsStaffDeptFilter !== 'all') ? this.statsStaffDeptFilter : 'Toàn phạm vi',
+                        isUnmatched: true,
+                        leadCount: 0,
+                        collabCount: 0,
+                        total: 0,
+                        leadCompleted: 0,
+                        overdue: 0,
+                        leadRate: 0
+                    };
+
                     tasks.forEach(t => {
-                        const leadName = (t.lead || '').trim();
-                        if (leadName && staffMap[leadName]) {
-                            staffMap[leadName].leadCount++;
-                            staffMap[leadName].total++;
-                            if (t.status === 'Đã hoàn thành') staffMap[leadName].leadCompleted++;
-                            if (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ') staffMap[leadName].overdue++;
+                        const leadLower = String(t.lead || '').trim().toLowerCase();
+                        const isDone = t.status === 'Đã hoàn thành';
+                        const isOverdue = this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ';
+
+                        if (leadLower && staffByLower[leadLower]) {
+                            const row = staffByLower[leadLower];
+                            row.leadCount++;
+                            row.total++;
+                            if (isDone) row.leadCompleted++;
+                            if (isOverdue) row.overdue++;
+                        } else {
+                            unmatchedRow.leadCount++;
+                            unmatchedRow.total++;
+                            if (isDone) unmatchedRow.leadCompleted++;
+                            if (isOverdue) unmatchedRow.overdue++;
                         }
+
                         if (t.collab) {
-                            filteredStaff.forEach(st => {
-                                if (t.collab.toLowerCase().includes(st.name.toLowerCase()) && (!leadName || leadName.toLowerCase() !== st.name.toLowerCase())) {
-                                    staffMap[st.name].collabCount++;
-                                    staffMap[st.name].total++;
+                            const collabLower = String(t.collab || '').toLowerCase();
+                            orderedKeys.forEach(stKey => {
+                                if (collabLower.includes(stKey) && leadLower !== stKey) {
+                                    staffByLower[stKey].collabCount++;
+                                    staffByLower[stKey].total++;
                                 }
                             });
                         }
                     });
-                    const list = Object.values(staffMap);
-                    list.forEach(i => i.leadRate = i.leadCount > 0 ? Math.round((i.leadCompleted / i.leadCount) * 100) : 0);
+
+                    const list = orderedKeys.map(k => staffByLower[k]);
+                    if (unmatchedRow.leadCount > 0) {
+                        list.push(unmatchedRow);
+                    }
+                    list.forEach(i => {
+                        i.leadRate = i.leadCount > 0 ? Math.round((i.leadCompleted / i.leadCount) * 100) : 0;
+                    });
                     return list;
+                },
+
+                getScopedStaffTotals() {
+                    const list = this.getScopedStaffStatistics();
+                    const leadCount = list.reduce((s, r) => s + r.leadCount, 0);
+                    const collabCount = list.reduce((s, r) => s + r.collabCount, 0);
+                    const total = list.reduce((s, r) => s + r.total, 0);
+                    const leadCompleted = list.reduce((s, r) => s + r.leadCompleted, 0);
+                    const overdue = list.reduce((s, r) => s + r.overdue, 0);
+                    const leadRate = leadCount > 0 ? Math.round((leadCompleted / leadCount) * 100) : 0;
+                    return { leadCount, collabCount, total, leadCompleted, overdue, leadRate };
                 },
 
                 renderCharts() {
@@ -2614,7 +2683,7 @@ login() {
 
                             if (info.year === targetYear) {
                                 if (t.status === 'Đã hoàn thành') monthlyCompleted[m]++;
-                                else if (t.status === 'Chậm tiến độ') monthlyOverdue[m]++;
+                                else if (this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ') monthlyOverdue[m]++;
                                 else monthlyInProgress[m]++;
                             }
                         }
