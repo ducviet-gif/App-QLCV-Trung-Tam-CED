@@ -1428,13 +1428,9 @@ login() {
                     if (!myName) return [];
                     return this.visibleWorkTasks.filter(t =>
                         String(t.lead || '').toLowerCase().includes(myName) ||
-                        String(t.collab || '').toLowerCase().includes(myName) ||
-                        String(t.assignedBy || '').trim().toLowerCase() === myName
+                        String(t.collab || '').toLowerCase().includes(myName)
                     ).map(t => {
-                        let roleTag = 'Phối hợp';
-                        if (String(t.lead || '').toLowerCase().includes(myName)) roleTag = 'Chủ trì';
-                        else if (String(t.collab || '').toLowerCase().includes(myName)) roleTag = 'Phối hợp';
-                        else if (String(t.assignedBy || '').trim().toLowerCase() === myName) roleTag = 'Giao việc';
+                        const roleTag = String(t.lead || '').toLowerCase().includes(myName) ? 'Chủ trì' : 'Phối hợp';
                         return { ...t, userRoleInTask: roleTag };
                     });
                 },
@@ -1507,16 +1503,13 @@ login() {
                         list = list.filter(t => !!t.parentId);
                     }
 
-                    // 2. Vai trò (Chủ trì / Phối hợp / Giao việc)
+                    // 2. Vai trò (Chủ trì / Phối hợp)
                     if (f.roleFilter === 'lead') {
                         const myName = (this.currentUser?.name || '').toLowerCase();
                         list = list.filter(t => String(t.lead || '').toLowerCase().includes(myName));
                     } else if (f.roleFilter === 'collab') {
                         const myName = (this.currentUser?.name || '').toLowerCase();
                         list = list.filter(t => !String(t.lead || '').toLowerCase().includes(myName) && String(t.collab || '').toLowerCase().includes(myName));
-                    } else if (f.roleFilter === 'assigned') {
-                        const myName = (this.currentUser?.name || '').trim().toLowerCase();
-                        list = list.filter(t => String(t.assignedBy || '').trim().toLowerCase() === myName);
                     }
 
                     // 3. Phòng ban
