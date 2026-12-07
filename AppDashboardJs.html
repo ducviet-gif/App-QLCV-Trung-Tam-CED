@@ -777,6 +777,10 @@ window.AppDashboardModule = {
             const dInProg = rows.map(r => Number(r.inProgress) || 0);
             const dOverdue = rows.map(r => Number(r.overdue) || 0);
 
+            const isDark = !!this.isDarkMode;
+            const chartText = isDark ? '#cbd5e1' : '#334155';
+            const chartGrid = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(148, 163, 184, 0.25)';
+
             window._cedCharts.deptCompare = new Chart(ctxDept, {
                 type: 'bar',
                 data: {
@@ -792,11 +796,11 @@ window.AppDashboardModule = {
                     maintainAspectRatio: false,
                     animation: { duration: 400 },
                     plugins: {
-                        legend: { position: 'top', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle' } }
+                        legend: { position: 'top', labels: { color: chartText, font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle' } }
                     },
                     scales: {
-                        x: { stacked: true, grid: { display: false } },
-                        y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }
+                        x: { stacked: true, grid: { display: false }, ticks: { color: chartText } },
+                        y: { stacked: true, beginAtZero: true, grid: { color: chartGrid }, ticks: { precision: 0, color: chartText } }
                     }
                 }
             });
@@ -819,6 +823,10 @@ window.AppDashboardModule = {
                 const pOverdue = Number(tot.pendingOverdue) || 0;
                 const totalTasks = dOnTime + dLate + pOnTime + pOverdue;
                 const hasData = totalTasks > 0;
+                const isDark = !!this.isDarkMode;
+                const chartText = isDark ? '#cbd5e1' : '#334155';
+                const emptyBg = isDark ? '#1e293b' : '#e2e8f0';
+                const sliceBorder = isDark ? '#131c2e' : '#ffffff';
 
                 window._cedCharts.dirStatus = new Chart(ctxDir, {
                     type: 'doughnut',
@@ -826,9 +834,9 @@ window.AppDashboardModule = {
                         labels: ['HT đúng hạn', 'HT quá hạn', 'Chưa HT (Trong hạn)', 'Chưa HT (Quá hạn)'],
                         datasets: [{
                             data: hasData ? [dOnTime, dLate, pOnTime, pOverdue] : [0, 0, 0, 1],
-                            backgroundColor: hasData ? ['#10b981', '#f59e0b', '#3b82f6', '#f43f5e'] : ['#e2e8f0', '#e2e8f0', '#e2e8f0', '#e2e8f0'],
+                            backgroundColor: hasData ? ['#10b981', '#f59e0b', '#3b82f6', '#f43f5e'] : [emptyBg, emptyBg, emptyBg, emptyBg],
                             borderWidth: 2,
-                            borderColor: '#ffffff',
+                            borderColor: sliceBorder,
                             hoverOffset: 8
                         }]
                     },
@@ -838,7 +846,7 @@ window.AppDashboardModule = {
                         animation: { duration: 400 },
                         cutout: '62%',
                         plugins: {
-                            legend: { position: 'bottom', labels: { font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle', padding: 12 } },
+                            legend: { position: 'bottom', labels: { color: chartText, font: { size: 11, weight: 'bold' }, usePointStyle: true, pointStyle: 'circle', padding: 12 } },
                             tooltip: {
                                 enabled: hasData,
                                 callbacks: {

@@ -334,6 +334,13 @@ isLoggedIn: false,
                         localStorage.setItem('WK_DARK_MODE_' + uId, val);
                         localStorage.setItem('WK_DARK_MODE_GLOBAL', val);
                     } catch(e) {}
+                    setTimeout(() => {
+                        if (this.mainTab === 'dashboard' && typeof this.scheduleDashboardChartsRender === 'function') {
+                            this.scheduleDashboardChartsRender();
+                        } else if (this.mainTab === 'stats' && typeof this.renderCharts === 'function') {
+                            this.renderCharts();
+                        }
+                    }, 40);
                 },
 
                 _syncDarkModeClass() {
