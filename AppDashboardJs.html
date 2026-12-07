@@ -278,7 +278,7 @@ window.AppDashboardModule = {
         const deptFilterSet = (isStats ? this.statsDeptReport : this.dashboardDeptReport).rows.map(r => r.name.toLowerCase());
 
         let filtered = baseTasks.filter(t => {
-            const tDept = String(t.department || '').trim().toLowerCase();
+            const tDept = (this.getHostDeptForTask ? this.getHostDeptForTask(t) : String(t.department || '').trim()).toLowerCase();
             if (targetDept === 'ALL') return deptFilterSet.includes(tDept);
             return tDept === targetDept.toLowerCase();
         });
@@ -441,7 +441,10 @@ window.AppDashboardModule = {
 
         const rows = depts.map(deptName => {
             const dLower = String(deptName || '').trim().toLowerCase();
-            const hostTasks = tasks.filter(t => String(t.department || '').trim().toLowerCase() === dLower);
+            const hostTasks = tasks.filter(t => {
+                const tDept = (this.getHostDeptForTask ? this.getHostDeptForTask(t) : String(t.department || '').trim()).toLowerCase();
+                return tDept === dLower;
+            });
             const collabCount = tasks.filter(t =>
                 Array.isArray(t.collabDepartments) &&
                 t.collabDepartments.some(cd => String(cd || '').trim().toLowerCase() === dLower)

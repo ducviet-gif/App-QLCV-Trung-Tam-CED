@@ -1644,7 +1644,7 @@
                                             <td class="p-2.5 text-center">
                                                 <span class="badge-fixed px-1.5 py-0.5 rounded text-[10px] font-bold" :class="stTask.parentId ? 'bg-purple-100 text-purple-800' : 'bg-indigo-100 text-indigo-800'" x-text="stTask.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
                                             </td>
-                                            <td class="p-2.5 text-slate-600 font-medium" x-text="stTask.department"></td>
+                                            <td class="p-2.5 text-slate-600 font-medium" x-text="getHostDeptForTask(stTask) || stTask.department"></td>
                                             <td class="p-2.5 font-bold text-slate-900 cell-text-wrap" x-text="stTask.title"></td>
                                             <td class="p-2.5 font-bold text-indigo-800" x-text="stTask.lead"></td>
                                             <td class="p-2.5 text-center font-bold text-amber-800" x-text="(stTask.weight || 3) + ' ⭐'"></td>

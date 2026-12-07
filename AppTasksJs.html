@@ -2497,15 +2497,31 @@ login() {
                     this.renderCharts();
                 },
 
-                getScopedTasks() {
-                    let source = (this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks).filter(t => t.status !== 'Hủy');
-                    if (this.statsScope === 'general' && Array.isArray(this.statsAllowedDepartments)) {
-                        const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
-                        source = source.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
+                getStatsSourceTasks() {
+                    let source = [];
+                    if (this.statsScope === 'general') {
+                        // Tab 3 Báo cáo chung: lấy đầy đủ cả Nhiệm vụ Cấp 1 & Cấp 2 của các phòng trong phạm vi được phép xem báo cáo
+                        // (Admin, Giám đốc, TP Hành chính / Chánh VP, người bật viewAllCenter: toàn bộ phòng ban;
+                        //  Phó Giám đốc: các phòng phụ trách; các phòng khác: chính phòng mình)
+                        const allowedLower = Array.isArray(this.statsAllowedDepartments)
+                            ? this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase()).filter(Boolean)
+                            : [];
+                        source = (this.workTasks || []).filter(t => {
+                            if (!t || t.status === 'Hủy') return false;
+                            const hostDept = (this.getHostDeptForTask ? this.getHostDeptForTask(t) : String(t.department || '').trim()).toLowerCase();
+                            return allowedLower.includes(hostDept);
+                        });
+                    } else {
+                        source = (this.currentUserTasks || []).filter(t => t && t.status !== 'Hủy');
                     }
                     if (this.statsOnlyLevel1) {
                         source = source.filter(t => !t.parentId);
                     }
+                    return source;
+                },
+
+                getScopedTasks() {
+                    const source = this.getStatsSourceTasks();
                     const selYear = parseInt(this.statsSelectedYear) || 2026;
                     const selMonth = parseInt(this.statsSelectedMonth) || 10;
                     const selQuarter = parseInt(this.statsSelectedQuarter) || 4;
@@ -2614,7 +2630,10 @@ login() {
                     const tasks = this.getScopedTasks();
                     const filterDeptLower = String(this.statsStaffDeptFilter || 'all').trim().toLowerCase();
                     if (filterDeptLower === 'all') return tasks;
-                    return tasks.filter(t => String(t.department || '').trim().toLowerCase() === filterDeptLower);
+                    return tasks.filter(t => {
+                        const hostDept = (this.getHostDeptForTask ? this.getHostDeptForTask(t) : String(t.department || '').trim()).toLowerCase();
+                        return hostDept === filterDeptLower;
+                    });
                 },
 
                 getScopedStaffStatistics() {
@@ -2722,14 +2741,7 @@ login() {
                     const monthlyInProgress = new Array(12).fill(0);
                     const monthlyOverdue = new Array(12).fill(0);
 
-                    let tasksToAnalyze = (this.statsScope === 'general' ? this.visibleWorkTasks : this.currentUserTasks).filter(t => t.status !== 'Hủy');
-                    if (this.statsScope === 'general' && Array.isArray(this.statsAllowedDepartments)) {
-                        const allowedLower = this.statsAllowedDepartments.map(d => String(d || '').trim().toLowerCase());
-                        tasksToAnalyze = tasksToAnalyze.filter(t => allowedLower.includes(String(t.department || '').trim().toLowerCase()));
-                    }
-                    if (this.statsOnlyLevel1) {
-                        tasksToAnalyze = tasksToAnalyze.filter(t => !t.parentId);
-                    }
+                    const tasksToAnalyze = this.getStatsSourceTasks();
 
                     tasksToAnalyze.forEach(t => {
                         const info = this.parseTaskDate(t);

@@ -1840,7 +1840,7 @@
                                               :class="t.parentId ? 'bg-purple-100 text-purple-800 border border-purple-200' : 'bg-indigo-100 text-indigo-800 border border-indigo-200'"
                                               x-text="t.parentId ? 'Cấp 2' : 'Cấp 1'"></span>
                                     </td>
-                                    <td x-show="reportDrilldownDept === 'ALL'" class="p-2.5 font-semibold text-slate-700 border-r" x-text="t.department"></td>
+                                    <td x-show="reportDrilldownDept === 'ALL'" class="p-2.5 font-semibold text-slate-700 border-r" x-text="getHostDeptForTask(t) || t.department"></td>
                                     <td class="p-2.5 border-r">
                                         <div class="font-bold text-slate-900 leading-snug cell-text-wrap" x-text="t.title"></div>
                                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
