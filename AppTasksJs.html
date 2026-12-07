@@ -1165,11 +1165,22 @@ login() {
                         }
 
                         // 3. Các thuộc tính bộ lọc
+                        if (this.workFilter.excludeCancelled && t.status === 'Hủy') return false;
                         if (this.workFilter.quickBox && this.workFilter.quickBox !== 'all') {
                             const qb = this.workFilter.quickBox;
                             if (qb === 'overdue') {
                                 const isOvd = this.isTaskOverdue(t) || t.status === 'Chậm tiến độ' || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskOverdue(s)));
                                 if (!isOvd) return false;
+                            } else if (qb === 'overdue_l1') {
+                                if (!(this.isTaskOverdue && this.isTaskOverdue(t))) return false;
+                            } else if (qb === 'key') {
+                                if (!(Number(t.weight) >= 4 || (t.workType && String(t.workType).includes('Cục')))) return false;
+                            } else if (qb === 'inter_dept') {
+                                if (!Array.isArray(t.collabDepartments) || t.collabDepartments.length === 0) return false;
+                            } else if (qb === 'critical') {
+                                if (t.status === 'Đã hoàn thành' || t.status === 'Tạm dừng' || t.status === 'Hủy') return false;
+                                const isCrit = (this.isTaskOverdue && this.isTaskOverdue(t)) || Number(t.weight) >= 4 || (t.issues && String(t.issues).trim() !== '');
+                                if (!isCrit) return false;
                             } else if (qb === 'dueSoon') {
                                 const isDs = this.isTaskDueSoon(t) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskDueSoon(s)));
                                 if (!isDs) return false;
@@ -1185,7 +1196,14 @@ login() {
                         if (this.workFilter.onlyWatched && !this.isTaskWatched(t)) return false;
                         if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter)) return false;
                         if (this.workFilter.status !== 'all' && t.status !== this.workFilter.status) return false;
-                        if (this.workFilter.department !== 'all' && (t.department || '').trim().toLowerCase() !== this.workFilter.department.trim().toLowerCase()) return false;
+                        if (this.workFilter.department !== 'all') {
+                            const targetDeptLower = this.workFilter.department.trim().toLowerCase();
+                            const hostMatch = (t.department || '').trim().toLowerCase() === targetDeptLower;
+                            const collabMatch = !!this.workFilter.dashboardDeptIncludeCollab &&
+                                Array.isArray(t.collabDepartments) &&
+                                t.collabDepartments.some(cd => String(cd || '').trim().toLowerCase() === targetDeptLower);
+                            if (!hostMatch && !collabMatch) return false;
+                        }
                         if (this.workFilter.workType !== 'all' && (t.workType || '').trim().toLowerCase() !== this.workFilter.workType.trim().toLowerCase()) return false;
                         if (this.workFilter.person !== 'all') {
                             const p = this.workFilter.person.toLowerCase();
@@ -1193,7 +1211,10 @@ login() {
                             if (!hasPerson) return false;
                         }
 
-                        // 4. Lọc theo thời gian: Năm, Tháng, Tuần
+                        // 4. Lọc theo thời gian: Kỳ Điều hành (nếu nhảy từ Dashboard), Năm, Tháng, Tuần
+                        if (this.workFilter.dashboardPeriod && this.workFilter.dashboardPeriod !== 'all' && typeof this.matchesDashboardPeriod === 'function') {
+                            if (!this.matchesDashboardPeriod(t, this.workFilter.dashboardPeriod, this.workFilter.dashboardYear)) return false;
+                        }
                         if (this.workFilter.year !== 'all') {
                             const info = this.parseTaskDate(t);
                             if (info.year !== parseInt(this.workFilter.year)) return false;
@@ -2354,7 +2375,7 @@ login() {
                 },
 
                 resetWorkFilter() {
-                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all' };
+                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all', dashboardPeriod: 'all', dashboardYear: '', dashboardDeptIncludeCollab: false, excludeCancelled: false, dashboardBannerLabel: '' };
                     this.workPagination.currentPage = 1;
                 },
 

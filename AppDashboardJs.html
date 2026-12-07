@@ -58,6 +58,21 @@ window.AppDashboardModule = {
         return r === 'giám đốc' || r === 'phó giám đốc';
     },
 
+    matchesDashboardPeriod(task, periodType, yearVal) {
+        if (!periodType || periodType === 'all') return true;
+        const selYear = parseInt(yearVal) || 2026;
+        const info = this.parseTaskDate ? this.parseTaskDate(task) : { year: Number(task.year) || 2026, month: Number(task.month) || 1, quarter: 1 };
+        if (info.year !== selYear) return false;
+        if (periodType === 'year') return true;
+        if (periodType === 'q1') return info.month >= 1 && info.month <= 3;
+        if (periodType === 'q2') return info.month >= 4 && info.month <= 6;
+        if (periodType === 'q3') return info.month >= 7 && info.month <= 9;
+        if (periodType === 'q4') return info.month >= 10 && info.month <= 12;
+        if (periodType === 'h1') return info.month >= 1 && info.month <= 6;
+        if (periodType === 'h2') return info.month >= 7 && info.month <= 12;
+        return true;
+    },
+
     get dashboardScopedTasks() {
         // Dashboard điều hành luôn tính thống nhất trên Nhiệm vụ Cấp 1 (loại trừ nhiệm vụ đã Hủy)
         let list = (this.visibleWorkTasks || []).filter(t => !t.parentId && t.status !== 'Hủy');
@@ -82,19 +97,7 @@ window.AppDashboardModule = {
         }
 
         if (f.periodType && f.periodType !== 'all') {
-            const selYear = parseInt(f.year) || 2026;
-            list = list.filter(t => {
-                const info = this.parseTaskDate ? this.parseTaskDate(t) : { year: Number(t.year) || 2026, month: Number(t.month) || 1, quarter: 1 };
-                if (info.year !== selYear) return false;
-                if (f.periodType === 'year') return true;
-                if (f.periodType === 'q1') return info.month >= 1 && info.month <= 3;
-                if (f.periodType === 'q2') return info.month >= 4 && info.month <= 6;
-                if (f.periodType === 'q3') return info.month >= 7 && info.month <= 9;
-                if (f.periodType === 'q4') return info.month >= 10 && info.month <= 12;
-                if (f.periodType === 'h1') return info.month >= 1 && info.month <= 6;
-                if (f.periodType === 'h2') return info.month >= 7 && info.month <= 12;
-                return true;
-            });
+            list = list.filter(t => this.matchesDashboardPeriod(t, f.periodType, f.year));
         }
 
         return list;
@@ -690,31 +693,77 @@ window.AppDashboardModule = {
         this.scheduleDashboardChartsRender();
     },
 
-    jumpToDepartmentTasks(deptName, extraFilter) {
+    jumpToDepartmentTasks(deptName, extraFilter, opts) {
         if (typeof this.resetWorkFilter === 'function') this.resetWorkFilter();
+        const f = this.dashboardFilter || {};
+        const hostOnly = !!(opts && opts.hostOnly);
+
+        // Đồng bộ chính xác 100% quy tắc đếm của Trang Điều hành: Cấp 1, loại trừ việc Hủy
+        this.workFilter.levelFilter = '1';
+        this.workFilter.excludeCancelled = true;
+
+        // 1. Đồng bộ phạm vi phòng ban đang chọn ở Trang Điều hành
+        let scopeLabel = 'Toàn Trung tâm';
         if (deptName && deptName !== 'all') {
             this.workFilter.department = deptName;
+            this.workFilter.dashboardDeptIncludeCollab = !hostOnly;
+            scopeLabel = hostOnly ? (deptName + ' (Chủ trì)') : deptName;
+        } else if (f.scope === 'managed' && this.dashboardHasManagedDepts) {
+            this.workFilter.coordRole = 'managed_depts';
+            scopeLabel = 'Phòng phụ trách (' + this.dashboardManagedDepts.length + ' phòng)';
         }
+
+        // 2. Đồng bộ kỳ báo cáo đang chọn ở Trang Điều hành
+        if (f.periodType && f.periodType !== 'all') {
+            this.workFilter.dashboardPeriod = f.periodType;
+            this.workFilter.dashboardYear = String(f.year || 2026);
+        }
+        const periodLabel = this.getDashboardPeriodLabel ? this.getDashboardPeriodLabel() : 'Tất cả các kỳ';
+
+        // 3. Áp đúng bộ lọc theo từng thẻ KPI
+        let filterLabel = 'Tổng việc Cấp 1';
         if (extraFilter === 'overdue') {
-            this.workFilter.quickBox = 'overdue';
+            this.workFilter.quickBox = 'overdue_l1';
             this.workFilter.hideCompleted = true;
+            filterLabel = 'Quá hạn / Chậm tiến độ (Cấp 1)';
         } else if (extraFilter === 'completed') {
             this.workFilter.status = 'Đã hoàn thành';
             this.workFilter.hideCompleted = false;
+            filterLabel = 'Đã hoàn thành (Cấp 1)';
         } else if (extraFilter === 'in_progress') {
             this.workFilter.status = 'Đang thực hiện';
             this.workFilter.hideCompleted = true;
+            filterLabel = 'Đang thực hiện (Cấp 1)';
         } else if (extraFilter === 'inter_dept') {
-            this.workFilter.coordRole = 'inter_dept';
+            if (this.workFilter.coordRole === 'all') {
+                this.workFilter.coordRole = 'inter_dept';
+            }
+            this.workFilter.quickBox = 'inter_dept';
             this.workFilter.hideCompleted = false;
+            filterLabel = 'Phối hợp Liên phòng (Cấp 1)';
         } else if (extraFilter === 'key') {
-            this.workFilter.weightFilter = '5';
+            this.workFilter.quickBox = 'key';
             this.workFilter.hideCompleted = false;
+            filterLabel = 'Việc Trọng Điểm (4–5 ⭐ & Cấp Cục)';
+        } else if (extraFilter === 'critical') {
+            this.workFilter.quickBox = 'critical';
+            this.workFilter.hideCompleted = true;
+            filterLabel = 'Nhiệm vụ Trọng điểm / Quá hạn cần lưu ý';
         } else if (extraFilter === 'all') {
             this.workFilter.hideCompleted = false;
+            filterLabel = 'Tổng việc Cấp 1';
         }
+
+        this.workFilter.dashboardBannerLabel = filterLabel + ' • ' + scopeLabel + ' • ' + periodLabel;
         this.mainTab = 'work';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (typeof this.$nextTick === 'function') {
+            this.$nextTick(() => {
+                if (typeof this.updateTopScrollWidths === 'function') this.updateTopScrollWidths();
+            });
+        }
+        if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
     },
 
     quickAssignTaskFromDashboard() {
