@@ -2573,43 +2573,89 @@ login() {
                     }
                 },
 
-                getScopedFilteredMetricTasks() {
-                    const tasks = this.getScopedTasks();
-                    let result = tasks;
+                shouldHideLevel2ListInStats(user) {
+                    const u = user || this.currentUser;
+                    if (!u) return false;
+                    if (this.isAdmin(u)) return false;
+                    if (this.statsScope !== 'general') return false;
+                    return this.isDirectorate(u) || this.isChiefOfOffice(u) || u.viewAllCenter === true;
+                },
 
+                getLevel2StatsNoteForParent(parentTaskId) {
+                    if (!parentTaskId || this.statsOnlyLevel1) return null;
+                    const pid = String(parentTaskId);
+                    const children = this.getScopedTasks().filter(t => String(t.parentId || '') === pid);
+                    if (children.length === 0) return null;
+                    let done = 0, overdue = 0, inProgress = 0;
+                    children.forEach(c => {
+                        if (c.status === 'Đã hoàn thành') done++;
+                        else if (this.isTaskOverdue ? this.isTaskOverdue(c) : c.status === 'Chậm tiến độ') overdue++;
+                        else inProgress++;
+                    });
+                    const parts = [];
+                    if (done > 0) parts.push(done + ' HT');
+                    if (inProgress > 0) parts.push(inProgress + ' đang làm');
+                    if (overdue > 0) parts.push(overdue + ' quá hạn');
+                    return {
+                        total: children.length,
+                        done,
+                        inProgress,
+                        overdue,
+                        text: '+' + children.length + ' việc Cấp 2' + (parts.length > 0 ? ' (' + parts.join(' • ') + ')' : '')
+                    };
+                },
+
+                getScopedMetricRawTasks() {
+                    const tasks = this.getScopedTasks();
                     switch (this.selectedMetric) {
                         case 'completed':
-                            result = tasks.filter(t => t.status === 'Đã hoàn thành');
-                            break;
+                            return tasks.filter(t => t.status === 'Đã hoàn thành');
                         case 'inProgress':
-                            result = tasks.filter(t => t.status === 'Đang thực hiện');
-                            break;
+                            return tasks.filter(t => t.status === 'Đang thực hiện');
                         case 'overdue':
-                            result = tasks.filter(t => this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ');
-                            break;
+                            return tasks.filter(t => this.isTaskOverdue ? this.isTaskOverdue(t) : t.status === 'Chậm tiến độ');
                         case 'issues':
-                            result = tasks.filter(t => t.issues && String(t.issues).trim() !== '');
-                            break;
+                            return tasks.filter(t => t.issues && String(t.issues).trim() !== '');
                         case 'highlight':
-                            result = tasks.filter(t => t.workType === 'Nhiệm vụ Cục');
-                            break;
+                            return tasks.filter(t => t.workType === 'Nhiệm vụ Cục');
                         default:
-                            result = tasks;
-                            break;
+                            return tasks;
+                    }
+                },
+
+                getScopedMetricSummary() {
+                    const raw = this.getScopedMetricRawTasks();
+                    const hideL2 = this.shouldHideLevel2ListInStats();
+                    const hiddenL2Count = hideL2 ? raw.filter(t => !!t.parentId).length : 0;
+                    return {
+                        totalCount: raw.length,
+                        hiddenL2Count: hiddenL2Count,
+                        visibleBaseCount: raw.length - hiddenL2Count
+                    };
+                },
+
+                getScopedFilteredMetricTasks() {
+                    let result = this.getScopedMetricRawTasks();
+
+                    // Giám đốc, Phó Giám đốc, TP Hành chính / Chánh VP, người theo dõi toàn TT:
+                    // Không hiển thị danh sách/tên nhiệm vụ Cấp 2 (chỉ tính số liệu tổng hợp & gắn ghi chú số lượng Cấp 2 ở mỗi Cấp 1)
+                    if (this.shouldHideLevel2ListInStats()) {
+                        result = result.filter(t => !t.parentId);
                     }
 
                     if (this.statsSearchQuery && this.statsSearchQuery.trim()) {
                         const q = this.statsSearchQuery.trim().toLowerCase();
-                        result = result.filter(t => 
-                            String(t.title || '').toLowerCase().includes(q) ||
-                            String(t.lead || '').toLowerCase().includes(q) ||
-                            String(t.collab || '').toLowerCase().includes(q) ||
-                            String(t.department || '').toLowerCase().includes(q) ||
-                            String(t.result || '').toLowerCase().includes(q) ||
-                            String(t.product || '').toLowerCase().includes(q) ||
-                            String(t.issues || '').toLowerCase().includes(q) ||
-                            String(t.solution || '').toLowerCase().includes(q)
-                        );
+                        result = result.filter(t => {
+                            const hostDept = this.getHostDeptForTask ? this.getHostDeptForTask(t) : (t.department || '');
+                            return String(t.title || '').toLowerCase().includes(q) ||
+                                String(t.lead || '').toLowerCase().includes(q) ||
+                                String(t.collab || '').toLowerCase().includes(q) ||
+                                String(hostDept || '').toLowerCase().includes(q) ||
+                                String(t.result || '').toLowerCase().includes(q) ||
+                                String(t.product || '').toLowerCase().includes(q) ||
+                                String(t.issues || '').toLowerCase().includes(q) ||
+                                String(t.solution || '').toLowerCase().includes(q);
+                        });
                     }
 
                     return result;

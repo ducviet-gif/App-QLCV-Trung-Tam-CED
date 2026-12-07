@@ -17,6 +17,9 @@ window.AppDashboardModule = {
     reportDrilldownBucket: 'all',
     reportDrilldownDept: 'ALL',
     reportDrilldownTasks: [],
+    reportDrilldownTotalCount: 0,
+    reportDrilldownHiddenL2Count: 0,
+    reportDrilldownShowL2Notes: false,
 
     get dashboardManagedDepts() {
         const md = this.currentUser && Array.isArray(this.currentUser.managedDepts) ? this.currentUser.managedDepts : [];
@@ -301,13 +304,24 @@ window.AppDashboardModule = {
             filtered = filtered.filter(t => t.status !== 'Đã hoàn thành' && (this.isTaskOverdue && this.isTaskOverdue(t)));
         }
 
+        const hideL2 = isStats && !!(this.shouldHideLevel2ListInStats && this.shouldHideLevel2ListInStats());
+        const totalCount = filtered.length;
+        const visibleTasks = hideL2 ? filtered.filter(t => !t.parentId) : filtered;
+        const hiddenL2Count = totalCount - visibleTasks.length;
+
         const statsLevelText = this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2';
         const periodText = isStats ? ('Kỳ báo cáo đang chọn (' + statsLevelText + ')') : (this.getDashboardPeriodLabel() + ' (Nhiệm vụ Cấp 1)');
+        const countSummary = hiddenL2Count > 0
+            ? (totalCount + ' nhiệm vụ (hiển thị ' + visibleTasks.length + ' Cấp 1 • ẩn tên ' + hiddenL2Count + ' Cấp 2)')
+            : (totalCount + ' nhiệm vụ');
         this.reportDrilldownTitle = bucketLabels[bucket] || 'Chi tiết nhiệm vụ';
         this.reportDrilldownDept = targetDept;
         this.reportDrilldownBucket = bucket || 'all';
-        this.reportDrilldownSubtitle = (targetDept === 'ALL' ? 'Toàn phạm vi được phép xem' : targetDept) + ' • ' + periodText + ' • ' + filtered.length + ' nhiệm vụ';
-        this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
+        this.reportDrilldownTotalCount = totalCount;
+        this.reportDrilldownHiddenL2Count = hiddenL2Count;
+        this.reportDrilldownShowL2Notes = isStats && !this.statsOnlyLevel1;
+        this.reportDrilldownSubtitle = (targetDept === 'ALL' ? 'Toàn phạm vi được phép xem' : targetDept) + ' • ' + periodText + ' • ' + countSummary;
+        this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(visibleTasks) : visibleTasks;
         this.showReportDrilldownModal = true;
     },
 
@@ -407,11 +421,22 @@ window.AppDashboardModule = {
             }
         }
 
+        const hideL2 = !!(this.shouldHideLevel2ListInStats && this.shouldHideLevel2ListInStats());
+        const totalCount = filtered.length;
+        const visibleTasks = hideL2 ? filtered.filter(t => !t.parentId) : filtered;
+        const hiddenL2Count = totalCount - visibleTasks.length;
+        const countSummary = hiddenL2Count > 0
+            ? (totalCount + ' nhiệm vụ (hiển thị ' + visibleTasks.length + ' Cấp 1 • ẩn tên ' + hiddenL2Count + ' Cấp 2)')
+            : (totalCount + ' nhiệm vụ');
+
         this.reportDrilldownTitle = titleLabel;
         this.reportDrilldownDept = (this.statsStaffDeptFilter && this.statsStaffDeptFilter !== 'all') ? this.statsStaffDeptFilter : 'ALL';
         this.reportDrilldownBucket = bucketStyle;
-        this.reportDrilldownSubtitle = 'Năng suất nhân sự • ' + deptScopeLabel + ' (' + (this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2') + ') • ' + filtered.length + ' nhiệm vụ';
-        this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(filtered) : filtered;
+        this.reportDrilldownTotalCount = totalCount;
+        this.reportDrilldownHiddenL2Count = hiddenL2Count;
+        this.reportDrilldownShowL2Notes = !this.statsOnlyLevel1;
+        this.reportDrilldownSubtitle = 'Năng suất nhân sự • ' + deptScopeLabel + ' (' + (this.statsOnlyLevel1 ? 'Chỉ Nhiệm vụ Cấp 1' : 'Gồm Cấp 1 & Cấp 2') + ') • ' + countSummary;
+        this.reportDrilldownTasks = this.sortTasksByPriorityAndDeadline ? this.sortTasksByPriorityAndDeadline(visibleTasks) : visibleTasks;
         this.showReportDrilldownModal = true;
     },
 
