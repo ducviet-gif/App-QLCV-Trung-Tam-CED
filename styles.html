@@ -7,64 +7,87 @@
         }
         .custom-scroll::-webkit-scrollbar-track { background-color: #eef2f6; border-radius: 999px; }
 
-        /* ==================== NÂNG CẤP GIAO DIỆN 3D BÓNG BẨY (EXECUTIVE GLOSSY 3D) ==================== */
+        /* ==================== GIAO DIỆN HIỆN ĐẠI ĐỒNG NHẤT (SIDEBAR + GLASS TOPBAR + SOFT CARDS) ==================== */
         body {
-            background:
-                radial-gradient(circle at 12% 8%, rgba(99, 102, 241, 0.08), transparent 36%),
-                radial-gradient(circle at 88% 12%, rgba(14, 165, 233, 0.08), transparent 34%),
-                linear-gradient(180deg, #eef2f9 0%, #e5ebf5 100%) !important;
+            background: linear-gradient(180deg, #f3f6fb 0%, #eaf0f8 100%) !important;
             background-attachment: fixed;
+            font-variant-numeric: tabular-nums;
         }
 
-        /* Header 3D nổi khối kèm dải phản sáng kính */
-        header {
-            box-shadow:
-                0 12px 30px -10px rgba(15, 23, 42, 0.45),
-                0 4px 10px -2px rgba(15, 23, 42, 0.25),
-                inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
-            background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 48%, rgba(0, 0, 0, 0.16) 100%);
+        /* Sidebar trái hiện đại đồng bộ 10 chủ đề màu */
+        .ced-sidebar {
+            border-right: 1px solid rgba(255, 255, 255, 0.10);
+        }
+        .ced-sidebar-item {
+            color: rgba(226, 238, 250, 0.88);
+            font-weight: 500;
+        }
+        .ced-sidebar-item:hover {
+            background-color: rgba(255, 255, 255, 0.10);
+            color: #ffffff;
+        }
+        .ced-sidebar-item.is-active {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            font-weight: 800;
+            box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.25);
+        }
+        .ced-sidebar-item.is-active i {
+            color: #0f172a !important;
         }
 
-        /* Các thẻ nội dung & khung bảng nổi khối 3D bóng mịn */
+        /* Topbar kính mờ tối giản */
+        header.ced-topbar {
+            background: rgba(255, 255, 255, 0.88) !important;
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+        }
+        body.dark-mode header.ced-topbar {
+            background: rgba(15, 23, 42, 0.88) !important;
+            border-bottom-color: #1e293b !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45) !important;
+        }
+        body.dark-mode .ced-mobile-nav {
+            background: rgba(15, 23, 42, 0.96) !important;
+            border-top-color: #1e293b !important;
+        }
+
+        /* Các thẻ nội dung & khung bảng phẳng hiện đại, bóng đổ mềm */
         main .bg-white.rounded-xl,
         main .bg-white.rounded-2xl {
-            background: linear-gradient(180deg, #ffffff 0%, #fafcff 100%);
-            border-color: rgba(203, 213, 225, 0.85) !important;
+            background: #ffffff;
+            border-color: rgba(226, 232, 240, 0.95) !important;
             box-shadow:
-                0 10px 24px -10px rgba(15, 23, 42, 0.14),
-                0 3px 8px -2px rgba(15, 23, 42, 0.07),
-                inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
-            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+                0 1px 2px rgba(15, 23, 42, 0.04),
+                0 6px 18px -8px rgba(15, 23, 42, 0.08) !important;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
         }
 
         main .bg-white.rounded-xl.cursor-pointer:hover,
         main .bg-white.rounded-2xl.cursor-pointer:hover,
         .card-3d-interactive:hover {
-            transform: translateY(-3px);
+            transform: translateY(-2px);
             box-shadow:
-                0 18px 34px -12px rgba(30, 41, 59, 0.22),
-                0 6px 14px -4px rgba(79, 70, 229, 0.14),
-                inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+                0 12px 24px -10px rgba(15, 23, 42, 0.14),
+                0 4px 10px -4px rgba(79, 70, 229, 0.10) !important;
         }
 
-        /* Thẻ 3D chuyên biệt cho Dashboard & KPI */
+        /* Thẻ Dashboard & KPI tinh gọn hiện đại */
         .card-3d {
-            background: linear-gradient(165deg, #ffffff 0%, #f8faff 55%, #f1f5fd 100%);
-            border: 1px solid rgba(255, 255, 255, 0.9);
+            background: #ffffff;
+            border: 1px solid rgba(226, 232, 240, 0.95);
             box-shadow:
-                0 14px 30px -12px rgba(15, 23, 42, 0.16),
-                0 4px 10px -2px rgba(15, 23, 42, 0.07),
-                0 0 0 1px rgba(203, 213, 225, 0.72),
-                inset 0 2px 0 rgba(255, 255, 255, 1);
-            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+                0 1px 2px rgba(15, 23, 42, 0.04),
+                0 6px 18px -8px rgba(15, 23, 42, 0.09);
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
         }
         .card-3d:hover {
             transform: translateY(-2px);
             box-shadow:
-                0 20px 38px -14px rgba(15, 23, 42, 0.22),
-                0 8px 16px -6px rgba(79, 70, 229, 0.14),
-                0 0 0 1px rgba(165, 180, 252, 0.8),
-                inset 0 2px 0 rgba(255, 255, 255, 1);
+                0 14px 28px -12px rgba(15, 23, 42, 0.16),
+                0 4px 10px -4px rgba(79, 70, 229, 0.10);
+            border-color: rgba(165, 180, 252, 0.8);
         }
 
         /* Bệ icon nổi 3D bóng kính */
@@ -691,14 +714,16 @@
             color: #64748b !important;
         }
 
-        /* Giữ nguyên Banner điều hành nổi bật ở Dark Mode */
-        body.dark-mode .from-indigo-950 {
-            background: linear-gradient(90deg, #1e1b4b 0%, #1e293b 55%, #0c4a6e 100%) !important;
-            border-color: #3730a3 !important;
-        }
-        body.dark-mode header .text-white,
-        body.dark-mode .from-indigo-950 .text-white {
+        /* Giữ chữ trắng trên Sidebar ở Dark Mode */
+        body.dark-mode .ced-sidebar .text-white {
             color: #ffffff !important;
+        }
+        body.dark-mode .ced-sidebar-item.is-active {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+        }
+        body.dark-mode .ced-sidebar-item.is-active i {
+            color: #0f172a !important;
         }
 
         @media print {

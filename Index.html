@@ -107,57 +107,283 @@
         </div>
     </div>
 
-    <!-- ======================= GIAO DIỆN CHÍNH ======================= -->
+    <!-- ======================= GIAO DIỆN CHÍNH (SIDEBAR TRÁI HIỆN ĐẠI + RESPONSIVE MOBILE) ======================= -->
     <template x-if="isLoggedIn">
-        <div class="flex flex-col min-h-screen">
-            <!-- TOP HEADER VỚI LOGO ĐƠN VỊ -->
-            <header :class="themes[currentTheme].headerBg" class="text-white shadow-md sticky top-0 z-40 transition-colors duration-300 w-full">
-                <div class="w-full px-3 sm:px-6 py-2 flex flex-wrap justify-between items-center gap-3">
-                    <div class="flex items-center space-x-3">
-                        <div class="bg-white px-2.5 py-1 rounded-lg shadow-sm flex items-center justify-center">
-                            <svg viewBox="0 0 520 130" class="h-10 sm:h-11 w-auto">
-                                <g fill="#0c4a6e">
-                                    <path d="M 68 12 L 125 38 L 68 62 L 18 38 Z" fill="#0284c7"/>
-                                    <path d="M 125 38 L 125 60 L 121 60 L 121 40 Z" fill="#0369a1"/>
-                                    <circle cx="123" cy="65" r="4.5" fill="#0284c7"/>
-                                    <circle cx="68" cy="72" r="6" fill="#0284c7"/>
-                                    <circle cx="50" cy="55" r="5" fill="#0284c7"/>
-                                    <circle cx="86" cy="55" r="5" fill="#0284c7"/>
-                                    <circle cx="40" cy="78" r="4" fill="#0284c7"/>
-                                    <circle cx="96" cy="78" r="4" fill="#0284c7"/>
-                                    <path d="M 50 55 L 68 72 L 86 55 M 40 78 L 68 72 L 96 78" stroke="#0284c7" stroke-width="2.5" fill="none"/>
-                                    <path d="M 68 112 Q 35 112 5 95 Q 35 102 68 104 Q 101 102 131 95 Q 101 112 68 112 Z" fill="#0369a1"/>
-                                    <path d="M 68 119 Q 35 119 0 102 Q 35 110 68 112 Q 101 110 136 102 Q 101 119 68 119 Z" fill="#0284c7"/>
-                                    <text x="50" y="82" font-family="Arial, sans-serif" font-weight="900" font-size="16" fill="#0369a1">CED</text>
-                                    <text x="145" y="32" font-family="Arial, sans-serif" font-weight="bold" font-size="21" fill="#0369a1" letter-spacing="0.5">BỘ GIÁO DỤC VÀ ĐÀO TẠO</text>
-                                    <text x="145" y="55" font-family="Arial, sans-serif" font-weight="bold" font-size="14.5" fill="#0284c7" letter-spacing="0.2">CỤC KHOA HỌC, CÔNG NGHỆ VÀ THÔNG TIN</text>
-                                    <line x1="145" y1="67" x2="505" y2="67" stroke="#b91c1c" stroke-width="1.8"/>
-                                    <text x="145" y="96" font-family="Arial, sans-serif" font-weight="900" font-size="18.5" fill="#881337" letter-spacing="0.8">TRUNG TÂM DỮ LIỆU GIÁO DỤC</text>
-                                </g>
-                            </svg>
+        <div class="flex min-h-screen w-full relative">
+
+            <!-- LỚP NỀN MỜ KHI MỞ MENU TRÊN ĐIỆN THOẠI -->
+            <div x-show="mobileMenuOpen" x-cloak
+                 @click="mobileMenuOpen = false"
+                 x-transition.opacity.duration.200ms
+                 class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 lg:hidden"></div>
+
+            <!-- THANH MENU BÊN TRÁI (DESKTOP THU GỌN ĐƯỢC + MOBILE NGĂN KÉO TRƯỢT) -->
+            <aside :class="[
+                       themes[currentTheme].subHeaderBg,
+                       sidebarCollapsed ? 'lg:w-[70px]' : 'lg:w-[260px]',
+                       mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+                   ]"
+                   class="ced-sidebar fixed lg:sticky top-0 left-0 z-50 h-screen w-[272px] text-slate-100 flex flex-col shrink-0 transition-all duration-200 select-none shadow-2xl lg:shadow-none">
+
+                <!-- ĐẦU SIDEBAR: LOGO CED & NÚT THU GỌN -->
+                <div class="h-14 px-3.5 flex items-center justify-between border-b border-white/10 shrink-0">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-9 h-9 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0 shadow-sm">
+                            <span class="text-xs font-black tracking-tight text-white">CED</span>
                         </div>
-                        <div>
-                            <h1 class="text-sm sm:text-base font-bold leading-tight tracking-wide flex items-center gap-2">
-                                <span>Hệ thống Quản Lý Kế Hoạch & Nhiệm Vụ</span>
-                                <span class="text-[11px] font-semibold bg-white/20 text-white px-2 py-0.5 rounded-full border border-white/20" x-text="currentUser.role"></span>
-                                <span class="text-[10px] font-bold bg-amber-400/25 text-amber-100 px-2 py-0.5 rounded-full border border-amber-300/35 hidden md:inline-flex items-center gap-1">
-                                    <i class="fa-solid fa-eye text-[9px]"></i>
-                                    <span x-text="getDeptDisplayScopeLabel()"></span>
-                                </span>
-                            </h1>
-                            <p class="text-[11px] text-white/80 font-medium hidden sm:block">Điều hành toàn Trung tâm CED • Phân quyền theo phòng ban & cấp nhiệm vụ • Nhật ký chi tiết</p>
+                        <div x-show="!sidebarCollapsed" class="min-w-0">
+                            <div class="text-xs font-extrabold text-white leading-tight truncate">Trung tâm CED</div>
+                            <div class="text-[10px] text-white/65 leading-tight truncate">Quản lý Công việc</div>
+                        </div>
+                    </div>
+                    <!-- Nút thu gọn trên Desktop -->
+                    <button type="button" @click="toggleSidebarCollapse()"
+                            :title="sidebarCollapsed ? 'Mở rộng thanh menu' : 'Thu gọn thanh menu'"
+                            class="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0">
+                        <i class="fa-solid text-xs" :class="sidebarCollapsed ? 'fa-angles-right' : 'fa-bars-staggered'"></i>
+                    </button>
+                    <!-- Nút đóng trên Mobile -->
+                    <button type="button" @click="mobileMenuOpen = false"
+                            class="lg:hidden inline-flex items-center justify-center w-7 h-7 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0">
+                        <i class="fa-solid fa-xmark text-sm"></i>
+                    </button>
+                </div>
+
+                <!-- DANH SÁCH 4 NHÓM MENU CHUẨN -->
+                <nav class="flex-1 overflow-y-auto custom-scroll px-2.5 py-3 space-y-4 text-[13px]">
+
+                    <!-- NHÓM 1: ĐIỀU HÀNH -->
+                    <div x-show="hasMenuAccess('dashboard') || hasMenuAccess('stats')">
+                        <div x-show="!sidebarCollapsed" class="px-2.5 mb-1.5 text-[11px] font-semibold text-white/50 tracking-wide">Điều hành</div>
+                        <div class="space-y-1">
+                            <template x-if="hasMenuAccess('dashboard')">
+                                <button type="button" @click="selectMainTab('dashboard')"
+                                        :title="sidebarCollapsed ? 'Điều hành Trung tâm' : ''"
+                                        :class="mainTab === 'dashboard' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <i class="fa-solid fa-gauge-high w-4 text-center shrink-0"></i>
+                                        <span x-show="!sidebarCollapsed" class="truncate">Điều hành Trung tâm</span>
+                                    </span>
+                                    <span x-show="!sidebarCollapsed && pendingBgdDirectionsCount > 0"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-600 text-white shrink-0 leading-none"
+                                          x-text="pendingBgdDirectionsCount"
+                                          title="Số chỉ đạo BGĐ chưa hoàn thành"></span>
+                                </button>
+                            </template>
+
+                            <template x-if="hasMenuAccess('stats')">
+                                <button type="button" @click="selectMainTab('stats')"
+                                        :title="sidebarCollapsed ? 'Báo cáo thống kê' : ''"
+                                        :class="mainTab === 'stats' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <i class="fa-solid fa-chart-pie w-4 text-center shrink-0"></i>
+                                    <span x-show="!sidebarCollapsed" class="truncate">Báo cáo thống kê</span>
+                                </button>
+                            </template>
                         </div>
                     </div>
 
-                    <!-- THÔNG TIN TÀI KHOẢN & TIỆN ÍCH -->
-                    <div class="flex items-center gap-2 flex-wrap">
+                    <!-- NHÓM 2: CÔNG VIỆC -->
+                    <div x-show="hasMenuAccess('work') || hasMenuAccess('personal')">
+                        <div x-show="!sidebarCollapsed" class="px-2.5 mb-1.5 text-[11px] font-semibold text-white/50 tracking-wide">Công việc</div>
+                        <div class="space-y-1">
+                            <template x-if="hasMenuAccess('work')">
+                                <button type="button" @click="selectMainTab('work')"
+                                        :title="sidebarCollapsed ? 'Danh sách công việc' : ''"
+                                        :class="mainTab === 'work' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <i class="fa-solid fa-list-check w-4 text-center shrink-0"></i>
+                                        <span x-show="!sidebarCollapsed" class="truncate">Danh sách công việc</span>
+                                    </span>
+                                    <span x-show="!sidebarCollapsed"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
+                                          x-text="runningWorkTasksCount"
+                                          title="Số nhiệm vụ đang thực hiện"></span>
+                                </button>
+                            </template>
 
-                        <!-- CHỨC NĂNG THÔNG BÁO (CHỈ HIỆN VIỆC LIÊN QUAN TỚI MÌNH: CHỦ TRÌ/PHỐI HỢP) -->
+                            <template x-if="hasMenuAccess('personal')">
+                                <button type="button" @click="selectMainTab('personal')"
+                                        :title="sidebarCollapsed ? 'Việc của tôi' : ''"
+                                        :class="mainTab === 'personal' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <i class="fa-solid fa-user-check w-4 text-center shrink-0"></i>
+                                        <span x-show="!sidebarCollapsed" class="truncate">Việc của tôi</span>
+                                    </span>
+                                    <span x-show="!sidebarCollapsed"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
+                                          x-text="runningPersonalTasksCount"
+                                          title="Số việc của tôi đang thực hiện"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- NHÓM 3: NGHIỆP VỤ -->
+                    <div x-show="hasMenuAccess('contracts') || hasMenuAccess('enrollment') || hasMenuAccess('projects')">
+                        <div x-show="!sidebarCollapsed" class="px-2.5 mb-1.5 text-[11px] font-semibold text-white/50 tracking-wide">Nghiệp vụ</div>
+                        <div class="space-y-1">
+                            <template x-if="hasMenuAccess('contracts')">
+                                <button type="button" @click="selectMainTab('contracts')"
+                                        :title="sidebarCollapsed ? 'Hợp đồng' : ''"
+                                        :class="mainTab === 'contracts' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <i class="fa-solid fa-file-contract w-4 text-center shrink-0"></i>
+                                    <span x-show="!sidebarCollapsed" class="truncate">Hợp đồng</span>
+                                </button>
+                            </template>
+
+                            <template x-if="hasMenuAccess('enrollment')">
+                                <button type="button" @click="selectMainTab('enrollment')"
+                                        :title="sidebarCollapsed ? 'HĐ tuyển sinh' : ''"
+                                        :class="mainTab === 'enrollment' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <i class="fa-solid fa-graduation-cap w-4 text-center shrink-0"></i>
+                                        <span x-show="!sidebarCollapsed" class="truncate">HĐ tuyển sinh</span>
+                                    </span>
+                                    <span x-show="!sidebarCollapsed"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
+                                          x-text="activeTsContracts.length || 244"></span>
+                                </button>
+                            </template>
+
+                            <template x-if="hasMenuAccess('projects')">
+                                <button type="button" @click="selectMainTab('projects')"
+                                        :title="sidebarCollapsed ? 'Dự án CNTT' : ''"
+                                        :class="mainTab === 'projects' ? 'ced-sidebar-item is-active' : 'ced-sidebar-item'"
+                                        class="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <span class="flex items-center gap-2.5 min-w-0">
+                                        <i class="fa-solid fa-diagram-project w-4 text-center shrink-0"></i>
+                                        <span x-show="!sidebarCollapsed" class="truncate">Dự án CNTT</span>
+                                    </span>
+                                    <span x-show="!sidebarCollapsed"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
+                                          x-text="(projectList || []).length || 6"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- NHÓM 4: QUẢN TRỊ (CHỈ ADMIN) -->
+                    <template x-if="isAdmin()">
+                        <div>
+                            <div x-show="!sidebarCollapsed" class="px-2.5 mb-1.5 text-[11px] font-semibold text-white/50 tracking-wide">Quản trị</div>
+                            <div class="space-y-1">
+                                <button type="button" @click="showConfigModal = true; configSubTab = 'permissions'; mobileMenuOpen = false"
+                                        :title="sidebarCollapsed ? 'Phân quyền module' : ''"
+                                        class="ced-sidebar-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <i class="fa-solid fa-shield-halved w-4 text-center shrink-0"></i>
+                                    <span x-show="!sidebarCollapsed" class="truncate">Phân quyền module</span>
+                                </button>
+
+                                <button type="button" @click="showConfigModal = true; configSubTab = 'staff'; mobileMenuOpen = false"
+                                        :title="sidebarCollapsed ? 'Cấu hình danh mục' : ''"
+                                        class="ced-sidebar-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <i class="fa-solid fa-gears w-4 text-center shrink-0"></i>
+                                    <span x-show="!sidebarCollapsed" class="truncate">Cấu hình danh mục</span>
+                                </button>
+
+                                <button type="button" @click="openHistoryModal(null); mobileMenuOpen = false"
+                                        :title="sidebarCollapsed ? 'Lịch sử thao tác' : ''"
+                                        class="ced-sidebar-item w-full flex items-center gap-2.5 px-3 py-2 rounded-xl transition cursor-pointer">
+                                    <i class="fa-solid fa-clock-rotate-left w-4 text-center shrink-0"></i>
+                                    <span x-show="!sidebarCollapsed" class="truncate">Lịch sử thao tác</span>
+                                </button>
+
+                                <!-- CÔNG CỤ DỮ LIỆU (MỞ RỘNG ĐẦY ĐỦ TÍNH NĂNG ADMIN) -->
+                                <div>
+                                    <button type="button" @click="dataToolsOpen = !dataToolsOpen"
+                                            :title="sidebarCollapsed ? 'Công cụ dữ liệu' : ''"
+                                            class="ced-sidebar-item w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl transition cursor-pointer">
+                                        <span class="flex items-center gap-2.5 min-w-0">
+                                            <i class="fa-solid fa-screwdriver-wrench w-4 text-center shrink-0"></i>
+                                            <span x-show="!sidebarCollapsed" class="truncate">Công cụ dữ liệu</span>
+                                        </span>
+                                        <i x-show="!sidebarCollapsed" class="fa-solid text-[10px] opacity-70 transition-transform" :class="dataToolsOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                                    </button>
+                                    <div x-show="dataToolsOpen && !sidebarCollapsed" x-cloak class="mt-1 pl-6 pr-1 space-y-1 text-xs">
+                                        <button type="button" @click="loadDataFromSheets(null, true); mobileMenuOpen = false"
+                                                class="ced-sidebar-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                                            <i class="fa-solid fa-rotate text-sky-300 w-3.5 text-center"></i>
+                                            <span class="truncate">Tải lại Sheets</span>
+                                        </button>
+                                        <button type="button" @click="generateSampleDataLocal(); mobileMenuOpen = false"
+                                                class="ced-sidebar-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                                            <i class="fa-solid fa-database text-emerald-300 w-3.5 text-center"></i>
+                                            <span class="truncate">Tạo DL Mẫu Các Phòng</span>
+                                        </button>
+                                        <button type="button" @click="clearAllForDeployment(); mobileMenuOpen = false"
+                                                class="ced-sidebar-item w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                                            <i class="fa-solid fa-broom text-rose-300 w-3.5 text-center"></i>
+                                            <span class="truncate">Xóa DL Mẫu</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </nav>
+
+                <!-- CHÂN SIDEBAR: TÀI KHOẢN + ĐỔI MẬT KHẨU + ĐĂNG XUẤT -->
+                <div class="p-3 border-t border-white/10 space-y-1 shrink-0">
+                    <div class="flex items-center gap-2.5 px-1.5 py-1.5">
+                        <div class="w-8 h-8 rounded-full bg-sky-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm" x-text="getUserInitials()"></div>
+                        <div x-show="!sidebarCollapsed" class="min-w-0 flex-1 leading-tight">
+                            <div class="text-xs font-bold text-white truncate" x-text="currentUser.name"></div>
+                            <div class="text-[11px] text-white/60 truncate" x-text="currentUser.role + (currentUser.dept ? ' · ' + currentUser.dept : '')"></div>
+                        </div>
+                    </div>
+                    <button type="button" @click="openChangePasswordModal(); mobileMenuOpen = false"
+                            :title="sidebarCollapsed ? 'Đổi mật khẩu' : ''"
+                            class="ced-sidebar-item w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-key w-4 text-center shrink-0 opacity-80"></i>
+                        <span x-show="!sidebarCollapsed" class="truncate">Đổi mật khẩu</span>
+                    </button>
+                    <button type="button" @click="logout()"
+                            :title="sidebarCollapsed ? 'Đăng xuất' : ''"
+                            class="ced-sidebar-item w-full flex items-center gap-2.5 px-3 py-1.5 rounded-xl text-xs transition cursor-pointer">
+                        <i class="fa-solid fa-arrow-right-from-bracket w-4 text-center shrink-0 opacity-80"></i>
+                        <span x-show="!sidebarCollapsed" class="truncate">Đăng xuất</span>
+                    </button>
+                </div>
+            </aside>
+
+            <!-- KHỐI NỘI DUNG CHÍNH BÊN PHẢI -->
+            <div class="flex-1 flex flex-col min-w-0">
+                <!-- THANH TOPBAR KÍNH MỜ TỐI GIẢN -->
+                <header class="ced-topbar h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sticky top-0 z-30 w-full">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <!-- Nút mở Sidebar trên Mobile -->
+                        <button type="button" @click="mobileMenuOpen = true"
+                                class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer shrink-0"
+                                title="Mở menu điều hướng">
+                            <i class="fa-solid fa-bars text-sm"></i>
+                        </button>
+
+                        <div class="min-w-0 flex items-center gap-2 flex-wrap">
+                            <h1 class="text-sm sm:text-base font-black text-slate-800 tracking-tight truncate" x-text="getMainTabTitle()"></h1>
+                            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200" x-text="currentUser.role"></span>
+                            <span class="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                                <i class="fa-solid fa-eye text-[10px]"></i>
+                                <span x-text="getDeptDisplayScopeLabel()"></span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- CỤM TIỆN ÍCH GỌN GÀNG BÊN PHẢI -->
+                    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                        <!-- THÔNG BÁO -->
                         <div class="relative" x-data="{ openNotif: false }">
-                            <button @click="openNotif = !openNotif" class="relative p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition" title="Thông báo cập nhật nhiệm vụ">
-                                <i class="fa-solid fa-bell text-sm"></i>
+                            <button type="button" @click="openNotif = !openNotif"
+                                    class="relative h-9 px-2.5 sm:px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                                    title="Thông báo cập nhật nhiệm vụ">
+                                <i class="fa-solid fa-bell text-sm text-indigo-600"></i>
                                 <span class="hidden md:inline">Thông báo</span>
-                                <span x-show="unreadNotificationsCount > 0" class="absolute -top-1 -right-1 bg-rose-500 text-white font-black text-[10px] w-5 h-5 rounded-full flex items-center justify-center animate-pulse border-2 border-white shadow-sm" x-text="unreadNotificationsCount"></span>
+                                <span x-show="unreadNotificationsCount > 0" class="absolute -top-1.5 -right-1.5 bg-rose-500 text-white font-black text-[10px] min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center border-2 border-white shadow-sm" x-text="unreadNotificationsCount"></span>
                             </button>
 
                             <div x-show="openNotif" @click.away="openNotif = false" x-cloak class="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 py-2.5 z-50 text-slate-800 text-xs">
@@ -166,7 +392,7 @@
                                         <i class="fa-solid fa-bell text-indigo-600"></i>
                                         <span>Thông Báo (Việc Liên Quan Đến Bạn)</span>
                                     </div>
-                                    <button @click="markAllNotificationsAsRead()" class="text-[11px] text-indigo-600 hover:underline font-semibold">Đã đọc tất cả</button>
+                                    <button @click="markAllNotificationsAsRead()" class="text-[11px] text-indigo-600 hover:underline font-semibold cursor-pointer">Đã đọc tất cả</button>
                                 </div>
 
                                 <div class="max-h-80 overflow-y-auto custom-scroll divide-y divide-slate-100">
@@ -183,7 +409,7 @@
                                                  :class="item.type === 'direction' ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'">
                                                 <i class="fa-solid" :class="item.type === 'direction' ? 'fa-comment-dots' : 'fa-pen-to-square'"></i>
                                             </div>
-                                            <div class="flex-grow space-y-0.5">
+                                            <div class="flex-grow space-y-0.5 min-w-0">
                                                 <div class="flex justify-between items-center">
                                                     <span class="font-bold text-slate-900 line-clamp-1" x-text="item.title"></span>
                                                     <span class="text-[10px] text-slate-400 font-mono ml-1 shrink-0" x-text="item.time"></span>
@@ -200,74 +426,28 @@
                             </div>
                         </div>
 
-                        <!-- THÔNG TIN TÀI KHOẢN -->
-                        <div class="flex items-center gap-2 bg-white/10 border border-white/25 px-2.5 py-1 rounded-lg text-xs">
-                            <i class="fa-solid fa-circle-user text-base text-emerald-300"></i>
-                            <div class="text-left leading-tight">
-                                <div class="font-bold text-white flex items-center gap-1.5">
-                                    <span x-text="currentUser.name"></span>
-                                    <span class="text-[10px] px-1.5 py-0.2 rounded bg-white/20 text-white font-mono" x-text="currentUser.role"></span>
-                                </div>
-                                <span class="text-[10px] text-white/75" x-text="currentUser.dept"></span>
-                            </div>
-                        </div>
-
-                        <!-- NÚT LỊCH SỬ THAO TÁC TOÀN HỆ THỐNG (CHỈ ADMIN) -->
-                        <template x-if="isAdmin()">
-                            <button @click="openHistoryModal(null)" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer" title="Xem toàn bộ nhật ký & lịch sử thao tác hệ thống (Chỉ Quản trị viên)">
-                                <i class="fa-solid fa-clock-rotate-left text-sm"></i>
-                                <span class="hidden md:inline">Lịch Sử</span>
-                            </button>
-                        </template>
-
-                        <!-- NÚT ĐỔI MẬT KHẨU CÁ NHÂN -->
-                        <button @click="openChangePasswordModal()" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition" title="Đổi mật khẩu tài khoản">
-                            <i class="fa-solid fa-key text-sm"></i>
-                            <span class="hidden md:inline">Đổi Mật Khẩu</span>
-                        </button>
-
-                        <!-- CHỈ ADMIN MỚI THẤY NÚT TẢI LẠI SHEETS -->
-                        <template x-if="currentUser.role === 'Admin'">
-                            <button @click="loadDataFromSheets(null, true)" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition" title="Tải tươi lại dữ liệu từ Google Sheets (Chỉ Admin)">
-                                <i class="fa-solid fa-rotate text-sm"></i>
-                                <span class="hidden lg:inline">Tải lại Sheets</span>
-                            </button>
-                        </template>
-
-                        <!-- CHỈ ADMIN MỚI THẤY VÀ CẤU HÌNH -->
-                        <template x-if="currentUser.role === 'Admin'">
-                            <div class="flex items-center gap-1.5">
-                                <button @click="showConfigModal = true; configSubTab = 'permissions'" class="p-2 bg-purple-600/90 hover:bg-purple-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer" title="Phân quyền xem 7 module cho nhân sự">
-                                    <i class="fa-solid fa-shield-halved text-sm"></i>
-                                    <span class="hidden sm:inline">Phân Quyền Module</span>
-                                </button>
-                                <button @click="showConfigModal = true; configSubTab = 'staff'" class="p-2 bg-amber-500/80 hover:bg-amber-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer" title="Cấu hình danh mục hệ thống">
-                                    <i class="fa-solid fa-gears text-sm"></i>
-                                    <span>Cấu Hình</span>
-                                </button>
-                            </div>
-                        </template>
-
-                        <!-- NÚT CHUYỂN CHẾ ĐỘ SÁNG / TỐI (CHỐNG MỎI MẮT) -->
+                        <!-- CHẾ ĐỘ SÁNG / TỐI -->
                         <button type="button" @click="toggleDarkMode()"
-                                :title="isDarkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối (nền đen chống mỏi mắt)'"
-                                class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
-                            <i class="fa-solid text-sm" :class="isDarkMode ? 'fa-sun text-amber-300' : 'fa-moon text-sky-200'"></i>
-                            <span class="hidden xl:inline text-xs" x-text="isDarkMode ? 'Sáng' : 'Tối'"></span>
+                                :title="isDarkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'"
+                                class="h-9 px-2.5 sm:px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                            <i class="fa-solid text-sm" :class="isDarkMode ? 'fa-sun text-amber-500' : 'fa-moon text-indigo-600'"></i>
+                            <span class="hidden sm:inline" x-text="isDarkMode ? 'Sáng' : 'Tối'"></span>
                         </button>
 
                         <!-- BẢNG CHỌN 10 MÀU -->
                         <div class="relative" x-data="{ openTheme: false }">
-                            <button @click="openTheme = !openTheme" title="Đổi màu sắc giao diện (Lưu riêng theo tài khoản)" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition">
-                                <i class="fa-solid fa-palette text-sm"></i>
-                                <span class="hidden xl:inline text-xs">10 Màu</span>
+                            <button type="button" @click="openTheme = !openTheme"
+                                    title="Đổi màu sắc giao diện (10 chủ đề)"
+                                    class="h-9 px-2.5 sm:px-3 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                                <span class="w-3 h-3 rounded-full shrink-0" :class="themes[currentTheme].dotColor"></span>
+                                <span class="hidden md:inline">10 Màu</span>
                             </button>
                             <div x-show="openTheme" @click.away="openTheme = false" x-cloak class="absolute right-0 mt-2 w-52 bg-white rounded-xl shadow-2xl border border-slate-200 py-2 z-50 text-slate-800 text-xs">
-                                <div class="px-3 py-1 font-bold text-slate-400 uppercase text-[10px] border-b pb-1 mb-1">Màu Sắc Của Bạn</div>
+                                <div class="px-3 py-1 font-bold text-slate-400 uppercase text-[10px] border-b border-slate-100 pb-1 mb-1">Chủ Đề Màu Của Bạn</div>
                                 <div class="max-h-64 overflow-y-auto custom-scroll space-y-0.5">
                                     <template x-for="(thm, key) in themes" :key="key">
-                                        <button @click="selectUserTheme(key); openTheme = false" 
-                                                class="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-100 transition"
+                                        <button type="button" @click="selectUserTheme(key); openTheme = false" 
+                                                class="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-100 transition cursor-pointer"
                                                 :class="currentTheme === key ? 'font-bold text-indigo-600 bg-indigo-50' : ''">
                                             <span class="w-3.5 h-3.5 rounded-full shadow-sm shrink-0" :class="thm.dotColor"></span>
                                             <span class="truncate" x-text="thm.name"></span>
@@ -277,142 +457,96 @@
                             </div>
                         </div>
 
-                        <!-- CHỈ ADMIN MỚI CÓ NÚT TẠO / XÓA DỮ LIỆU MẪU -->
-                        <template x-if="currentUser.role === 'Admin'">
-                            <div class="flex items-center gap-1.5">
-                                <button @click="generateSampleDataLocal()" title="Tạo dữ liệu mẫu đầy đủ cho tất cả các phòng ban và lưu lên Google Sheets (Chỉ Admin)" class="p-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-sm">
-                                    <i class="fa-solid fa-database"></i>
-                                    <span class="hidden md:inline">Tạo DL Mẫu Các Phòng</span>
-                                </button>
-                                <button @click="clearAllForDeployment()" title="Xóa toàn bộ nhiệm vụ để triển khai thật (Chỉ Admin)" class="p-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition shadow-sm">
-                                    <i class="fa-solid fa-broom"></i>
-                                    <span class="hidden md:inline">Xóa DL Mẫu</span>
-                                </button>
-                            </div>
+                        <!-- NÚT TẢI TƯƠI NHANH CHO ADMIN -->
+                        <template x-if="isAdmin()">
+                            <button type="button" @click="loadDataFromSheets(null, true)"
+                                    class="hidden sm:inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs transition cursor-pointer"
+                                    title="Tải tươi lại dữ liệu từ Google Sheets">
+                                <i class="fa-solid fa-rotate text-sm text-emerald-600"></i>
+                            </button>
                         </template>
+                    </div>
+                </header>
 
-                        <button @click="logout()" title="Đăng xuất" class="p-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition">
-                            <i class="fa-solid fa-arrow-right-from-bracket"></i>
-                            <span class="hidden md:inline">Thoát</span>
+                <!-- BANNER CẢNH BÁO QUÁ HẠN & SẮP ĐẾN HẠN -->
+                <div class="w-full px-3 sm:px-5 pt-3" x-show="getDueWarnings().overdue.length > 0 || getDueWarnings().dueSoon.length > 0">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        <div x-show="getDueWarnings().overdue.length > 0" 
+                             @click="filterByQuickAlert('overdue')" 
+                             class="bg-rose-50 hover:bg-rose-100 border-l-4 border-rose-600 p-2.5 rounded-r-xl shadow-xs flex items-center justify-between cursor-pointer transition">
+                            <div class="flex items-center gap-2 text-xs text-rose-800">
+                                <i class="fa-solid fa-triangle-exclamation text-base text-rose-600 animate-bounce"></i>
+                                <div>
+                                    <strong class="font-bold text-rose-900">CẢNH BÁO QUÁ HẠN:</strong> Có <span class="font-black text-sm underline text-rose-700" x-text="getDueWarnings().overdue.length"></span> nhiệm vụ quá hạn chưa hoàn thành!
+                                </div>
+                            </div>
+                            <span class="text-xs font-bold text-rose-700 bg-rose-200/60 px-2 py-0.5 rounded shrink-0">Xem ngay &rarr;</span>
+                        </div>
+
+                        <div x-show="getDueWarnings().dueSoon.length > 0" 
+                             @click="filterByQuickAlert('due-soon')" 
+                             class="bg-amber-50 hover:bg-amber-100 border-l-4 border-amber-500 p-2.5 rounded-r-xl shadow-xs flex items-center justify-between cursor-pointer transition">
+                            <div class="flex items-center gap-2 text-xs text-amber-800">
+                                <i class="fa-regular fa-clock text-base text-amber-600"></i>
+                                <div>
+                                    <strong class="font-bold text-amber-900">SẮP ĐẾN HẠN:</strong> Có <span class="font-black text-sm underline text-amber-700" x-text="getDueWarnings().dueSoon.length"></span> nhiệm vụ trong 5 ngày tới.
+                                </div>
+                            </div>
+                            <span class="text-xs font-bold text-amber-800 bg-amber-200/80 px-2 py-0.5 rounded shrink-0">Xem ngay &rarr;</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- MAIN BODY (ĐỆM ĐÁY TRÊN MOBILE ĐỂ KHÔNG BỊ CHE BỞI BOTTOM NAV) -->
+                <main class="w-full px-3 sm:px-5 py-3.5 pb-20 lg:pb-6 flex-grow min-w-0">
+                    <!-- ==================== CÁC MODULE VIEW GIAO DIỆN ==================== -->
+                    <?!= include('ViewDashboard'); ?>
+                    <?!= include('ViewTasks'); ?>
+                    <?!= include('ViewEnrollment'); ?>
+                    <?!= include('ViewProjects'); ?>
+                </main>
+
+                <!-- THANH ĐIỀU HƯỚNG NHANH DƯỚI ĐÁY CHO THIẾT BỊ DI ĐỘNG (< 1024px) -->
+                <nav class="ced-mobile-nav lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md px-1.5 py-1.5 flex items-center justify-around text-[11px] shadow-lg">
+                    <template x-if="hasMenuAccess('dashboard')">
+                        <button type="button" @click="selectMainTab('dashboard')"
+                                :class="mainTab === 'dashboard' ? 'text-indigo-700 font-extrabold bg-indigo-50' : 'text-slate-500 font-semibold'"
+                                class="flex-1 flex flex-col items-center py-1 rounded-xl transition cursor-pointer">
+                            <i class="fa-solid fa-gauge-high text-sm mb-0.5"></i>
+                            <span class="truncate">Điều hành</span>
                         </button>
-                    </div>
-                </div>
-
-                <!-- MAIN TABS: ĐÁNH SỐ THỨ TỰ RÕ RÀNG & PHÂN QUYỀN MENU CHO NGƯỜI DÙNG -->
-                <div :class="themes[currentTheme].subHeaderBg" class="px-3 sm:px-6 transition-colors duration-300 w-full">
-                    <div class="w-full flex space-x-1 sm:space-x-3 overflow-x-auto custom-scroll text-sm">
-                        <template x-if="hasMenuAccess('dashboard')">
-                            <button @click="mainTab = 'dashboard'" 
-                                :class="mainTab === 'dashboard' ? 'border-b-2 border-amber-300 text-white font-black bg-white/15 shadow-inner' : 'text-white/75 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition cursor-pointer">
-                                <i class="fa-solid fa-gauge-high text-sm text-amber-300"></i>
-                                <span>ĐIỀU HÀNH TRUNG TÂM</span>
-                                <span x-show="pendingBgdDirectionsCount > 0" class="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full ml-0.5 shadow-sm" x-text="pendingBgdDirectionsCount" title="Số chỉ đạo BGĐ chưa hoàn thành"></span>
-                            </button>
-                        </template>
-
-                        <template x-if="hasMenuAccess('work')">
-                            <button @click="mainTab = 'work'" 
-                                :class="mainTab === 'work' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition">
-                                <i class="fa-solid fa-list-check text-sm"></i>
-                                <span>1. DANH SÁCH CÔNG VIỆC</span>
-                                <span class="bg-amber-400 text-slate-900 text-[10px] font-black px-2 py-0.5 rounded-full ml-1 shadow-sm" x-text="runningWorkTasksCount" title="Số nhiệm vụ đang thực hiện"></span>
-                            </button>
-                        </template>
-
-                        <template x-if="hasMenuAccess('personal')">
-                            <button @click="mainTab = 'personal'" 
-                                :class="mainTab === 'personal' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition">
-                                <i class="fa-solid fa-user-tie text-sm"></i>
-                                <span>2. VIỆC CỦA TÔI</span>
-                                <span class="bg-sky-400 text-slate-900 text-[10px] font-black px-2 py-0.5 rounded-full ml-1 shadow-sm" x-text="runningPersonalTasksCount" title="Số việc của tôi đang thực hiện"></span>
-                            </button>
-                        </template>
-
-                        <template x-if="hasMenuAccess('stats')">
-                            <button @click="mainTab = 'stats'" 
-                                :class="mainTab === 'stats' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition">
-                                <i class="fa-solid fa-chart-pie text-sm"></i>
-                                <span>3. BÁO CÁO THỐNG KÊ</span>
-                            </button>
-                        </template>
-
-                        <template x-if="hasMenuAccess('contracts')">
-                            <button @click="mainTab = 'contracts'" 
-                                :class="mainTab === 'contracts' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition">
-                                <i class="fa-solid fa-file-contract text-sm"></i>
-                                <span>4. QUẢN LÝ HỢP ĐỒNG</span>
-                            </button>
-                        </template>
-                        <!-- 5. QUẢN LÝ HĐ TUYỂN SINH (ĐÃ BỔ SUNG PHÂN QUYỀN ĐẦY ĐỦ) -->
-                        <template x-if="hasMenuAccess('enrollment')">
-                            <button @click="mainTab = 'enrollment'" 
-                                :class="mainTab === 'enrollment' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition">
-                                <i class="fa-solid fa-graduation-cap text-sm text-emerald-300"></i>
-                                <span>5. HĐ TUYỂN SINH</span>
-                                <span class="bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold shadow-sm" x-text="activeTsContracts.length || 244"></span>
-                            </button>
-                        </template>
-
-                        <!-- 6. QUẢN LÝ DỰ ÁN CNTT -->
-                        <template x-if="hasMenuAccess('projects')">
-                            <button @click="mainTab = 'projects'" 
-                                :class="mainTab === 'projects' ? 'border-b-2 border-white text-white font-bold bg-white/10' : 'text-white/70 hover:text-white border-b-2 border-transparent'"
-                                class="py-2.5 px-3 sm:px-4 flex items-center gap-2 whitespace-nowrap transition cursor-pointer">
-                                <i class="fa-solid fa-diagram-project text-sm text-cyan-300"></i>
-                                <span>6. DỰ ÁN CNTT</span>
-                                <span class="bg-indigo-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold shadow-sm" x-text="(projectList || []).length || 6"></span>
-                            </button>
-                        </template>
-
-                    </div>
-                </div>
-            </header>
-
-            <!-- BANNER CẢNH BÁO QUÁ HẠN & SẮP ĐẾN HẠN -->
-            <div class="w-full px-3 sm:px-6 pt-3" x-show="getDueWarnings().overdue.length > 0 || getDueWarnings().dueSoon.length > 0">
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-                    <div x-show="getDueWarnings().overdue.length > 0" 
-                         @click="filterByQuickAlert('overdue')" 
-                         class="bg-rose-50 hover:bg-rose-100 border-l-4 border-rose-600 p-2.5 rounded-r-lg shadow-sm flex items-center justify-between cursor-pointer transition">
-                        <div class="flex items-center gap-2 text-xs text-rose-800">
-                            <i class="fa-solid fa-triangle-exclamation text-base text-rose-600 animate-bounce"></i>
-                            <div>
-                                <strong class="font-bold text-rose-900">CẢNH BÁO QUÁ HẠN:</strong> Có <span class="font-black text-sm underline text-rose-700" x-text="getDueWarnings().overdue.length"></span> nhiệm vụ quá hạn chưa hoàn thành!
-                            </div>
-                        </div>
-                        <span class="text-xs font-bold text-rose-700 bg-rose-200/60 px-2 py-0.5 rounded">Xem ngay &rarr;</span>
-                    </div>
-
-                    <div x-show="getDueWarnings().dueSoon.length > 0" 
-                         @click="filterByQuickAlert('due-soon')" 
-                         class="bg-amber-50 hover:bg-amber-100 border-l-4 border-amber-500 p-2.5 rounded-r-lg shadow-sm flex items-center justify-between cursor-pointer transition">
-                        <div class="flex items-center gap-2 text-xs text-amber-800">
-                            <i class="fa-regular fa-clock text-base text-amber-600"></i>
-                            <div>
-                                <strong class="font-bold text-amber-900">SẮP ĐẾN HẠN:</strong> Có <span class="font-black text-sm underline text-amber-700" x-text="getDueWarnings().dueSoon.length"></span> nhiệm vụ trong 5 ngày tới.
-                            </div>
-                        </div>
-                        <span class="text-xs font-bold text-rose-700 bg-rose-200/60 px-2 py-0.5 rounded">Xem ngay &rarr;</span>
-                    </div>
-                </div>
+                    </template>
+                    <template x-if="hasMenuAccess('work')">
+                        <button type="button" @click="selectMainTab('work')"
+                                :class="mainTab === 'work' ? 'text-indigo-700 font-extrabold bg-indigo-50' : 'text-slate-500 font-semibold'"
+                                class="flex-1 flex flex-col items-center py-1 rounded-xl transition cursor-pointer">
+                            <i class="fa-solid fa-list-check text-sm mb-0.5"></i>
+                            <span class="truncate">Công việc</span>
+                        </button>
+                    </template>
+                    <template x-if="hasMenuAccess('personal')">
+                        <button type="button" @click="selectMainTab('personal')"
+                                :class="mainTab === 'personal' ? 'text-indigo-700 font-extrabold bg-indigo-50' : 'text-slate-500 font-semibold'"
+                                class="flex-1 flex flex-col items-center py-1 rounded-xl transition cursor-pointer">
+                            <i class="fa-solid fa-user-check text-sm mb-0.5"></i>
+                            <span class="truncate">Của tôi</span>
+                        </button>
+                    </template>
+                    <template x-if="hasMenuAccess('stats')">
+                        <button type="button" @click="selectMainTab('stats')"
+                                :class="mainTab === 'stats' ? 'text-indigo-700 font-extrabold bg-indigo-50' : 'text-slate-500 font-semibold'"
+                                class="flex-1 flex flex-col items-center py-1 rounded-xl transition cursor-pointer">
+                            <i class="fa-solid fa-chart-pie text-sm mb-0.5"></i>
+                            <span class="truncate">Báo cáo</span>
+                        </button>
+                    </template>
+                    <button type="button" @click="mobileMenuOpen = true"
+                            class="flex-1 flex flex-col items-center py-1 rounded-xl text-slate-600 font-semibold transition cursor-pointer">
+                        <i class="fa-solid fa-bars text-sm mb-0.5"></i>
+                        <span class="truncate">Menu</span>
+                    </button>
+                </nav>
             </div>
-
-            <!-- MAIN BODY -->
-            <main class="w-full px-3 sm:px-6 py-3 flex-grow">
-
-                
-                <!-- ==================== CÁC MODULE VIEW GIAO DIỆN ==================== -->
-                <?!= include('ViewDashboard'); ?>
-                <?!= include('ViewTasks'); ?>
-                <?!= include('ViewEnrollment'); ?>
-                <?!= include('ViewProjects'); ?>
-            </main>
         </div>
     </template>
 

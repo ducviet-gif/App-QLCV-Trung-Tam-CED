@@ -37,6 +37,9 @@ isLoggedIn: false,
                 tsWishValueFilter: 'ALL',
 
                 mainTab: 'work',
+                sidebarCollapsed: false,
+                mobileMenuOpen: false,
+                dataToolsOpen: false,
                 contractTabSub: 'OUT',
                 currentTheme: 'indigo',
                 isDarkMode: false,
@@ -314,6 +317,37 @@ isLoggedIn: false,
                 },
 
                 // ==================== CHẾ ĐỘ SÁNG / TỐI (DARK MODE) ====================
+                toggleSidebarCollapse() {
+                    this.sidebarCollapsed = !this.sidebarCollapsed;
+                    try { localStorage.setItem('WK_SIDEBAR_COLLAPSED', this.sidebarCollapsed ? '1' : '0'); } catch(e) {}
+                    setTimeout(() => { if (typeof this.updateTopScrollWidths === 'function') this.updateTopScrollWidths(); }, 260);
+                },
+
+                selectMainTab(tab) {
+                    this.mainTab = tab;
+                    this.mobileMenuOpen = false;
+                },
+
+                getMainTabTitle() {
+                    const map = {
+                        dashboard: 'Điều hành Trung tâm',
+                        work: 'Danh sách công việc',
+                        personal: 'Việc của tôi',
+                        stats: 'Báo cáo thống kê',
+                        contracts: 'Hợp đồng',
+                        enrollment: 'HĐ tuyển sinh',
+                        projects: 'Dự án CNTT'
+                    };
+                    return map[this.mainTab] || 'Hệ thống Quản lý Công việc CED';
+                },
+
+                getUserInitials() {
+                    const name = String(this.currentUser?.name || 'U').trim();
+                    const parts = name.split(/\s+/).filter(Boolean);
+                    if (parts.length === 0) return 'U';
+                    return parts[parts.length - 1].charAt(0).toUpperCase();
+                },
+
                 applyDarkMode() {
                     try {
                         const uId = String(this.currentUserId || 'guest');
@@ -874,6 +908,7 @@ isLoggedIn: false,
                     this.loadColPreferences();
                     this.applySavedTheme();
                     this.applyDarkMode();
+                    try { this.sidebarCollapsed = localStorage.getItem('WK_SIDEBAR_COLLAPSED') === '1'; } catch(e) {}
 
                     // Nếu đã có cache + tự đăng nhập: định tuyến ngay tab ban đầu (< 50ms)
                     if (hasLocalCache && this.isLoggedIn && !this._initialTabResolved) {
