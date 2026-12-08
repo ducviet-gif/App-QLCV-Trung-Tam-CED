@@ -24,6 +24,10 @@
 ---
 
 ## 2. Nguyên tắc phối hợp cố định với người dùng (BẮT BUỘC TUÂN THỦ)
+0. **Ưu tiên mã nguồn mới nhất trên GitHub trước mọi tác vụ (Single Source of Truth):**
+   - Trước khi đọc mã nguồn, kiểm tra lỗi hay đề xuất chỉnh sửa trong mọi cuộc hội thoại/tác vụ mới, **bắt buộc chạy `git fetch origin` và kéo bản mới nhất từ `origin/main` (`git pull --ff-only origin main`)** để luôn làm việc trên phiên bản mới nhất trên GitHub (tránh lấy nhầm mã cũ lưu trên máy cục bộ).
+   - Nếu thư mục cục bộ có thay đổi chưa commit hoặc xung đột với `origin/main`, báo rõ người dùng trước khi xử lý (không tự ý ghi đè mất dữ liệu).
+   - Sau mọi lần chỉnh sửa và triển khai Apps Script, luôn đồng bộ đầy đủ lên `origin/main` để GitHub luôn giữ bản mới nhất.
 1. **Đề xuất giải pháp nghiệp vụ trước khi thực hiện:**
    - Với mọi yêu cầu chỉnh sửa/nâng cấp chức năng, **luôn trình bày phương án giải pháp ở góc độ nghiệp vụ** (không đi sâu mô tả giải pháp kỹ thuật/code) để người dùng xem lại, góp ý và xác nhận (`ok`) **trước khi sửa mã nguồn hay triển khai**.
 2. **Triển khai tự động & giữ nguyên đường dẫn cố định:**
