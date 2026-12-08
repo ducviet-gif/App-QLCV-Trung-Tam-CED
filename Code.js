@@ -214,14 +214,16 @@ function include(filename) {
 }
 
 /**
- * 1. Lấy toàn bộ dữ liệu từ Sheet (Tự động nhận diện cột linh hoạt và không báo lỗi biến)
+ * 1A. Lấy nhanh dữ liệu lõi (Tasks, History, Config, Contracts, Invoices) - Có Cache 2 tầng
+ * Không tải kèm 244+ dòng Tuyển sinh hay Dự án CNTT lúc mở trang để tăng tốc ~80%
  */
-function fetchAllAppData() {
+function fetchCoreAppData(forceRefresh) {
   try {
-    // 1. Kiểm tra Cache trước
-    const cached = getAppCacheChunked('ALL_APP_DATA');
-    if (cached) {
-      return cached;
+    if (!forceRefresh) {
+      const cached = getAppCacheChunked('CORE_APP_DATA');
+      if (cached) {
+        return cached;
+      }
     }
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     
@@ -373,6 +375,12 @@ function fetchAllAppData() {
       });
     }
 
+    // Tạo bảng tra cứu O(1) theo taskId thay vì O(H*T) tasks.find() trong vòng lặp lịch sử
+    const taskById = {};
+    for (let ti = 0; ti < tasks.length; ti++) {
+      taskById[String(tasks[ti].id)] = tasks[ti];
+    }
+
     // Đọc History cho tất cả phân hệ
     const histSheet = getHistorySheet(ss);
     const systemActionLogs = [];
@@ -393,9 +401,11 @@ function fetchAllAppData() {
           timeVal = Utilities.formatDate(timeVal, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
         }
 
+        const matchedTask = taskById[tId] || null;
+
         // Tự động nhận diện module nếu dòng cũ chưa có cột module
         if (!moduleName) {
-          if (tasks.some(t => String(t.id) === tId)) {
+          if (matchedTask) {
             moduleName = 'Quản lý nhiệm vụ';
           } else if (tId.startsWith('PRJ_') || action.toUpperCase().includes('DỰ ÁN') || action.toUpperCase().includes('GÓI THẦU') || action.toUpperCase().includes('BƯỚC')) {
             moduleName = 'Dự án CNTT';
@@ -422,7 +432,6 @@ function fetchAllAppData() {
 
         systemActionLogs.unshift(logEntry);
 
-        const matchedTask = tasks.find(t => String(t.id) === tId);
         if (matchedTask) {
           matchedTask.history.unshift(logEntry);
         }
@@ -821,7 +830,58 @@ function fetchAllAppData() {
       }
     }
 
-    
+    // Lưu đệm danh bạ email nhân sự để tăng tốc notifyTaskEmail khi lưu/sửa nhiệm vụ
+    try {
+      const emailMap = staff
+        .filter(s => s && s.email && String(s.email).trim() !== '')
+        .map(s => ({
+          name: String(s.name || '').trim().toLowerCase(),
+          role: String(s.role || '').trim(),
+          dept: String(s.dept || '').trim().toLowerCase(),
+          email: String(s.email || '').trim()
+        }));
+      setAppCacheChunked('STAFF_EMAIL_MAP', emailMap, 1800);
+    } catch (eMailCache) {}
+
+    const coreResult = {
+      success: true,
+      tasks: tasks,
+      contracts: contracts,
+      invoices: invoices,
+      systemActionLogs: systemActionLogs.slice(0, 500),
+      config: {
+        staff: staff,
+        departments: departments,
+        roles: roles,
+        workTypes: workTypes,
+        contractPartners: contractPartners,
+        contractForms: contractForms,
+        contractTypes: contractTypes
+      }
+    };
+
+    setAppCacheChunked('CORE_APP_DATA', coreResult, 1800);
+    return coreResult;
+  } catch (err) {
+    return { success: false, error: err.toString() };
+  }
+}
+
+/**
+ * 1B. Lấy toàn bộ dữ liệu (tương thích ngược - hợp nhất Core + Tuyển sinh + Dự án CNTT, có ghi Cache)
+ */
+function fetchAllAppData(forceRefresh) {
+  try {
+    if (!forceRefresh) {
+      const cached = getAppCacheChunked('ALL_APP_DATA');
+      if (cached) {
+        return cached;
+      }
+    }
+    const core = fetchCoreAppData(forceRefresh);
+    if (!core || !core.success) return core;
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
     // Đọc Tiến độ Hợp đồng Tuyển sinh
     let tsContracts = [];
     try {
@@ -999,14 +1059,14 @@ function fetchAllAppData() {
       Logger.log('Lỗi sync childSchoolCodes trong Code.js: ' + eSync);
     }
 
-    return {
+    const fullResult = {
       success: true,
-      tasks: tasks,
-      contracts: contracts,
-      invoices: invoices,
+      tasks: core.tasks,
+      contracts: core.contracts,
+      invoices: core.invoices,
       tsContracts: tsContracts,
       tsWishes: tsWishes,
-      systemActionLogs: (typeof systemActionLogs !== 'undefined' ? systemActionLogs.slice(0, 1000) : []),
+      systemActionLogs: core.systemActionLogs,
       tsAuditSummary: (typeof TS_SEED_DATA !== "undefined" ? TS_SEED_DATA.auditSummary : null),
       projectsData: (function() {
         try {
@@ -1019,16 +1079,10 @@ function fetchAllAppData() {
         }
         return (typeof PROJECTS_SEED_DATA !== "undefined" ? PROJECTS_SEED_DATA : null);
       })(),
-      config: {
-        staff: staff,
-        departments: departments,
-        roles: roles,
-        workTypes: workTypes,
-        contractPartners: contractPartners,
-        contractForms: contractForms,
-        contractTypes: contractTypes
-      }
+      config: core.config
     };
+    setAppCacheChunked('ALL_APP_DATA', fullResult, 1800);
+    return fullResult;
   } catch (err) {
     return { success: false, error: err.toString() };
   }

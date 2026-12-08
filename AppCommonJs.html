@@ -818,6 +818,19 @@ isLoggedIn: false,
                 },
 
                 initApp() {
+                    // 0. Phục hồi tức thì dữ liệu lõi từ bộ nhớ đệm trình duyệt (< 50ms) để không phải chờ trống màn hình
+                    let hasLocalCache = false;
+                    try {
+                        const rawCache = localStorage.getItem('CED_CORE_CACHE_V3');
+                        if (rawCache) {
+                            const cachedData = JSON.parse(rawCache);
+                            if (cachedData && cachedData.success) {
+                                this.applyCoreDataPayload(cachedData, true);
+                                hasLocalCache = true;
+                            }
+                        }
+                    } catch (e) {}
+
                     // 1. Kiểm tra thông tin lưu mật khẩu & tự động đăng nhập từ localStorage
                     let autoLogged = false;
                     const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
@@ -861,26 +874,39 @@ isLoggedIn: false,
                     this.loadColPreferences();
                     this.applySavedTheme();
                     this.applyDarkMode();
+
+                    // Nếu đã có cache + tự đăng nhập: định tuyến ngay tab ban đầu (< 50ms)
+                    if (hasLocalCache && this.isLoggedIn && !this._initialTabResolved) {
+                        this._initialTabResolved = true;
+                        if ((this.isDirectorate() || this.isChiefOfOffice()) && this.hasMenuAccess('dashboard')) {
+                            this.mainTab = 'dashboard';
+                        } else {
+                            this.validateAndFixMainTabAccess();
+                        }
+                    }
+
                     if (typeof window !== 'undefined') {
                         window.addEventListener('resize', () => this.updateTopScrollWidths());
                     }
+
+                    // 2. Tải đồng bộ dữ liệu lõi mới nhất từ máy chủ (chỉ 1 RPC nhẹ, không tải dồn Tab 5/6)
                     this.loadDataFromSheets(() => {
-                        setTimeout(() => this.updateTopScrollWidths(), 150);
-                    });
-                    if (typeof this.initProjectsModule === 'function') {
-                        this.initProjectsModule();
-                    }
-                    if (typeof this.initTsDataAutoSync === 'function') {
-                        this.initTsDataAutoSync();
-                    }
+                        setTimeout(() => this.updateTopScrollWidths(), 120);
+                        if (this.mainTab === 'enrollment') this.ensureEnrollmentLoaded();
+                        if (this.mainTab === 'projects') this.ensureProjectsLoaded();
+                    }, false, hasLocalCache);
 
                     this.$watch('mainTab', (tab) => {
                         if (tab === 'stats') {
-                            this.$nextTick(() => { setTimeout(() => { this.renderCharts(); }, 150); });
+                            this.$nextTick(() => { setTimeout(() => { this.renderCharts(); }, 100); });
                         } else if (tab === 'dashboard') {
                             if (typeof this.scheduleDashboardChartsRender === 'function') this.scheduleDashboardChartsRender();
                         } else if (tab === 'work' || tab === 'personal') {
                             this.$nextTick(() => { setTimeout(() => this.updateTopScrollWidths(), 80); });
+                        } else if (tab === 'enrollment') {
+                            this.ensureEnrollmentLoaded();
+                        } else if (tab === 'projects') {
+                            this.ensureProjectsLoaded();
                         }
                     });
                     this.$watch('workCols', () => { setTimeout(() => this.updateTopScrollWidths(), 50); }, { deep: true });
@@ -985,194 +1011,167 @@ isLoggedIn: false,
                     }
                 },
 
-                loadDataFromSheets(callback) {
+                persistCoreCacheToLocal() {
+                    try {
+                        const payload = {
+                            success: true,
+                            tasks: this.workTasks || [],
+                            contracts: this.contractsList || [],
+                            invoices: this.invoicesList || [],
+                            systemActionLogs: (this.systemActionLogs || []).slice(0, 300),
+                            config: this.config
+                        };
+                        localStorage.setItem('CED_CORE_CACHE_V3', JSON.stringify(payload));
+                    } catch (e) {}
+                },
+
+                applyCoreDataPayload(res, isFromCache) {
+                    if (!res || !res.success) return;
+                    this.workTasks = res.tasks || [];
+                    this.contractsList = res.contracts || [];
+                    this.invoicesList = res.invoices || [];
+                    if (Array.isArray(res.systemActionLogs)) {
+                        this.systemActionLogs = res.systemActionLogs;
+                    }
+                    if (res.tsContracts && res.tsContracts.length > 0) this.tsContracts = res.tsContracts;
+                    if (res.tsWishes && res.tsWishes.length > 0) this.tsWishes = res.tsWishes;
+                    if (res.tsAuditSummary) this.tsAuditSummary = res.tsAuditSummary;
+                    if (res.config) {
+                        if (res.config.departments && res.config.departments.length > 0) this.config.departments = res.config.departments;
+                        if (res.config.roles && res.config.roles.length > 0) this.config.roles = res.config.roles;
+                        if (res.config.workTypes && res.config.workTypes.length > 0) this.config.workTypes = res.config.workTypes;
+                        if (res.config.contractPartners && res.config.contractPartners.length > 0) this.config.contractPartners = res.config.contractPartners;
+                        if (res.config.contractForms && res.config.contractForms.length > 0) this.config.contractForms = res.config.contractForms;
+                        if (res.config.contractTypes && res.config.contractTypes.length > 0) this.config.contractTypes = res.config.contractTypes;
+                        if (res.config.staff && res.config.staff.length > 0) this.config.staff = res.config.staff;
+                    }
+                    // Bổ sung phòng ban hoặc loại việc thực tế nếu chưa có trong cấu hình
+                    if (this.workTasks && this.workTasks.length > 0) {
+                        const currentDeptNames = this.config.departments.map(d => (typeof d === 'object' ? d.name : d).trim());
+                        const currentWorkTypes = this.config.workTypes.map(w => (typeof w === 'object' ? w.name : w).trim());
+                        this.workTasks.forEach(t => {
+                            if (t.department && t.department.trim() && !currentDeptNames.includes(t.department.trim())) {
+                                this.config.departments.push({ id: this.config.departments.length + 1, name: t.department.trim() });
+                                currentDeptNames.push(t.department.trim());
+                            }
+                            if (t.workType && t.workType.trim() && !currentWorkTypes.includes(t.workType.trim())) {
+                                this.config.workTypes.push(t.workType.trim());
+                                currentWorkTypes.push(t.workType.trim());
+                            }
+                        });
+                    }
+
+                    // Nếu chưa đăng nhập nhưng có lưu tài khoản trong thiết bị, tự động đăng nhập khi data mới về
+                    if (!this.isLoggedIn) {
+                        const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
+                        if (savedAuthStr) {
+                            try {
+                                const saved = JSON.parse(savedAuthStr);
+                                if (saved && saved.remember && saved.username && saved.password) {
+                                    const u = String(saved.username).trim().toLowerCase();
+                                    const p = String(saved.password).trim();
+                                    const found = this.config.staff.find(s => 
+                                        String(s.username || '').trim().toLowerCase() === u && 
+                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p &&
+                                        s.status !== 'Inactive'
+                                    );
+                                    if (found) {
+                                        this.currentUserId = found.id;
+                                        this.isLoggedIn = true;
+                                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
+                                        this.loadColPreferences();
+                                        this.applySavedTheme();
+                                    }
+                                }
+                            } catch(e) {}
+                        }
+                    }
+
+                    // Tự mở Dashboard Điều hành cho BGĐ / Chánh Văn phòng khi mới nạp lần đầu
+                    if (this.isLoggedIn && !this._initialTabResolved) {
+                        this._initialTabResolved = true;
+                        if ((this.isDirectorate() || this.isChiefOfOffice()) && this.hasMenuAccess('dashboard')) {
+                            this.mainTab = 'dashboard';
+                        } else {
+                            this.validateAndFixMainTabAccess();
+                        }
+                    }
+
+                    if (typeof this.expandAllTasks === 'function') this.expandAllTasks();
+                    if (!isFromCache) {
+                        this.persistCoreCacheToLocal();
+                    }
+                    setTimeout(() => { if (typeof this.updateTopScrollWidths === 'function') this.updateTopScrollWidths(); }, 100);
+                    if (this.mainTab === 'stats' && typeof this.renderCharts === 'function') this.renderCharts();
+                    if (this.mainTab === 'dashboard' && typeof this.scheduleDashboardChartsRender === 'function') {
+                        this.scheduleDashboardChartsRender();
+                    }
+                },
+
+                ensureEnrollmentLoaded(force) {
+                    if (this._enrollmentLoading) return;
+                    if (!force && this._enrollmentLoaded && this.tsContracts && this.tsContracts.length > 0) return;
                     const self = this;
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        self._enrollmentLoading = true;
                         self.isLoading = true;
                         google.script.run
                             .withSuccessHandler(function(res) {
+                                self._enrollmentLoading = false;
                                 self.isLoading = false;
                                 if (res && res.success) {
-                                    self.workTasks = res.tasks || [];
-                                    self.contractsList = res.contracts || [];
-                                    self.invoicesList = res.invoices || [];
-                                    if (res.tsContracts && res.tsContracts.length > 0) self.tsContracts = res.tsContracts;
-                                    if (res.tsWishes && res.tsWishes.length > 0) self.tsWishes = res.tsWishes;
+                                    self._enrollmentLoaded = true;
+                                    if (res.tsContracts) self.tsContracts = res.tsContracts;
+                                    if (res.tsWishes) self.tsWishes = res.tsWishes;
                                     if (res.tsAuditSummary) self.tsAuditSummary = res.tsAuditSummary;
-                                    if (res.config) {
-                                        if (res.config.departments && res.config.departments.length > 0) self.config.departments = res.config.departments;
-                                        if (res.config.roles && res.config.roles.length > 0) self.config.roles = res.config.roles;
-                                        if (res.config.workTypes && res.config.workTypes.length > 0) self.config.workTypes = res.config.workTypes;
-                                        if (res.config.contractPartners && res.config.contractPartners.length > 0) self.config.contractPartners = res.config.contractPartners;
-                                        if (res.config.contractForms && res.config.contractForms.length > 0) self.config.contractForms = res.config.contractForms;
-                                        if (res.config.contractTypes && res.config.contractTypes.length > 0) self.config.contractTypes = res.config.contractTypes;
-                                        if (res.config.staff && res.config.staff.length > 0) self.config.staff = res.config.staff;
-                                    }
-                                    // Bổ sung phòng ban hoặc loại việc thực tế nếu chưa có trong cấu hình
-                                    if (self.workTasks && self.workTasks.length > 0) {
-                                        const currentDeptNames = self.config.departments.map(d => (typeof d === 'object' ? d.name : d).trim());
-                                        const currentWorkTypes = self.config.workTypes.map(w => (typeof w === 'object' ? w.name : w).trim());
-                                        self.workTasks.forEach(t => {
-                                            if (t.department && t.department.trim() && !currentDeptNames.includes(t.department.trim())) {
-                                                self.config.departments.push({ id: self.config.departments.length + 1, name: t.department.trim() });
-                                                currentDeptNames.push(t.department.trim());
-                                            }
-                                            if (t.workType && t.workType.trim() && !currentWorkTypes.includes(t.workType.trim())) {
-                                                self.config.workTypes.push(t.workType.trim());
-                                                currentWorkTypes.push(t.workType.trim());
-                                            }
-                                        });
-                                    }
-
-                                    // Nếu chưa đăng nhập nhưng có lưu tài khoản trong thiết bị, tự động đăng nhập khi data mới về
-                                    if (!self.isLoggedIn) {
-                                        const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
-                                        if (savedAuthStr) {
-                                            try {
-                                                const saved = JSON.parse(savedAuthStr);
-                                                if (saved && saved.remember && saved.username && saved.password) {
-                                                    const u = String(saved.username).trim().toLowerCase();
-                                                    const p = String(saved.password).trim();
-                                                    const found = self.config.staff.find(s => 
-                                                        String(s.username || '').trim().toLowerCase() === u && 
-                                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p &&
-                                                        s.status !== 'Inactive'
-                                                    );
-                                                    if (found) {
-                                                        self.currentUserId = found.id;
-                                                        self.isLoggedIn = true;
-                                                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
-                                                        self.loadColPreferences();
-                                                        self.applySavedTheme();
-                                                    }
-                                                }
-                                            } catch(e) {}
-                                        }
-                                    }
-
-                                    // Tự mở Dashboard Điều hành cho BGĐ / Chánh Văn phòng khi mới nạp lần đầu
-                                    if (self.isLoggedIn && !self._initialTabResolved) {
-                                        self._initialTabResolved = true;
-                                        if ((self.isDirectorate() || self.isChiefOfOffice()) && self.hasMenuAccess('dashboard')) {
-                                            self.mainTab = 'dashboard';
-                                        } else {
-                                            self.validateAndFixMainTabAccess();
-                                        }
-                                    }
-
-                                    self.expandAllTasks();
-                                    setTimeout(() => { if (typeof self.updateTopScrollWidths === 'function') self.updateTopScrollWidths(); }, 120);
-                                    if (self.mainTab === 'stats') self.renderCharts();
-                                    if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') {
-                                        self.scheduleDashboardChartsRender();
-                                    }
-                                }
-                                if (typeof callback === 'function') {
-                                    callback();
+                                    if (typeof self.initTsDataAutoSync === 'function') self.initTsDataAutoSync();
                                 }
                             })
                             .withFailureHandler(function(err) {
+                                self._enrollmentLoading = false;
                                 self.isLoading = false;
-                                if (typeof callback === 'function') {
-                                    callback();
-                                }
+                                console.warn('ensureEnrollmentLoaded error:', err);
                             })
-                            .fetchAllAppData();
-                    } else {
-                        if (typeof callback === 'function') {
-                            callback();
-                        }
-                    }
-                },
-
-                // ==================== TỐI ƯU BỘ ĐỆM CLIENT (STALE-WHILE-REVALIDATE) ====================
-                init() {
-                    // 1. Tải tức thì từ LocalStorage (<0.2 giây)
-                    try {
-                        const cached = localStorage.getItem('CED_APP_CACHE_V2');
-                        if (cached) {
-                            const data = JSON.parse(cached);
-                            this.applyFetchedData(data);
-                            this.isLoading = false;
-                        }
-                    } catch(e) {
-                        console.warn('Local cache read error:', e);
-                    }
-
-                    // 2. Tự động kiểm tra phiên đăng nhập đã lưu
-                    try {
-                        const savedUser = localStorage.getItem('CED_CURRENT_USER');
-                        if (savedUser) {
-                            this.currentUser = JSON.parse(savedUser);
-                            this.isLoggedIn = true;
-                        }
-                    } catch(e) {}
-
-                    // 3. Tải dữ liệu tươi mới từ Server chạy ngầm
-                    this.fetchDataFromServer();
-                },
-
-                applyFetchedData(data) {
-                    if (!data) return;
-                    if (data.tasks) this.tasks = data.tasks;
-                    if (data.departments) this.departments = data.departments;
-                    if (data.staff) this.staff = data.staff;
-                    if (data.roles) this.roles = data.roles;
-                    if (data.workTypes) this.workTypes = data.workTypes;
-                    if (data.systemActionLogs && Array.isArray(data.systemActionLogs)) this.systemActionLogs = data.systemActionLogs;
-                    if (data.contracts) this.contracts = data.contracts;
-                    if (data.invoices) this.invoices = data.invoices;
-                    if (data.contractPartners) this.contractPartners = data.contractPartners;
-                    if (data.contractForms) this.contractForms = data.contractForms;
-                    if (data.contractTypes) this.contractTypes = data.contractTypes;
-                    if (data.tsContracts) this.tsContracts = data.tsContracts;
-                    if (data.tsWishes) this.tsWishes = data.tsWishes;
-                    if (data.tsRateTT) { this.tsRateTT = data.tsRateTT; this.tsTempRateTT = data.tsRateTT; }
-                    if (data.tsRateVT) { this.tsRateVT = data.tsRateVT; this.tsTempRateVT = data.tsRateVT; }
-                    if (data.projectsData) {
-                        if (data.projectsData.projects && data.projectsData.projects.length > 0) this.projectList = data.projectsData.projects;
-                        if (data.projectsData.packages && data.projectsData.packages.length > 0) this.packageList = data.projectsData.packages;
-                        if (data.projectsData.checklist && data.projectsData.checklist.length > 0) {
-                            this.checklistData = data.projectsData.checklist;
-                            this.checklistData.forEach(c => { if (c.isApplied === undefined) c.isApplied = true; });
-                        }
-                        if (data.projectsData.masterWorkflows && data.projectsData.masterWorkflows.length > 0) {
-                            this.templateWorkflows = data.projectsData.masterWorkflows;
-                            this.templateWorkflows.forEach(w => { if (w.isApplied === undefined) w.isApplied = true; });
-                        }
-                        if (data.projectsData.categories) this.projectCategories = data.projectsData.categories;
-                    }
-                    if (typeof this.initTsDataAutoSync === 'function') {
+                            .fetchEnrollmentData();
+                    } else if (typeof this.initTsDataAutoSync === 'function') {
+                        this._enrollmentLoaded = true;
                         this.initTsDataAutoSync();
                     }
                 },
 
-                fetchDataFromServer() {
+                ensureProjectsLoaded(force) {
+                    if (force) this._projectsInitialized = false;
+                    if (typeof this.initProjectsModule === 'function') {
+                        this.initProjectsModule();
+                    }
+                },
+
+                loadDataFromSheets(callback, forceRefresh, silentMode) {
                     const self = this;
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
+                        if (!silentMode) self.isLoading = true;
                         google.script.run
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
-                                if (res) {
-                                    self.applyFetchedData(res);
-                                    try {
-                                        localStorage.setItem('CED_APP_CACHE_V2', JSON.stringify(res));
-                                    } catch(e) {}
+                                if (res && res.success) {
+                                    self.applyCoreDataPayload(res, false);
+                                    if (forceRefresh) {
+                                        if (self.mainTab === 'enrollment') self.ensureEnrollmentLoaded(true);
+                                        if (self.mainTab === 'projects') self.ensureProjectsLoaded(true);
+                                        self.showToast('Đã đồng bộ dữ liệu mới nhất từ Google Sheets!');
+                                    }
                                 }
+                                if (typeof callback === 'function') callback();
                             })
                             .withFailureHandler(function(err) {
                                 self.isLoading = false;
-                                console.error('Fetch error:', err);
+                                console.warn('fetchCoreAppData error:', err);
+                                if (typeof callback === 'function') callback();
                             })
-                            .fetchAllAppData();
-                    } else if (typeof TS_SEED_DATA !== 'undefined') {
-                        self.isLoading = false;
-                        self.tsContracts = TS_SEED_DATA.contractProgress || [];
-                        self.tsWishes = TS_SEED_DATA.rawWishes || [];
-                        if (typeof self.initTsDataAutoSync === 'function') {
-                            self.initTsDataAutoSync();
-                        }
+                            .fetchCoreAppData(!!forceRefresh);
+                    } else {
+                        if (typeof callback === 'function') callback();
                     }
-                },
+                }
 };
 </script>

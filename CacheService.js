@@ -11,11 +11,12 @@ function setAppCacheChunked(key, data, ttlSeconds) {
     const totalChunks = Math.ceil(jsonStr.length / chunkSize);
     const ttl = ttlSeconds || 1800; // Mặc định 30 phút
 
-    cache.put(key + '_count', String(totalChunks), ttl);
+    const batch = {};
+    batch[key + '_count'] = String(totalChunks);
     for (let i = 0; i < totalChunks; i++) {
-      const chunk = jsonStr.substring(i * chunkSize, (i + 1) * chunkSize);
-      cache.put(key + '_' + i, chunk, ttl);
+      batch[key + '_' + i] = jsonStr.substring(i * chunkSize, (i + 1) * chunkSize);
     }
+    cache.putAll(batch, ttl);
   } catch (e) {
     Logger.log('Cache write error: ' + e);
   }
@@ -27,10 +28,17 @@ function getAppCacheChunked(key) {
     const countStr = cache.get(key + '_count');
     if (!countStr) return null;
     const count = parseInt(countStr, 10);
+    if (!count || count <= 0) return null;
+
+    const keys = [];
+    for (let i = 0; i < count; i++) {
+      keys.push(key + '_' + i);
+    }
+    const fetched = cache.getAll(keys);
     let fullStr = '';
     for (let i = 0; i < count; i++) {
-      const chunk = cache.get(key + '_' + i);
-      if (chunk === null) return null; // Cache miss từng phần
+      const chunk = fetched[key + '_' + i];
+      if (chunk === undefined || chunk === null) return null; // Cache miss từng phần
       fullStr += chunk;
     }
     return JSON.parse(fullStr);
@@ -57,9 +65,19 @@ function clearAppCache(key) {
   }
 }
 
-function invalidateAllAppCache() {
+function invalidateCoreWorkCache() {
+  clearAppCache('CORE_APP_DATA');
   clearAppCache('ALL_APP_DATA');
-  clearAppCache('TS_ENROLLMENT_DATA');
   clearAppCache('TASK_APP_DATA');
+}
+
+function invalidateConfigCache() {
+  invalidateCoreWorkCache();
+  clearAppCache('STAFF_EMAIL_MAP');
+}
+
+function invalidateAllAppCache() {
+  invalidateConfigCache();
+  clearAppCache('TS_ENROLLMENT_DATA');
   clearAppCache('PROJECTS_DATA');
 }

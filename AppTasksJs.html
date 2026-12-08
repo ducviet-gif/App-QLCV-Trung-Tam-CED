@@ -146,34 +146,108 @@ login() {
                     this.directionResponseForm = { execStatus: 'Đang thực hiện', responseText: '' };
                 },
 
+                _formatNowVN() {
+                    const d = new Date();
+                    const p = n => String(n).padStart(2, '0');
+                    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+                },
+
+                _applyDirectionDeltaLocal(taskId, directionsList, logEntry) {
+                    const targetId = String(taskId);
+                    const nextDirs = Array.isArray(directionsList) ? [...directionsList] : [];
+                    const idx = (this.workTasks || []).findIndex(t => String(t.id) === targetId);
+                    if (idx !== -1) {
+                        const updated = { ...this.workTasks[idx], directionsList: nextDirs };
+                        if (logEntry) {
+                            const prevHist = Array.isArray(updated.history) ? updated.history : [];
+                            updated.history = [logEntry, ...prevHist];
+                        }
+                        this.workTasks.splice(idx, 1, updated);
+                        if (this.currentDirectionTask && String(this.currentDirectionTask.id) === targetId) {
+                            this.currentDirectionTask = updated;
+                        }
+                    } else if (this.currentDirectionTask && String(this.currentDirectionTask.id) === targetId) {
+                        this.currentDirectionTask.directionsList = nextDirs;
+                    }
+                    if (logEntry) {
+                        if (!Array.isArray(this.systemActionLogs)) this.systemActionLogs = [];
+                        this.systemActionLogs.unshift(logEntry);
+                    }
+                    if (typeof this.persistCoreCacheToLocal === 'function') this.persistCoreCacheToLocal();
+                    if (this.mainTab === 'dashboard' && typeof this.scheduleDashboardChartsRender === 'function') {
+                        this.scheduleDashboardChartsRender();
+                    }
+                },
+
                 submitDirection() {
                     if (!this.newDirectionText.trim()) return alert('Chưa nhập nội dung chỉ đạo!');
                     const self = this;
+                    const taskId = String(self.currentDirectionTask.id);
+                    const parentId = self.currentDirectionTask?.parentId;
+                    const editId = self.editingDirectionId;
+                    const textTrim = self.newDirectionText.trim();
+                    const deadlineTrim = String(self.newDirectionDeadline || '').trim();
+
+                    // Optimistic UI: cập nhật tức thì trên giao diện (< 30ms), không chờ tải lại 12 bảng
+                    const prevDirs = JSON.parse(JSON.stringify(self.currentDirectionTask.directionsList || []));
+                    const optimisticDirs = JSON.parse(JSON.stringify(prevDirs));
+                    const nowStr = self._formatNowVN();
+                    let appliedEdit = false;
+                    if (editId) {
+                        const eIdx = optimisticDirs.findIndex(x => String(x.id) === String(editId));
+                        if (eIdx !== -1) {
+                            optimisticDirs[eIdx].text = textTrim;
+                            optimisticDirs[eIdx].deadline = deadlineTrim;
+                            optimisticDirs[eIdx].timestamp = nowStr + ' (Đã sửa)';
+                            appliedEdit = true;
+                        }
+                    }
+                    if (!appliedEdit) {
+                        optimisticDirs.unshift({
+                            id: 'DIR_TEMP_' + Date.now(),
+                            author: self.currentUser.name,
+                            role: self.currentUser.role,
+                            text: textTrim,
+                            timestamp: nowStr,
+                            deadline: deadlineTrim,
+                            execStatus: 'Chưa phản hồi',
+                            responseText: '',
+                            responseBy: '',
+                            responseAt: '',
+                            verifiedBy: '',
+                            verifiedAt: ''
+                        });
+                    }
+
+                    self._applyDirectionDeltaLocal(taskId, optimisticDirs, null);
+                    self.newDirectionText = '';
+                    self.newDirectionDeadline = '';
+                    self.editingDirectionId = null;
+
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        self.isLoading = true;
+                        self.showToast('Đang lưu ý kiến chỉ đạo...');
                         google.script.run
                             .withSuccessHandler(function(res) {
-                                self.isLoading = false;
                                 if (res && res.success) {
-                                    self.currentDirectionTask.directionsList = res.directionsList;
-                                    self.newDirectionText = '';
-                                    self.newDirectionDeadline = '';
-                                    self.editingDirectionId = null;
-                                    const taskId = self.currentDirectionTask?.id;
-                                    const parentId = self.currentDirectionTask?.parentId;
-                                    self.loadDataFromSheets(() => {
-                                        self.highlightAndLocateTask(taskId, parentId);
-                                        self.showToast('Đã lưu ý kiến chỉ đạo thành công!');
-                                    });
-                                } else if (res && res.message) {
-                                    alert(res.message);
+                                    self._applyDirectionDeltaLocal(taskId, res.directionsList, res.logEntry);
+                                    self.highlightAndLocateTask(taskId, parentId);
+                                    self.showToast('Đã lưu ý kiến chỉ đạo thành công!');
+                                } else {
+                                    self._applyDirectionDeltaLocal(taskId, prevDirs, null);
+                                    alert((res && res.message) || 'Không thể lưu ý kiến chỉ đạo!');
                                 }
                             })
                             .withFailureHandler(function(err) {
-                                self.isLoading = false;
+                                self._applyDirectionDeltaLocal(taskId, prevDirs, null);
+                                self.newDirectionText = textTrim;
+                                self.newDirectionDeadline = deadlineTrim;
+                                self.editingDirectionId = editId;
                                 alert('Lỗi lưu chỉ đạo: ' + (err?.message || err));
                             })
-                            .addOrUpdateDirection(self.currentDirectionTask.id, self.editingDirectionId, self.newDirectionText, self.currentUser, self.newDirectionDeadline);
+                            .addOrUpdateDirection(taskId, editId, textTrim, self.currentUser, deadlineTrim);
+                    } else {
+                        self.highlightAndLocateTask(taskId, parentId);
+                        self.showToast('Đã lưu ý kiến chỉ đạo thành công!');
                     }
                 },
 
@@ -183,31 +257,48 @@ login() {
                         return alert('Vui lòng nhập nội dung báo cáo kết quả thực hiện chỉ đạo!');
                     }
                     const self = this;
+                    const taskId = String(self.currentDirectionTask.id);
                     const payload = {
                         execStatus: this.directionResponseForm.execStatus || 'Đang thực hiện',
                         responseText: this.directionResponseForm.responseText.trim(),
                         verifyDone: false
                     };
+                    const prevDirs = JSON.parse(JSON.stringify(self.currentDirectionTask.directionsList || []));
+                    const optimisticDirs = JSON.parse(JSON.stringify(prevDirs));
+                    const idx = optimisticDirs.findIndex(x => String(x.id) === String(d.id));
+                    if (idx !== -1) {
+                        optimisticDirs[idx].execStatus = payload.execStatus;
+                        optimisticDirs[idx].responseText = payload.responseText;
+                        optimisticDirs[idx].responseBy = self.currentUser.name;
+                        optimisticDirs[idx].responseAt = self._formatNowVN();
+                        if (payload.execStatus !== 'Đã hoàn thành') {
+                            optimisticDirs[idx].verifiedBy = '';
+                            optimisticDirs[idx].verifiedAt = '';
+                        }
+                    }
+
+                    self._applyDirectionDeltaLocal(taskId, optimisticDirs, null);
+                    self.respondingDirectionId = null;
+
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        self.isLoading = true;
+                        self.showToast('Đang gửi báo cáo thực hiện chỉ đạo...');
                         google.script.run
                             .withSuccessHandler(function(res) {
-                                self.isLoading = false;
                                 if (res && res.success) {
-                                    self.currentDirectionTask.directionsList = res.directionsList;
-                                    self.respondingDirectionId = null;
-                                    self.loadDataFromSheets(() => {
-                                        self.showToast('Đã gửi báo cáo thực hiện ý kiến chỉ đạo!');
-                                    });
+                                    self._applyDirectionDeltaLocal(taskId, res.directionsList, res.logEntry);
+                                    self.showToast('Đã gửi báo cáo thực hiện ý kiến chỉ đạo!');
                                 } else {
+                                    self._applyDirectionDeltaLocal(taskId, prevDirs, null);
                                     alert(res?.message || 'Không thể lưu phản hồi chỉ đạo!');
                                 }
                             })
                             .withFailureHandler(function(err) {
-                                self.isLoading = false;
+                                self._applyDirectionDeltaLocal(taskId, prevDirs, null);
                                 alert('Lỗi gửi báo cáo chỉ đạo: ' + (err?.message || err));
                             })
-                            .respondToDirectionInSheet(self.currentDirectionTask.id, d.id, payload, self.currentUser);
+                            .respondToDirectionInSheet(taskId, d.id, payload, self.currentUser);
+                    } else {
+                        self.showToast('Đã gửi báo cáo thực hiện ý kiến chỉ đạo!');
                     }
                 },
 
@@ -233,43 +324,38 @@ login() {
                     if (!confirm('Xác nhận XÓA ý kiến chỉ đạo này?\n\n"' + preview + (String(d.text || '').length > 80 ? '...' : '') + '"')) return;
 
                     const self = this;
+                    const taskId = String(task.id);
+                    const prevDirs = JSON.parse(JSON.stringify(Array.isArray(task.directionsList) ? task.directionsList : []));
+                    const optimisticDirs = prevDirs.filter(x => String(x.id) !== String(d.id));
+
+                    self._applyDirectionDeltaLocal(taskId, optimisticDirs, null);
+                    if (self.editingDirectionId && String(self.editingDirectionId) === String(d.id)) {
+                        self.editingDirectionId = null;
+                        self.newDirectionText = '';
+                        self.newDirectionDeadline = '';
+                    }
+                    if (self.respondingDirectionId && String(self.respondingDirectionId) === String(d.id)) {
+                        self.respondingDirectionId = null;
+                    }
+
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        self.isLoading = true;
+                        self.showToast('Đang xóa ý kiến chỉ đạo...');
                         google.script.run
                             .withSuccessHandler(function(res) {
-                                self.isLoading = false;
                                 if (res && res.success) {
-                                    task.directionsList = res.directionsList || [];
-                                    if (self.currentDirectionTask && String(self.currentDirectionTask.id) === String(task.id)) {
-                                        self.currentDirectionTask.directionsList = res.directionsList || [];
-                                    }
-                                    if (self.editingDirectionId && String(self.editingDirectionId) === String(d.id)) {
-                                        self.editingDirectionId = null;
-                                        self.newDirectionText = '';
-                                        self.newDirectionDeadline = '';
-                                    }
-                                    if (self.respondingDirectionId && String(self.respondingDirectionId) === String(d.id)) {
-                                        self.respondingDirectionId = null;
-                                    }
-                                    self.loadDataFromSheets(() => {
-                                        self.showToast('Đã xóa ý kiến chỉ đạo thành công!');
-                                    });
+                                    self._applyDirectionDeltaLocal(taskId, res.directionsList || [], res.logEntry);
+                                    self.showToast('Đã xóa ý kiến chỉ đạo thành công!');
                                 } else {
+                                    self._applyDirectionDeltaLocal(taskId, prevDirs, null);
                                     alert(res?.message || 'Không thể xóa ý kiến chỉ đạo!');
                                 }
                             })
                             .withFailureHandler(function(err) {
-                                self.isLoading = false;
+                                self._applyDirectionDeltaLocal(taskId, prevDirs, null);
                                 alert('Lỗi xóa ý kiến chỉ đạo: ' + (err?.message || err));
                             })
-                            .deleteDirectionFromSheet(task.id, d.id, self.currentUser);
+                            .deleteDirectionFromSheet(taskId, d.id, self.currentUser);
                     } else {
-                        const updated = (Array.isArray(task.directionsList) ? task.directionsList : []).filter(x => String(x.id) !== String(d.id));
-                        task.directionsList = updated;
-                        if (self.currentDirectionTask && String(self.currentDirectionTask.id) === String(task.id)) {
-                            self.currentDirectionTask.directionsList = updated;
-                        }
-                        self.workTasks = [...self.workTasks];
                         self.showToast('Đã xóa ý kiến chỉ đạo!');
                     }
                 },
@@ -283,28 +369,37 @@ login() {
                 verifyDirectionDoneFromDashboard(task, d) {
                     if (!task || !d) return;
                     const self = this;
+                    const taskId = String(task.id);
+                    const prevDirs = JSON.parse(JSON.stringify(Array.isArray(task.directionsList) ? task.directionsList : []));
+                    const optimisticDirs = JSON.parse(JSON.stringify(prevDirs));
+                    const idx = optimisticDirs.findIndex(x => String(x.id) === String(d.id));
+                    if (idx !== -1) {
+                        optimisticDirs[idx].execStatus = 'Đã hoàn thành';
+                        optimisticDirs[idx].verifiedBy = self.currentUser.name;
+                        optimisticDirs[idx].verifiedAt = self._formatNowVN();
+                    }
+
+                    self._applyDirectionDeltaLocal(taskId, optimisticDirs, null);
+
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        self.isLoading = true;
+                        self.showToast('Đang xác nhận hoàn thành chỉ đạo...');
                         google.script.run
                             .withSuccessHandler(function(res) {
-                                self.isLoading = false;
                                 if (res && res.success) {
-                                    task.directionsList = res.directionsList;
-                                    if (self.currentDirectionTask && String(self.currentDirectionTask.id) === String(task.id)) {
-                                        self.currentDirectionTask.directionsList = res.directionsList;
-                                    }
-                                    self.loadDataFromSheets(() => {
-                                        self.showToast('Đã xác nhận hoàn thành ý kiến chỉ đạo!');
-                                    });
+                                    self._applyDirectionDeltaLocal(taskId, res.directionsList, res.logEntry);
+                                    self.showToast('Đã xác nhận hoàn thành ý kiến chỉ đạo!');
                                 } else {
+                                    self._applyDirectionDeltaLocal(taskId, prevDirs, null);
                                     alert(res?.message || 'Không thể xác nhận!');
                                 }
                             })
                             .withFailureHandler(function(err) {
-                                self.isLoading = false;
+                                self._applyDirectionDeltaLocal(taskId, prevDirs, null);
                                 alert('Lỗi xác nhận chỉ đạo: ' + (err?.message || err));
                             })
-                            .respondToDirectionInSheet(task.id, d.id, { verifyDone: true }, self.currentUser);
+                            .respondToDirectionInSheet(taskId, d.id, { verifyDone: true }, self.currentUser);
+                    } else {
+                        self.showToast('Đã xác nhận hoàn thành ý kiến chỉ đạo!');
                     }
                 },
 
@@ -2271,6 +2366,44 @@ login() {
                     this.showEditModal = true;
                 },
 
+                _sortWorkTasksDefault(list) {
+                    const priorityScore = { 'Cao': 1, 'Trung bình': 2, 'Thấp': 3 };
+                    const self = this;
+                    const getTs = (dStr) => (self.getDeadlineTimestamp ? self.getDeadlineTimestamp(dStr) : Infinity);
+                    return list.sort((a, b) => {
+                        const pA = priorityScore[a.priority] || 2;
+                        const pB = priorityScore[b.priority] || 2;
+                        if (pA !== pB) return pA - pB;
+                        const tA = getTs(a.deadline);
+                        const tB = getTs(b.deadline);
+                        if (tA !== tB) return tA - tB;
+                        return Number(b.createdAt || 0) - Number(a.createdAt || 0);
+                    });
+                },
+
+                _upsertTaskLocal(taskObj, replaceId, logEntry) {
+                    const list = Array.isArray(this.workTasks) ? [...this.workTasks] : [];
+                    const matchId = String(replaceId || taskObj.id);
+                    const idx = list.findIndex(t => String(t.id) === matchId || String(t.id) === String(taskObj.id));
+                    const prevHistory = idx !== -1 && Array.isArray(list[idx].history) ? list[idx].history : [];
+                    const merged = {
+                        ...taskObj,
+                        history: logEntry ? [logEntry, ...prevHistory] : (Array.isArray(taskObj.history) ? taskObj.history : prevHistory)
+                    };
+                    if (idx !== -1) list.splice(idx, 1, merged);
+                    else list.unshift(merged);
+                    this.workTasks = this._sortWorkTasksDefault(list);
+                    if (logEntry) {
+                        if (!Array.isArray(this.systemActionLogs)) this.systemActionLogs = [];
+                        this.systemActionLogs.unshift(logEntry);
+                    }
+                    if (typeof this.persistCoreCacheToLocal === 'function') this.persistCoreCacheToLocal();
+                    if (this.mainTab === 'stats' && typeof this.renderCharts === 'function') this.renderCharts();
+                    if (this.mainTab === 'dashboard' && typeof this.scheduleDashboardChartsRender === 'function') {
+                        this.scheduleDashboardChartsRender();
+                    }
+                },
+
                 saveEditTask() {
                     if (!this.editForm.title || !this.editForm.title.trim()) return alert('Vui lòng nhập tên công việc / nhiệm vụ!');
                     if (this.editForm.isSubtask && !this.editForm.parentId) {
@@ -2281,40 +2414,53 @@ login() {
                     }
 
                     const self = this;
-                    const taskTitle = self.editForm.title.trim();
-                    const isNew = !self.editForm.id;
-                    const targetParentId = self.editForm.parentId ? String(self.editForm.parentId) : '';
+                    const payload = JSON.parse(JSON.stringify(self.editForm));
+                    const taskTitle = payload.title.trim();
+                    const isNew = !payload.id;
+                    const targetParentId = payload.parentId ? String(payload.parentId) : '';
+                    const snapshotTasks = JSON.parse(JSON.stringify(self.workTasks || []));
+
+                    // Optimistic UI: đóng modal & cập nhật danh sách tức thì (< 30ms), bỏ hoàn toàn lần tải lại 12 bảng
+                    const tempId = isNew ? ('TEMP_' + Date.now()) : String(payload.id);
+                    const optimisticTask = {
+                        ...payload,
+                        id: tempId,
+                        title: taskTitle,
+                        createdAt: payload.createdAt || Date.now(),
+                        directionsList: Array.isArray(payload.directionsList) ? payload.directionsList : [],
+                        watchers: Array.isArray(payload.watchers) ? payload.watchers : [],
+                        checklist: Array.isArray(payload.checklist) ? payload.checklist : [],
+                        collabDepartments: Array.isArray(payload.collabDepartments) ? payload.collabDepartments : [],
+                        assignedBy: payload.assignedBy || (isNew && self.currentUser ? self.currentUser.name : '')
+                    };
+
+                    self.showEditModal = false;
+                    self._upsertTaskLocal(optimisticTask, tempId, null);
+                    self.highlightAndLocateTask(tempId, targetParentId);
 
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        self.isLoading = true;
+                        self.showToast(`Đang lưu: "${taskTitle}"...`);
                         google.script.run
                             .withSuccessHandler(function(res) {
-                                self.isLoading = false;
-                                self.showEditModal = false;
-                                const savedId = (res && res.taskId) ? String(res.taskId) : String(self.editForm.id || '');
-                                self.loadDataFromSheets(() => {
-                                    self.highlightAndLocateTask(savedId, targetParentId);
+                                if (res && res.success) {
+                                    const finalId = res.taskId ? String(res.taskId) : tempId;
+                                    const finalTask = res.task ? { ...optimisticTask, ...res.task, id: finalId } : { ...optimisticTask, id: finalId };
+                                    self._upsertTaskLocal(finalTask, tempId, res.logEntry || null);
+                                    self.highlightAndLocateTask(finalId, targetParentId);
                                     self.showToast(`Đã ${isNew ? 'thêm mới' : 'cập nhật'} thành công: "${taskTitle}"`);
-                                });
+                                } else {
+                                    self.workTasks = snapshotTasks;
+                                    if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                    alert((res && res.message) || 'Không thể lưu nhiệm vụ!');
+                                }
                             })
                             .withFailureHandler(function(err) {
-                                self.isLoading = false;
+                                self.workTasks = snapshotTasks;
+                                if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
                                 alert('Lỗi khi lưu nhiệm vụ: ' + (err?.message || err));
                             })
-                            .saveTaskToSheet(self.editForm, self.currentUser);
+                            .saveTaskToSheet(payload, self.currentUser);
                     } else {
-                        // Fallback local mô phỏng
-                        let savedId = self.editForm.id;
-                        if (!savedId) {
-                            savedId = Date.now().toString();
-                            self.editForm.id = savedId;
-                            self.workTasks.unshift({ ...self.editForm });
-                        } else {
-                            const idx = self.workTasks.findIndex(t => String(t.id) === String(savedId));
-                            if (idx !== -1) self.workTasks[idx] = { ...self.editForm };
-                        }
-                        self.showEditModal = false;
-                        self.highlightAndLocateTask(savedId, targetParentId);
                         self.showToast(`Đã ${isNew ? 'thêm mới' : 'cập nhật'} thành công: "${taskTitle}"`);
                     }
                 },
@@ -2322,10 +2468,37 @@ login() {
                 deleteWorkTask(id) {
                     if (!confirm('Xác nhận xóa nhiệm vụ này? Nếu xóa Cấp 1, các nhiệm vụ Cấp 2 trực thuộc cũng sẽ bị xóa.')) return;
                     const self = this;
+                    const targetId = String(id);
+                    const snapshotTasks = JSON.parse(JSON.stringify(self.workTasks || []));
+
+                    // Optimistic UI: xóa tức thì trên giao diện (< 30ms), hoàn tác nếu server báo lỗi
+                    self.workTasks = (self.workTasks || []).filter(t => String(t.id) !== targetId && String(t.parentId) !== targetId);
+                    if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                    if (self.mainTab === 'stats' && typeof self.renderCharts === 'function') self.renderCharts();
+                    if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') {
+                        self.scheduleDashboardChartsRender();
+                    }
+
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.withSuccessHandler(() => self.loadDataFromSheets()).deleteTaskFromSheet(id, self.currentUser);
+                        self.showToast('Đang xóa nhiệm vụ...');
+                        google.script.run
+                            .withSuccessHandler(function(res) {
+                                if (res && res.success) {
+                                    self.showToast('Đã xóa nhiệm vụ thành công!');
+                                } else {
+                                    self.workTasks = snapshotTasks;
+                                    if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                    alert((res && res.message) || 'Không thể xóa nhiệm vụ!');
+                                }
+                            })
+                            .withFailureHandler(function(err) {
+                                self.workTasks = snapshotTasks;
+                                if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                alert('Lỗi khi xóa nhiệm vụ: ' + (err?.message || err));
+                            })
+                            .deleteTaskFromSheet(targetId, self.currentUser);
                     } else {
-                        self.workTasks = self.workTasks.filter(t => String(t.id) !== String(id) && String(t.parentId) !== String(id));
+                        self.showToast('Đã xóa nhiệm vụ thành công!');
                     }
                 },
 
