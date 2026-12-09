@@ -277,6 +277,37 @@
             box-shadow: 4px 0 10px -3px rgba(15, 23, 42, 0.14);
         }
 
+        /* ==================== DI ĐỘNG: BẢNG NHIỆM VỤ KÉO NGANG ĐƯỢC ====================
+           Trên màn hình hẹp, cột "Nội dung" (cố định trái) + cột "Thao tác" (cố định phải)
+           chiếm gần hết bề ngang nên bảng trông như không kéo được. Bỏ cố định 2 cột này
+           trên di động để vuốt ngang xem đủ các cột. Giao diện máy tính giữ nguyên. */
+        .task-table-scroll {
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+        }
+        @media (max-width: 767px) {
+            .task-table-scroll .sticky-title-col,
+            .task-table-scroll th.sticky,
+            .task-table-scroll td.sticky {
+                position: static !important;
+                box-shadow: none !important;
+            }
+            .task-table-scroll .sticky-title-col { width: 210px !important; }
+            .task-table-top-scroll { display: none; }
+        }
+
+        /* Thẻ nhiệm vụ trên di động */
+        .task-card {
+            -webkit-tap-highlight-color: transparent;
+        }
+        .task-card:active {
+            transform: scale(0.99);
+        }
+        .task-detail-sheet {
+            max-height: 92vh;
+            max-height: 92dvh;
+        }
+
         /* ==================== CHẾ ĐỘ GIAO DIỆN TỐI (DARK MODE CHỐNG MỎI MẮT) ==================== */
         html.dark-mode,
         body.dark-mode {
