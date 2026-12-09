@@ -6,6 +6,7 @@ isLoggedIn: false,
                 loginError: '',
                 currentUserId: 1,
                 boxAutoScrollEnabled: true,
+                focusBoxesCollapsed: (function(){ try { return localStorage.getItem('ced_focus_collapsed') === '1'; } catch(e) { return false; } })(),
 
                 // Định vị và highlight nhiệm vụ vừa chỉnh sửa
                 lastEditedTaskId: null,
