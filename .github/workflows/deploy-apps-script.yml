@@ -1,0 +1,67 @@
+# Triển khai Apps Script trực tiếp từ GitHub (không cần máy cá nhân)
+# - Đẩy mã nhánh main lên Script ID trong .clasp.json (clasp push)
+# - Cập nhật ĐÚNG Deployment ID cố định để giữ nguyên Link Web App /exec
+# Cần secret CLASPRC_JSON = nội dung tệp ~/.clasprc.json (máy đã `clasp login`).
+name: Deploy Apps Script
+
+on:
+  workflow_dispatch:
+    inputs:
+      description:
+        description: "Ghi chú phiên bản (ví dụ: v29: ...)"
+        required: true
+        default: "Cap nhat tu GitHub"
+
+concurrency:
+  group: deploy-apps-script
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DEPLOYMENT_ID: AKfycbyP25M86pJoV4tfH1lDRhruPlDnNeWtZ7YKJpXNKwQG0y8fPxVuUoA8s1iEzdXm6ABw
+      SCRIPT_ID: 1yHYt4TOA_rNaVQWkscMwvbq3cK3xvykJ0tj0mn_WNUaXKyRfICDPeN49
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Kiểm tra cấu hình an toàn
+        run: |
+          set -e
+          test "$(jq -r .scriptId .clasp.json)" = "$SCRIPT_ID" || { echo "Sai Script ID trong .clasp.json"; exit 1; }
+          test "$(jq -r .webapp.executeAs appsscript.json)" = "USER_DEPLOYING" || { echo "appsscript.json: executeAs phải là USER_DEPLOYING"; exit 1; }
+          test "$(jq -r .webapp.access appsscript.json)" = "ANYONE_ANONYMOUS" || { echo "appsscript.json: access phải là ANYONE_ANONYMOUS"; exit 1; }
+
+      - name: Nạp thông tin đăng nhập clasp
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          set -e
+          if [ -z "$CLASPRC_JSON" ]; then echo "Chưa có secret CLASPRC_JSON"; exit 1; fi
+          printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
+          chmod 600 ~/.clasprc.json
+          # clasp 3.x lưu dạng {"tokens":{...}}, clasp 2.x lưu dạng {"token":{...}}
+          if jq -e '.tokens' ~/.clasprc.json >/dev/null; then echo "CLASP_VER=3.4.1" >> "$GITHUB_ENV"; else echo "CLASP_VER=2.4.2" >> "$GITHUB_ENV"; fi
+
+      - name: Cài clasp
+        run: npm install -g "@google/clasp@${CLASP_VER}" && clasp --version
+
+      - name: Đẩy mã lên Apps Script
+        run: clasp push -f
+
+      - name: Cập nhật Deployment cố định
+        env:
+          DESC: ${{ github.event.inputs.description }}
+        run: |
+          clasp deploy -i "$DEPLOYMENT_ID" -d "$DESC"
+          clasp deployments
+
+      - name: Xóa thông tin đăng nhập
+        if: always()
+        run: rm -f ~/.clasprc.json
