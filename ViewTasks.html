@@ -706,8 +706,8 @@
                                                  x-text="(row.isSubtaskRow ? '↳ ' : '') + row.task.title"></div>
                                             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                                                 <span class="badge-fixed px-2 py-0.5 rounded font-semibold" :class="getStatusBadgeClass(row.task.status)" x-text="row.task.status"></span>
-                                                <span class="inline-flex items-center gap-1 font-semibold" :class="row.task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'">
-                                                    <i class="fa-regular fa-calendar text-slate-400"></i>
+                                                <span class="inline-flex items-center gap-1 font-semibold rounded px-1" :class="getDeadlineClass(row.task)" :title="isDeadlinePassed(row.task) ? 'Đã quá hạn' : ''">
+                                                    <i class="fa-regular fa-calendar" :class="isDeadlinePassed(row.task) ? 'text-rose-500' : 'text-slate-400'"></i>
                                                     <span x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></span>
                                                 </span>
                                                 <template x-if="row.task.priority">
@@ -821,7 +821,7 @@
                                             </td>
 
                                             <!-- 4. HẠN HOÀN THÀNH -->
-                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="row.task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></td>
+                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="getDeadlineClass(row.task)" :title="isDeadlinePassed(row.task) ? 'Đã quá hạn' : ''" x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></td>
 
                                             <!-- 5. TRẠNG THÁI -->
                                             <td x-show="workCols.status" class="p-2.5 border-r border-slate-200 text-center align-top">
@@ -1282,8 +1282,8 @@
                                             <div class="text-[13px] font-bold leading-snug line-clamp-3 cell-text-wrap" :class="task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="task.title"></div>
                                             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                                                 <span class="badge-fixed px-2 py-0.5 rounded font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
-                                                <span class="inline-flex items-center gap-1 font-semibold" :class="task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'">
-                                                    <i class="fa-regular fa-calendar text-slate-400"></i>
+                                                <span class="inline-flex items-center gap-1 font-semibold rounded px-1" :class="getDeadlineClass(task)" :title="isDeadlinePassed(task) ? 'Đã quá hạn' : ''">
+                                                    <i class="fa-regular fa-calendar" :class="isDeadlinePassed(task) ? 'text-rose-500' : 'text-slate-400'"></i>
                                                     <span x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></span>
                                                 </span>
                                                 <template x-if="task.parentId">
@@ -1343,7 +1343,7 @@
                                                 :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100' : 'bg-white group-hover:bg-teal-50'">
                                                 <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold leading-snug cell-text-wrap" :class="task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="task.title"></div>
                                             </td>
-                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center align-top font-semibold" :class="task.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
+                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center align-top font-semibold" :class="getDeadlineClass(task)" :title="isDeadlinePassed(task) ? 'Đã quá hạn' : ''" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
                                             <td x-show="personalCols.status" class="p-2.5 border-r text-center align-top">
                                                 <span class="badge-fixed min-w-[90px] px-2 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
                                             </td>
@@ -1805,7 +1805,7 @@
                                             </td>
                                             <td class="p-2.5 font-bold text-indigo-800" x-text="stTask.lead"></td>
                                             <td class="p-2.5 text-center font-bold text-amber-800" x-text="(stTask.weight || 3) + ' ⭐'"></td>
-                                            <td class="p-2.5 text-center font-semibold" :class="stTask.deadline ? 'text-slate-700' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(stTask.deadline) || 'Không có hạn'"></td>
+                                            <td class="p-2.5 text-center font-semibold" :class="getDeadlineClass(stTask)" :title="isDeadlinePassed(stTask) ? 'Đã quá hạn' : ''" x-text="formatDateDisplay(stTask.deadline) || 'Không có hạn'"></td>
                                             <td class="p-2.5 text-center">
                                                 <span class="badge-fixed px-2 py-0.5 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(stTask.status)" x-text="stTask.status"></span>
                                             </td>

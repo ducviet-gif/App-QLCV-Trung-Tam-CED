@@ -2189,6 +2189,17 @@ login() {
                     requestAnimationFrame(step);
                 },
 
+                // Tô đỏ ô "Hạn hoàn thành" khi đã qua hạn mà việc chưa xong (bỏ qua Đã hoàn thành / Tạm dừng / Hủy)
+                isDeadlinePassed(task) {
+                    return !!(task && task.deadline && this.matchesDeadlineFilter(task, 'overdue'));
+                },
+
+                getDeadlineClass(task, normalClass = 'text-slate-700', emptyClass = 'text-slate-400 italic font-normal') {
+                    if (!task || !task.deadline || !String(task.deadline).trim()) return emptyClass;
+                    if (this.isDeadlinePassed(task)) return 'bg-rose-100 !text-rose-700 font-bold';
+                    return normalClass;
+                },
+
                 // ==================== 4 BOX TIÊU ĐIỂM TRÊN CÙNG (MODULE 1) ====================
                 isTaskOverdue(task) {
                     if (!task) return false;
