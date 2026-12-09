@@ -44,7 +44,7 @@
                         </div>
                         <div class="rounded-lg border border-slate-200 p-2">
                             <div class="text-[10px] font-semibold text-slate-400 uppercase">Hạn hoàn thành</div>
-                            <div class="mt-1 font-bold" :class="t.deadline ? 'text-slate-800' : 'text-slate-400 italic font-normal'" x-text="formatDateDisplay(t.deadline) || 'Không có hạn'"></div>
+                            <div class="mt-1 font-bold inline-block rounded px-1" :class="getDeadlineClass(t, 'text-slate-800')" x-text="(formatDateDisplay(t.deadline) || 'Không có hạn') + (isDeadlinePassed(t) ? ' (quá hạn)' : '')"></div>
                         </div>
                         <div class="rounded-lg border border-slate-200 p-2">
                             <div class="text-[10px] font-semibold text-slate-400 uppercase">Độ ưu tiên</div>
@@ -2041,7 +2041,7 @@
                                             </div>
                                         </template>
                                     </td>
-                                    <td class="p-2.5 text-center font-semibold border-r" :class="t.deadline ? 'text-slate-700' : 'text-slate-400 italic'" x-text="formatDateDisplay(t.deadline) || 'Không có hạn'"></td>
+                                    <td class="p-2.5 text-center font-semibold border-r" :class="getDeadlineClass(t, 'text-slate-700', 'text-slate-400 italic')" :title="isDeadlinePassed(t) ? 'Đã quá hạn' : ''" x-text="formatDateDisplay(t.deadline) || 'Không có hạn'"></td>
                                     <td class="p-2.5 text-center font-semibold border-r" :class="isTaskCompletedLate(t) ? 'text-rose-700 font-black' : 'text-emerald-700'" x-text="formatDateDisplay(t.actualDate) || '-'"></td>
                                     <td class="p-2.5 text-center border-r">
                                         <template x-if="t.status === 'Đã hoàn thành' && isTaskCompletedLate(t)">
