@@ -1407,13 +1407,17 @@ login() {
                 openTaskGroupModal() {
                     if (!this.isAdmin()) return this.triggerToast('Chỉ Admin mới được quản lý Nhóm nhiệm vụ!');
                     this.resetTaskGroupForm();
-                    this.showTaskGroupModal = true;
+                    this.configSubTab = 'taskGroups';
+                    this.showConfigModal = true;
                 },
                 resetTaskGroupForm() {
-                    this.taskGroupForm = { id: '', code: '', name: '', section: (this.taskGroupSections[0] || ''), order: '', active: true };
+                    const sec = this.taskGroupSections[0] || '';
+                    this.taskGroupForm = { id: '', code: '', name: '', section: sec, sectionChoice: sec || '__new__', order: '', active: true };
                 },
                 editTaskGroup(g) {
-                    this.taskGroupForm = { id: g.id, code: g.code || '', name: g.name || '', section: g.section || '', order: g.order, active: g.active !== false };
+                    const sec = g.section || '';
+                    const known = sec && this.taskGroupSections.includes(sec);
+                    this.taskGroupForm = { id: g.id, code: g.code || '', name: g.name || '', section: sec, sectionChoice: known ? sec : '__new__', order: g.order, active: g.active !== false };
                 },
                 _callTaskGroupServer(fnName, arg, okMsg) {
                     const self = this;
@@ -1455,6 +1459,8 @@ login() {
                     if (!this.isAdmin()) return;
                     const f = this.taskGroupForm;
                     if (!String(f.name || '').trim()) return alert('Vui lòng nhập Tên nhóm!');
+                    if (f.sectionChoice && f.sectionChoice !== '__new__') f.section = f.sectionChoice;
+                    if (!String(f.section || '').trim()) return alert('Vui lòng chọn hoặc nhập Thuộc phần!');
                     const code = String(f.code || '').trim();
                     if (code && this.taskGroupsAll.some(g => g.id !== f.id && String(g.code || '').toLowerCase() === code.toLowerCase())) {
                         return alert('Mã nhóm "' + code + '" đã tồn tại!');

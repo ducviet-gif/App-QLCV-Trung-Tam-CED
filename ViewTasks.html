@@ -423,12 +423,6 @@
                                     <span>Ẩn việc đã xong / Hủy</span>
                                 </label>
 
-                                <template x-if="isAdmin()">
-                                    <button @click="openTaskGroupModal()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-emerald-200 transition" title="Thêm, sửa, xóa Nhóm nhiệm vụ (chỉ Admin)">
-                                        <i class="fa-solid fa-folder-tree"></i>
-                                        <span>Nhóm nhiệm vụ</span>
-                                    </button>
-                                </template>
 
                                 <button @click="resetWorkFilter()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition" title="Đặt lại toàn bộ bộ lọc">
                                     <i class="fa-solid fa-arrow-rotate-left"></i>
