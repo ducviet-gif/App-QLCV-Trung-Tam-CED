@@ -10,7 +10,6 @@ on:
     branches: [main]
     paths-ignore:
       - '**.md'
-      - '.github/**'
   # Hoặc chạy tay: tab Actions -> Deploy Apps Script -> Run workflow
   workflow_dispatch:
     inputs:
