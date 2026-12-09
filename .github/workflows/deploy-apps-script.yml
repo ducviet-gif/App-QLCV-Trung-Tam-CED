@@ -5,6 +5,13 @@
 name: Deploy Apps Script
 
 on:
+  # Tự động deploy mỗi khi mã mới được merge/đẩy vào main
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '.github/**'
+  # Hoặc chạy tay: tab Actions -> Deploy Apps Script -> Run workflow
   workflow_dispatch:
     inputs:
       description:
@@ -57,8 +64,9 @@ jobs:
 
       - name: Cập nhật Deployment cố định
         env:
-          DESC: ${{ github.event.inputs.description }}
+          DESC: ${{ github.event.inputs.description || github.event.head_commit.message }}
         run: |
+          DESC="$(printf '%s' "$DESC" | head -n1 | cut -c1-100)"
           clasp deploy -i "$DEPLOYMENT_ID" -d "$DESC"
           clasp deployments
 
