@@ -7,8 +7,11 @@ const SHEETS = {
   HISTORY: 'History',
   CONFIG: 'Config',
   CONTRACTS: 'Contracts',
-  INVOICES: 'Invoices'
+  INVOICES: 'Invoices',
+  TASK_GROUPS: 'TaskGroups'
 };
+
+const TASK_GROUP_HEADERS = ['id', 'code', 'name', 'section', 'order', 'active', 'createdAt', 'createdBy'];
 
 /**
  * Hàm tìm kiếm Sheet thông minh:
@@ -68,6 +71,42 @@ function getTasksSheet(ss) {
   let s = findSheet(ss, ['Tasks', 'NhiemVu', 'Nhiệm vụ', 'Nhiem_Vu', 'DanhSachNhiemVu'], ['department', 'phongban', 'lead', 'chutri', 'title']);
   if (!s) s = ss.getSheetByName(SHEETS.TASKS) || ss.insertSheet(SHEETS.TASKS);
   return s;
+}
+
+// Danh mục Nhóm nhiệm vụ dùng chung toàn Trung tâm (Admin quản lý)
+function getTaskGroupsSheet(ss, createIfMissing) {
+  let s = findSheet(ss, ['TaskGroups', 'NhomNhiemVu', 'Nhóm nhiệm vụ', 'Nhom_Nhiem_Vu', 'DM_NHOM_NV']);
+  if (!s) s = ss.getSheetByName(SHEETS.TASK_GROUPS);
+  if (!s && createIfMissing) {
+    s = ss.insertSheet(SHEETS.TASK_GROUPS);
+    s.getRange(1, 1, 1, TASK_GROUP_HEADERS.length).setValues([TASK_GROUP_HEADERS])
+      .setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function readTaskGroups_(ss) {
+  const groups = [];
+  const s = getTaskGroupsSheet(ss, false);
+  if (!s || s.getLastRow() < 2) return groups;
+  const rows = s.getRange(2, 1, s.getLastRow() - 1, TASK_GROUP_HEADERS.length).getValues();
+  rows.forEach(r => {
+    if (!r[0]) return;
+    const activeRaw = String(r[5]).trim().toLowerCase();
+    groups.push({
+      id: String(r[0]).trim(),
+      code: String(r[1] || '').trim(),
+      name: String(r[2] || '').trim(),
+      section: String(r[3] || '').trim(),
+      order: Number(r[4]) || 0,
+      active: !(activeRaw === 'false' || activeRaw === '0' || activeRaw === 'không'),
+      createdAt: r[6] instanceof Date ? r[6].getTime() : (Number(r[6]) || 0),
+      createdBy: String(r[7] || '')
+    });
+  });
+  groups.sort((a, b) => (a.order - b.order) || a.code.localeCompare(b.code, 'vi', { numeric: true }));
+  return groups;
 }
 
 function getConfigSheet(ss) {
@@ -342,6 +381,10 @@ function fetchCoreAppData(forceRefresh) {
             obj.collabDepartments = Array.from(new Set(String(rawCollabDepts).split(',').map(x => normalizeDepartmentNameServer(x)).filter(Boolean)));
           }
         }
+
+        // Nhóm nhiệm vụ (Cột Z - 26) & Mã mục QĐ (Cột AA - 27)
+        obj.groupId = String(row[25] !== undefined && row[25] !== null ? row[25] : (obj.group_id || '')).trim();
+        obj.refCode = String(row[26] !== undefined && row[26] !== null ? row[26] : (obj.ref_code || '')).trim();
 
         obj.history = [];
         tasks.push(obj);
@@ -856,7 +899,8 @@ function fetchCoreAppData(forceRefresh) {
         workTypes: workTypes,
         contractPartners: contractPartners,
         contractForms: contractForms,
-        contractTypes: contractTypes
+        contractTypes: contractTypes,
+        taskGroups: (function() { try { return readTaskGroups_(ss); } catch (eG) { return []; } })()
       }
     };
 

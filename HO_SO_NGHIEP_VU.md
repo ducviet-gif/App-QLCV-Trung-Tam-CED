@@ -21,7 +21,8 @@ Tài liệu này tổng hợp đầy đủ các nghiệp vụ đã xây dựng v
 
 Hệ thống tự động nhận diện Sheet linh hoạt (hỗ trợ cả tên tiếng Anh và tiếng Việt) và tự khởi tạo nếu chưa có:
 
-1. **`Tasks` (`NhiemVu`)**: 23 cột — `id`, `department`, `workType`, `year`, `month`, `week`, `title`, `lead`, `collab`, `deadline`, `actualDate`, `priority`, `status`, `result`, `product`, `issues`, `solution`, `directionsList` (JSON), `weight` (1–5 sao), `watchers` (JSON), `checklist` (JSON), `createdAt`, `parent_id`.
+1. **`Tasks` (`NhiemVu`)**: 27 cột — `id`, `department`, `workType`, `year`, `month`, `week`, `title`, `lead`, `collab`, `deadline`, `actualDate`, `priority`, `status`, `result`, `product`, `issues`, `solution`, `directionsList` (JSON), `weight` (1–5 sao), `watchers` (JSON), `checklist` (JSON), `createdAt`, `parent_id`, `assigned_by`, `collab_departments` (JSON), `group_id` (Nhóm nhiệm vụ), `ref_code` (Mã mục QĐ).
+   - **`TaskGroups`**: danh mục Nhóm nhiệm vụ dùng chung toàn Trung tâm — `id`, `code`, `name`, `section` (Phần I/II/III/IV), `order`, `active`, `createdAt`, `createdBy`. **Chỉ Admin** được thêm/sửa/ngừng dùng/xóa (không xóa được nhóm đang có nhiệm vụ). Trang Điều hành có bảng *Thống kê nhiệm vụ theo nhóm*.
 2. **`Config` (`CauHinh`)**: Lưu danh mục phòng ban, loại công việc, đối tác, hình thức/loại hợp đồng và danh sách **Tài khoản nhân sự** (`id`, `name`, `role`, `dept`, `username`, `password`, `status`, `theme`, `readNotifs`, `email`, `allowedMenus`).
 3. **`History` (`LichSu`)**: Nhật ký lịch sử thao tác chi tiết toàn hệ thống (`id`, `taskId`/đối tượng, người thực hiện, vai trò, hành động, chi tiết thay đổi, thời gian).
 4. **`Contracts` (`HopDong`)**: Danh sách hợp đồng chung.

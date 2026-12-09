@@ -105,6 +105,7 @@ isLoggedIn: false,
                     contractPartners: ['Tập đoàn FPT', 'Tập đoàn Viettel', 'Tập đoàn VNPT', 'Công ty MISA', 'Trường Đại học Bách Khoa'],
                     contractForms: ['Trọn gói', 'Dịch vụ thuê', 'Theo thời gian'],
                     contractTypes: ['Xây dựng phần mềm', 'Tư vấn kỹ thuật số', 'Nâng cấp CSDL', 'Bảo trì hệ thống'],
+                    taskGroups: [],
                     staff: [
                         { id: '1', name: 'Quản Trị Viên', role: 'Admin', dept: 'Ban Quản Trị', username: 'admin', password: 'admin@123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'admin@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
                         { id: '2', name: 'Nguyễn Đức Việt', role: 'Trưởng phòng', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'vietnd', password: 'admin@123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'vietnd@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
@@ -119,7 +120,7 @@ isLoggedIn: false,
 
                 workTasks: [],
                 expandedTaskIds: [],
-                workFilter: { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all', dashboardPeriod: 'all', dashboardYear: '', dashboardDeptIncludeCollab: false, excludeCancelled: false, dashboardBannerLabel: '' },
+                workFilter: { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', groupId: 'all', quickBox: 'all', dashboardPeriod: 'all', dashboardYear: '', dashboardDeptIncludeCollab: false, excludeCancelled: false, dashboardBannerLabel: '' },
                 workPagination: { currentPage: 1, pageSize: 15 },
                 personalPagination: { currentPage: 1, pageSize: 15 },
                 personalFilter: {
@@ -251,6 +252,10 @@ isLoggedIn: false,
                 newContractTypeName: '',
 
                 showEditModal: false,
+                showTaskGroupModal: false,
+                taskGroupForm: { id: '', code: '', name: '', section: '', order: '', active: true },
+                taskGroupSaving: false,
+                dashboardGroupSort: 'code',
                 editForm: {},
                 showHistoryModal: false,
                 currentHistoryTask: null,
@@ -1087,6 +1092,7 @@ isLoggedIn: false,
                         if (res.config.contractForms && res.config.contractForms.length > 0) this.config.contractForms = res.config.contractForms;
                         if (res.config.contractTypes && res.config.contractTypes.length > 0) this.config.contractTypes = res.config.contractTypes;
                         if (res.config.staff && res.config.staff.length > 0) this.config.staff = res.config.staff;
+                        if (Array.isArray(res.config.taskGroups)) this.config.taskGroups = res.config.taskGroups;
                     }
                     // Bổ sung phòng ban hoặc loại việc thực tế nếu chưa có trong cấu hình
                     if (this.workTasks && this.workTasks.length > 0) {

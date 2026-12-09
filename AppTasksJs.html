@@ -1336,6 +1336,13 @@ login() {
                             if (!hostMatch && !collabMatch) return false;
                         }
                         if (this.workFilter.workType !== 'all' && (t.workType || '').trim().toLowerCase() !== this.workFilter.workType.trim().toLowerCase()) return false;
+                        if (this.workFilter.groupId && this.workFilter.groupId !== 'all') {
+                            const gf = this.workFilter.groupId;
+                            const own = String(t.groupId || '');
+                            const ok = gf === '__none__' ? !own : own === gf;
+                            const subOk = !ok && !t.parentId && this.getSubtasks && this.getSubtasks(t.id).some(st => gf === '__none__' ? !st.groupId : String(st.groupId || '') === gf);
+                            if (!ok && !subOk) return false;
+                        }
                         if (this.workFilter.person !== 'all') {
                             const p = this.workFilter.person.toLowerCase();
                             const hasPerson = String(t.lead || '').toLowerCase().includes(p) || String(t.collab || '').toLowerCase().includes(p);
@@ -1367,6 +1374,106 @@ login() {
                         return true;
                     });
                     return this.sortTasksByPriorityAndDeadline(list);
+                },
+
+                // ==================== NHÓM NHIỆM VỤ ====================
+                get taskGroupsAll() {
+                    return Array.isArray(this.config.taskGroups) ? this.config.taskGroups : [];
+                },
+                get taskGroupsActive() {
+                    return this.taskGroupsAll.filter(g => g.active !== false);
+                },
+                get taskGroupSections() {
+                    const out = [];
+                    this.taskGroupsAll.forEach(g => { const sec = g.section || 'Khác'; if (!out.includes(sec)) out.push(sec); });
+                    return out;
+                },
+                taskGroupsInSection(section, includeInactive) {
+                    return (includeInactive ? this.taskGroupsAll : this.taskGroupsActive).filter(g => (g.section || 'Khác') === section);
+                },
+                getTaskGroup(groupId) {
+                    if (!groupId) return null;
+                    return this.taskGroupsAll.find(g => String(g.id) === String(groupId)) || null;
+                },
+                getTaskGroupLabel(groupOrId, short) {
+                    const g = typeof groupOrId === 'object' && groupOrId !== null ? groupOrId : this.getTaskGroup(groupOrId);
+                    if (!g) return '';
+                    if (short) return g.code || g.name;
+                    return (g.code ? g.code + '. ' : '') + g.name;
+                },
+                countTasksInGroup(groupId) {
+                    return (this.workTasks || []).filter(t => String(t.groupId || '') === String(groupId)).length;
+                },
+                openTaskGroupModal() {
+                    if (!this.isAdmin()) return this.triggerToast('Chỉ Admin mới được quản lý Nhóm nhiệm vụ!');
+                    this.resetTaskGroupForm();
+                    this.showTaskGroupModal = true;
+                },
+                resetTaskGroupForm() {
+                    this.taskGroupForm = { id: '', code: '', name: '', section: (this.taskGroupSections[0] || ''), order: '', active: true };
+                },
+                editTaskGroup(g) {
+                    this.taskGroupForm = { id: g.id, code: g.code || '', name: g.name || '', section: g.section || '', order: g.order, active: g.active !== false };
+                },
+                _callTaskGroupServer(fnName, arg, okMsg) {
+                    const self = this;
+                    if (!(typeof google !== 'undefined' && google.script && google.script.run)) {
+                        // Chế độ mô phỏng (chạy ngoài Apps Script)
+                        let list = [...self.taskGroupsAll];
+                        if (fnName === 'saveTaskGroupToSheet') {
+                            const id = arg.id || ('GRP_' + Date.now());
+                            const rec = { ...arg, id, order: Number(arg.order) || list.length + 1, active: arg.active !== false };
+                            const i = list.findIndex(g => g.id === id);
+                            if (i >= 0) list.splice(i, 1, rec); else list.push(rec);
+                        } else {
+                            if (self.countTasksInGroup(arg) > 0) return alert('Nhóm đang có nhiệm vụ. Hãy chuyển nhiệm vụ sang nhóm khác hoặc chọn Ngừng dùng.');
+                            list = list.filter(g => g.id !== arg);
+                        }
+                        self.config.taskGroups = list.sort((a, b) => (a.order - b.order));
+                        self.resetTaskGroupForm();
+                        return self.showToast(okMsg);
+                    }
+                    self.taskGroupSaving = true;
+                    google.script.run
+                        .withSuccessHandler(function(res) {
+                            self.taskGroupSaving = false;
+                            if (res && res.success) {
+                                self.config.taskGroups = res.groups || [];
+                                if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                self.resetTaskGroupForm();
+                                self.showToast(okMsg);
+                            } else {
+                                alert('Không lưu được: ' + (res && (res.message || res.error) || 'Có lỗi xảy ra'));
+                            }
+                        })
+                        .withFailureHandler(function(err) {
+                            self.taskGroupSaving = false;
+                            alert(err && err.message ? err.message : String(err));
+                        })[fnName](arg, self.currentUser);
+                },
+                saveTaskGroup() {
+                    if (!this.isAdmin()) return;
+                    const f = this.taskGroupForm;
+                    if (!String(f.name || '').trim()) return alert('Vui lòng nhập Tên nhóm!');
+                    const code = String(f.code || '').trim();
+                    if (code && this.taskGroupsAll.some(g => g.id !== f.id && String(g.code || '').toLowerCase() === code.toLowerCase())) {
+                        return alert('Mã nhóm "' + code + '" đã tồn tại!');
+                    }
+                    this._callTaskGroupServer('saveTaskGroupToSheet', {
+                        id: f.id || '', code: code, name: String(f.name).trim(), section: String(f.section || '').trim(),
+                        order: f.order === '' || f.order === null ? '' : Number(f.order), active: f.active !== false
+                    }, f.id ? 'Đã cập nhật nhóm nhiệm vụ' : 'Đã thêm nhóm nhiệm vụ');
+                },
+                toggleTaskGroupActive(g) {
+                    if (!this.isAdmin()) return;
+                    this._callTaskGroupServer('saveTaskGroupToSheet', { ...g, active: g.active === false }, g.active === false ? 'Đã dùng lại nhóm' : 'Đã ngừng dùng nhóm');
+                },
+                deleteTaskGroup(g) {
+                    if (!this.isAdmin()) return;
+                    const used = this.countTasksInGroup(g.id);
+                    if (used > 0) return alert('Nhóm "' + this.getTaskGroupLabel(g) + '" đang có ' + used + ' nhiệm vụ.\nHãy chuyển các nhiệm vụ sang nhóm khác, hoặc bấm "Ngừng dùng" thay vì xóa.');
+                    if (!confirm('Xóa nhóm "' + this.getTaskGroupLabel(g) + '"?')) return;
+                    this._callTaskGroupServer('deleteTaskGroupFromSheet', g.id, 'Đã xóa nhóm nhiệm vụ');
                 },
 
                 // HELPERS PHÂN CẤP CẤP 1 & CẤP 2 (CÁCH LY NỘI BỘ PHÒNG CHỦ TRÌ)
@@ -1542,6 +1649,7 @@ login() {
                         if (parent) {
                             if (!this.editForm.department) this.editForm.department = parent.department;
                             if (!this.editForm.workType) this.editForm.workType = parent.workType;
+                            if (!this.editForm.groupId && parent.groupId) this.editForm.groupId = parent.groupId;
                         }
                     }
                 },
@@ -1563,6 +1671,8 @@ login() {
                         collab: '',
                         assignedBy: this.currentUser.name,
                         collabDepartments: [],
+                        groupId: parentTask.groupId || '',
+                        refCode: parentTask.refCode || '',
                         deadline: parentTask.deadline || this.getDefaultDeadlinePlusDays(15),
                         priority: parentTask.priority || 'Trung bình',
                         status: 'Đang thực hiện',
@@ -2391,6 +2501,8 @@ login() {
                         collab: '',
                         assignedBy: this.currentUser.name,
                         collabDepartments: [],
+                        groupId: (this.workFilter && this.workFilter.groupId && this.workFilter.groupId !== 'all' && this.workFilter.groupId !== '__none__') ? this.workFilter.groupId : '',
+                        refCode: '',
                         deadline: this.getDefaultDeadlinePlusDays(15),
                         priority: 'Trung bình',
                         status: 'Đang thực hiện',
@@ -2409,6 +2521,8 @@ login() {
                     this.editForm.parentId = task.parentId || '';
                     if (this.editForm.product === undefined) this.editForm.product = '';
                     if (this.editForm.assignedBy === undefined) this.editForm.assignedBy = '';
+                    if (this.editForm.groupId === undefined) this.editForm.groupId = '';
+                    if (this.editForm.refCode === undefined) this.editForm.refCode = '';
                     if (!Array.isArray(this.editForm.collabDepartments)) this.editForm.collabDepartments = [];
                     this.showEditModal = true;
                 },
@@ -2595,7 +2709,7 @@ login() {
                 },
 
                 resetWorkFilter() {
-                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', quickBox: 'all', dashboardPeriod: 'all', dashboardYear: '', dashboardDeptIncludeCollab: false, excludeCancelled: false, dashboardBannerLabel: '' };
+                    this.workFilter = { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', groupId: 'all', quickBox: 'all', dashboardPeriod: 'all', dashboardYear: '', dashboardDeptIncludeCollab: false, excludeCancelled: false, dashboardBannerLabel: '' };
                     this.workPagination.currentPage = 1;
                 },
 
@@ -4160,6 +4274,8 @@ Bấm Hủy để không xóa.`)) return;
                                 "TT": stt,
                                 "Cấp": isChild ? 'Cấp 2' : 'Cấp 1',
                                 "Thuộc nhiệm vụ cha": parentTitle || '',
+                                "Nhóm nhiệm vụ": this.getTaskGroupLabel(t.groupId) || '',
+                                "Mã mục QĐ": t.refCode || '',
                                 "Phòng chủ trì": t.department || '',
                                 "Phòng phối hợp": Array.isArray(t.collabDepartments) ? t.collabDepartments.join(', ') : '',
                                 "Người giao việc": t.assignedBy || '',
@@ -4182,7 +4298,7 @@ Bấm Hủy để không xóa.`)) return;
 
                         const ws = XLSX.utils.json_to_sheet(data);
                         ws['!cols'] = [
-                            { wch: 8 }, { wch: 9 }, { wch: 32 }, { wch: 24 }, { wch: 16 },
+                            { wch: 8 }, { wch: 9 }, { wch: 32 }, { wch: 40 }, { wch: 10 }, { wch: 24 }, { wch: 16 },
                             { wch: 42 }, { wch: 18 }, { wch: 20 }, { wch: 14 }, { wch: 10 },
                             { wch: 15 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 32 },
                             { wch: 24 }, { wch: 26 }, { wch: 34 }

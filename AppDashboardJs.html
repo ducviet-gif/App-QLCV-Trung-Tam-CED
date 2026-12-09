@@ -639,6 +639,82 @@ window.AppDashboardModule = {
         }
     },
 
+    // ==================== THỐNG KÊ NHIỆM VỤ THEO NHÓM (Trang Điều hành) ====================
+    get dashboardGroupStats() {
+        const tasks = this.dashboardScopedTasks || [];
+        const groups = this.taskGroupsAll || [];
+        const depts = this.dashboardBusinessDepartments || [];
+        const allVisible = this.visibleWorkTasks || [];
+        const make = (id, code, name, section) => ({ id, code, name, section, total: 0, done: 0, inProgress: 0, overdue: 0, paused: 0, subCount: 0, byDept: {} });
+        const map = {};
+        groups.forEach(g => { map[g.id] = make(g.id, g.code, g.name, g.section || 'Khác'); map[g.id].active = g.active !== false; map[g.id].order = g.order; });
+        const none = make('__none__', '', 'Chưa phân nhóm', 'Chưa phân nhóm');
+        const scopedIds = new Set(tasks.map(t => String(t.id)));
+        tasks.forEach(t => {
+            const gid = t.groupId && map[t.groupId] ? t.groupId : null;
+            const r = gid ? map[gid] : none;
+            r.total++;
+            if (t.status === 'Đã hoàn thành') r.done++;
+            else if (this.isTaskOverdue && this.isTaskOverdue(t)) r.overdue++;
+            else if (t.status === 'Tạm dừng') r.paused++;
+            else r.inProgress++;
+            const dept = this.getHostDeptForTask ? this.getHostDeptForTask(t) : String(t.department || '').trim();
+            r.byDept[dept] = (r.byDept[dept] || 0) + 1;
+        });
+        allVisible.forEach(st => {
+            if (!st.parentId || st.status === 'Hủy' || !scopedIds.has(String(st.parentId))) return;
+            const gid = st.groupId && map[st.groupId] ? st.groupId : null;
+            (gid ? map[gid] : none).subCount++;
+        });
+        const rows = groups.map(g => map[g.id]).filter(r => r.total > 0 || r.subCount > 0 || r.active);
+        if (none.total > 0 || none.subCount > 0) rows.push(none);
+        rows.forEach(r => {
+            r.rate = r.total > 0 ? Math.round((r.done / r.total) * 100) : 0;
+            const shortDept = d => String(d || '').replace(/^Phòng\s+/i, '').split(/\s+/).slice(0, 2).join(' ');
+            r.deptList = depts.filter(d => r.byDept[d]).map(d => ({ name: d, short: shortDept(d), count: r.byDept[d] }))
+                .concat(Object.keys(r.byDept).filter(d => !depts.includes(d)).map(d => ({ name: d, short: shortDept(d), count: r.byDept[d] })));
+        });
+        const sort = this.dashboardGroupSort || 'code';
+        if (sort === 'overdue') rows.sort((a, b) => (b.overdue - a.overdue) || (b.total - a.total));
+        else if (sort === 'total') rows.sort((a, b) => b.total - a.total);
+        else if (sort === 'rate') rows.sort((a, b) => (a.total === 0) - (b.total === 0) || a.rate - b.rate);
+        const sections = [];
+        rows.forEach(r => {
+            let sec = sections.find(x => x.name === r.section);
+            if (!sec) { sec = { name: r.section, rows: [], total: 0, done: 0, overdue: 0 }; sections.push(sec); }
+            sec.rows.push(r); sec.total += r.total; sec.done += r.done; sec.overdue += r.overdue;
+        });
+        const totals = rows.reduce((a, r) => { a.total += r.total; a.done += r.done; a.inProgress += r.inProgress; a.overdue += r.overdue; a.paused += r.paused; a.subCount += r.subCount; return a; }, { total: 0, done: 0, inProgress: 0, overdue: 0, paused: 0, subCount: 0 });
+        totals.rate = totals.total > 0 ? Math.round((totals.done / totals.total) * 100) : 0;
+        return { rows, sections: sort === 'code' ? sections : [{ name: '', rows, total: totals.total, done: totals.done, overdue: totals.overdue }], totals, groupedCount: rows.filter(r => r.id !== '__none__' && r.total > 0).length };
+    },
+
+    exportDashboardGroupStatsExcel() {
+        try {
+            if (typeof XLSX === 'undefined') return alert('Thư viện xuất Excel chưa sẵn sàng!');
+            const st = this.dashboardGroupStats;
+            const depts = this.dashboardBusinessDepartments || [];
+            const aoa = [
+                ['THỐNG KÊ NHIỆM VỤ THEO NHÓM - TRUNG TÂM CED (' + (this.getDashboardPeriodLabel ? this.getDashboardPeriodLabel() : '') + ' - Nhiệm vụ Cấp 1)'],
+                ['Phần', 'Mã nhóm', 'Tên nhóm', 'Tổng Cấp 1', 'Hoàn thành', 'Đang thực hiện', 'Quá hạn', 'Tạm dừng', 'Tỷ lệ hoàn thành (%)', 'Số việc Cấp 2'].concat(depts)
+            ];
+            st.rows.forEach(r => {
+                aoa.push([r.section, r.code, r.name, r.total, r.done, r.inProgress, r.overdue, r.paused, r.rate, r.subCount].concat(depts.map(d => r.byDept[d] || 0)));
+            });
+            const t = st.totals;
+            aoa.push(['', '', 'Tổng cộng', t.total, t.done, t.inProgress, t.overdue, t.paused, t.rate, t.subCount]);
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = [{ wch: 36 }, { wch: 9 }, { wch: 60 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 9 }, { wch: 9 }, { wch: 12 }, { wch: 11 }].concat(depts.map(() => ({ wch: 16 })));
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'ThongKeTheoNhom');
+            const dateTag = this.formatTodayFileDate ? this.formatTodayFileDate() : 'CED';
+            XLSX.writeFile(wb, `Thong_Ke_Nhiem_Vu_Theo_Nhom_${dateTag}.xlsx`);
+            this.triggerToast('Đã xuất Excel Thống kê theo nhóm!');
+        } catch (err) {
+            alert('Lỗi xuất Excel thống kê theo nhóm: ' + (err?.message || err));
+        }
+    },
+
     get dashboardCriticalTasks() {
         const tasks = this.dashboardScopedTasks.filter(t => t.status !== 'Đã hoàn thành' && t.status !== 'Tạm dừng' && t.status !== 'Hủy');
         const flagged = tasks.filter(t =>
@@ -719,6 +795,13 @@ window.AppDashboardModule = {
             this.workFilter.dashboardYear = String(f.year || 2026);
         }
         const periodLabel = this.getDashboardPeriodLabel ? this.getDashboardPeriodLabel() : 'Tất cả các kỳ';
+
+        // 2.1. Lọc theo Nhóm nhiệm vụ (khi bấm từ bảng Thống kê theo nhóm)
+        if (opts && opts.groupId) {
+            this.workFilter.groupId = opts.groupId;
+            const gLabel = opts.groupId === '__none__' ? 'Chưa phân nhóm' : ('Nhóm ' + (this.getTaskGroupLabel ? this.getTaskGroupLabel(opts.groupId, true) : ''));
+            scopeLabel = gLabel + ' • ' + scopeLabel;
+        }
 
         // 3. Áp đúng bộ lọc theo từng thẻ KPI
         let filterLabel = 'Tổng việc Cấp 1';
