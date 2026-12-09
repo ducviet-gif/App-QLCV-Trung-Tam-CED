@@ -1401,6 +1401,40 @@ login() {
                     if (short) return g.code || g.name;
                     return (g.code ? g.code + '. ' : '') + g.name;
                 },
+                // MÃ MỤC QĐ: số thứ tự mục trong Quyết định giao nhiệm vụ (VD I.3.2 = mục 2 của nhóm I.3)
+                suggestRefCode(groupId, parentId, excludeId) {
+                    if (parentId) {
+                        const parent = (this.workTasks || []).find(t => String(t.id) === String(parentId));
+                        if (parent && parent.refCode) return String(parent.refCode);
+                        if (parent && !groupId) groupId = parent.groupId;
+                        if (parent) return '';
+                    }
+                    const g = this.getTaskGroup(groupId);
+                    if (!g || !g.code) return '';
+                    const base = String(g.code).trim().replace(/\.+$/, '');
+                    const esc = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    const re = new RegExp('^' + esc + '\\.(\\d+)');
+                    let max = 0;
+                    (this.workTasks || []).forEach(t => {
+                        if (t.parentId || String(t.id) === String(excludeId || '')) return;
+                        const m = String(t.refCode || '').trim().match(re);
+                        if (m) max = Math.max(max, parseInt(m[1], 10));
+                    });
+                    return base + '.' + (max + 1);
+                },
+                autoFillRefCode(force) {
+                    const f = this.editForm || {};
+                    const cur = String(f.refCode || '').trim();
+                    if (!force && cur && cur !== this.refCodeAutoValue) return;
+                    const sug = this.suggestRefCode(f.groupId, f.isSubtask ? f.parentId : '', f.id);
+                    f.refCode = sug;
+                    this.refCodeAutoValue = sug;
+                },
+                findRefCodeDuplicate(form) {
+                    const code = String(form.refCode || '').trim().toLowerCase();
+                    if (!code || form.isSubtask) return null;
+                    return (this.workTasks || []).find(t => !t.parentId && String(t.id) !== String(form.id || '') && String(t.refCode || '').trim().toLowerCase() === code) || null;
+                },
                 countTasksInGroup(groupId) {
                     return (this.workTasks || []).filter(t => String(t.groupId || '') === String(groupId)).length;
                 },
@@ -1656,6 +1690,7 @@ login() {
                             if (!this.editForm.department) this.editForm.department = parent.department;
                             if (!this.editForm.workType) this.editForm.workType = parent.workType;
                             if (!this.editForm.groupId && parent.groupId) this.editForm.groupId = parent.groupId;
+                            this.autoFillRefCode(false);
                         }
                     }
                 },
@@ -1688,6 +1723,7 @@ login() {
                         watchers: [],
                         checklist: []
                     };
+                    this.refCodeAutoValue = this.editForm.refCode;
                     this.showEditModal = true;
                 },
 
@@ -2518,6 +2554,8 @@ login() {
                         watchers: [],
                         checklist: []
                     };
+                    this.refCodeAutoValue = '';
+                    this.autoFillRefCode(false);
                     this.showEditModal = true;
                 },
 
@@ -2529,6 +2567,7 @@ login() {
                     if (this.editForm.assignedBy === undefined) this.editForm.assignedBy = '';
                     if (this.editForm.groupId === undefined) this.editForm.groupId = '';
                     if (this.editForm.refCode === undefined) this.editForm.refCode = '';
+                    this.refCodeAutoValue = '';
                     if (!Array.isArray(this.editForm.collabDepartments)) this.editForm.collabDepartments = [];
                     this.showEditModal = true;
                 },
@@ -2579,6 +2618,8 @@ login() {
                     if (!this.editForm.isSubtask) {
                         this.editForm.parentId = '';
                     }
+                    const dupRef = this.findRefCodeDuplicate(this.editForm);
+                    if (dupRef && !confirm('Mã mục QĐ "' + this.editForm.refCode + '" đã được dùng cho nhiệm vụ Cấp 1:\n"' + dupRef.title + '"\n\nVẫn lưu với mã này?')) return;
 
                     const self = this;
                     const payload = JSON.parse(JSON.stringify(self.editForm));
