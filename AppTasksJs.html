@@ -403,6 +403,42 @@ login() {
                     }
                 },
 
+                // XEM CHI TIẾT NHIỆM VỤ (THẺ TRÊN DI ĐỘNG -> ẤN VÀO MỞ CHI TIẾT ĐẦY ĐỦ)
+                get taskDetailItem() {
+                    if (!this.showTaskDetailModal || !this.taskDetailId) return null;
+                    const id = String(this.taskDetailId);
+                    if (this.taskDetailSource === 'personal') {
+                        const p = (this.filteredPersonalTasks || []).find(t => String(t.id) === id);
+                        if (p) return p;
+                    }
+                    const w = (this.workTasks || []).find(t => String(t.id) === id);
+                    if (w) return this.taskDetailSnapshot && this.taskDetailSnapshot.userRoleInTask
+                        ? { ...w, userRoleInTask: this.taskDetailSnapshot.userRoleInTask }
+                        : w;
+                    return this.taskDetailSnapshot;
+                },
+
+                openTaskDetail(task, source) {
+                    if (!task) return;
+                    this.taskDetailId = task.id;
+                    this.taskDetailSource = source || 'work';
+                    this.taskDetailSnapshot = task;
+                    this.showTaskDetailModal = true;
+                },
+
+                closeTaskDetail() {
+                    this.showTaskDetailModal = false;
+                    this.taskDetailId = null;
+                    this.taskDetailSnapshot = null;
+                },
+
+                // Đóng cửa sổ chi tiết rồi mở chức năng (Sửa, Chỉ đạo, Checklist...) để không bị chồng cửa sổ
+                runFromTaskDetail(action, task) {
+                    if (!task) return;
+                    this.closeTaskDetail();
+                    if (typeof this[action] === 'function') this[action](task);
+                },
+
                 // THEO DÕI NHIỆM VỤ (BOOKMARK)
                 isTaskWatched(task) {
                     if (!task || !task.watchers || !this.currentUserId) return false;
