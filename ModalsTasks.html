@@ -828,9 +828,6 @@
                     <div class="md:col-span-3">
                         <label class="block text-xs font-bold text-emerald-800 mb-1">
                             <i class="fa-solid fa-folder-tree mr-1 text-emerald-600"></i> Nhóm nhiệm vụ
-                            <template x-if="isAdmin()">
-                                <button type="button" @click="openTaskGroupModal()" class="ml-2 text-[11px] font-semibold text-emerald-700 hover:underline"><i class="fa-solid fa-gear"></i> Quản lý nhóm</button>
-                            </template>
                         </label>
                         <select x-model="editForm.groupId" class="w-full border border-emerald-300 bg-emerald-50/40 rounded-lg p-2 text-xs font-semibold text-slate-800">
                             <option value="">-- Chưa phân nhóm --</option>
@@ -1100,7 +1097,7 @@
                         <i class="fa-solid fa-gears text-indigo-600"></i>
                         <span>Cấu Hình Hệ Thống & Quản Trị Danh Mục</span>
                     </h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Quản lý nhân sự, chức danh, phòng ban, loại nhiệm vụ và lưu cấu hình lên Google Sheets</p>
+                    <p class="text-xs text-slate-500 mt-0.5">Quản lý nhân sự, chức danh, phòng ban, loại nhiệm vụ, nhóm nhiệm vụ và lưu cấu hình lên Google Sheets</p>
                 </div>
                 <button @click="showConfigModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
             </div>
@@ -1143,6 +1140,13 @@
                         class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
                     <i class="fa-solid fa-file-contract"></i>
                     <span>6. Danh Mục Hợp Đồng</span>
+                </button>
+                <button @click="configSubTab = 'taskGroups'; resetTaskGroupForm()" 
+                        :class="configSubTab === 'taskGroups' ? 'border-b-2 border-emerald-600 text-emerald-700 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-solid fa-folder-tree"></i>
+                    <span>7. Danh Mục Nhóm Nhiệm Vụ</span>
+                    <span class="bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold" x-text="taskGroupsAll.length"></span>
                 </button>
             </div>
 
@@ -1588,6 +1592,77 @@
                             </tbody>
                         </table>
                     </div>
+                </div>
+
+                <!-- ================= TAB 7: DANH MỤC NHÓM NHIỆM VỤ ================= -->
+                <div x-show="configSubTab === 'taskGroups'" class="space-y-4">
+                <!-- Form thêm / sửa -->
+                <div class="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2"><div class="text-xs font-bold text-emerald-900" x-text="taskGroupForm.id ? 'Sửa nhóm' : 'Thêm nhóm mới'"></div><div class="text-[11px] text-emerald-700 italic">Nhóm nhiệm vụ được lưu ngay lên Google Sheets khi bấm Thêm / Lưu, không cần bấm "Lưu Cấu Hình".</div></div>
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                        <div class="md:col-span-2">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Mã nhóm</label>
+                            <input type="text" x-model="taskGroupForm.code" placeholder="VD: I.1" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        </div>
+                        <div class="md:col-span-7">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Tên nhóm <span class="text-rose-500">*</span></label>
+                            <input type="text" x-model="taskGroupForm.name" placeholder="Tên nhóm nhiệm vụ" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Thứ tự</label>
+                            <input type="number" x-model="taskGroupForm.order" placeholder="Tự động" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        </div>
+                        <div class="md:col-span-9">
+                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Thuộc phần</label>
+                            <select x-model="taskGroupForm.sectionChoice" @change="taskGroupForm.section = (taskGroupForm.sectionChoice === '__new__' ? '' : taskGroupForm.sectionChoice)" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold bg-white">
+                                <template x-for="sec in taskGroupSections" :key="'tgsel_' + sec"><option :value="sec" x-text="sec" :selected="sec === taskGroupForm.sectionChoice"></option></template>
+                                <option value="__new__" :selected="taskGroupForm.sectionChoice === '__new__'">+ Thêm phần mới...</option>
+                            </select>
+                            <input x-show="taskGroupForm.sectionChoice === '__new__'" type="text" x-model="taskGroupForm.section" placeholder="Nhập tên phần mới, VD: V. Nhiệm vụ khác" class="mt-1.5 w-full border border-emerald-300 rounded-lg p-2 text-xs font-semibold">
+                        </div>
+                        <div class="md:col-span-3 flex items-end gap-2">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 pb-2">
+                                <input type="checkbox" x-model="taskGroupForm.active" class="rounded text-emerald-600 focus:ring-0"> Đang dùng
+                            </label>
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" x-show="taskGroupForm.id" @click="resetTaskGroupForm()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold">Hủy sửa</button>
+                        <button type="button" @click="saveTaskGroup()" :disabled="taskGroupSaving" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold disabled:opacity-60">
+                            <i class="fa-solid" :class="taskGroupSaving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'"></i>
+                            <span x-text="taskGroupForm.id ? 'Lưu thay đổi' : 'Thêm nhóm'"></span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Danh sách nhóm theo phần -->
+                <template x-if="taskGroupsAll.length === 0">
+                    <div class="text-center text-xs text-slate-500 py-6">Chưa có nhóm nhiệm vụ nào.</div>
+                </template>
+                <template x-for="sec in taskGroupSections" :key="'tgm_' + sec">
+                    <div class="border border-slate-200 rounded-xl overflow-hidden">
+                        <div class="bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800" x-text="sec"></div>
+                        <table class="w-full text-xs">
+                            <tbody>
+                                <template x-for="g in taskGroupsInSection(sec, true)" :key="'tgr_' + g.id">
+                                    <tr class="border-t border-slate-100" :class="g.active === false ? 'bg-slate-50 text-slate-400' : ''">
+                                        <td class="px-3 py-2 w-16 font-bold text-emerald-800" x-text="g.code"></td>
+                                        <td class="px-2 py-2">
+                                            <span x-text="g.name"></span>
+                                            <span x-show="g.active === false" class="ml-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">Ngừng dùng</span>
+                                        </td>
+                                        <td class="px-2 py-2 w-20 text-center text-slate-600" x-text="countTasksInGroup(g.id) + ' việc'"></td>
+                                        <td class="px-2 py-2 w-44 text-right whitespace-nowrap">
+                                            <button type="button" @click="editTaskGroup(g)" class="px-2 py-1 rounded text-indigo-700 hover:bg-indigo-50" title="Sửa"><i class="fa-solid fa-pen"></i></button>
+                                            <button type="button" @click="toggleTaskGroupActive(g)" class="px-2 py-1 rounded text-amber-700 hover:bg-amber-50" :title="g.active === false ? 'Dùng lại' : 'Ngừng dùng'"><i class="fa-solid" :class="g.active === false ? 'fa-rotate-left' : 'fa-ban'"></i></button>
+                                            <button type="button" @click="deleteTaskGroup(g)" class="px-2 py-1 rounded text-rose-700 hover:bg-rose-50" title="Xóa"><i class="fa-solid fa-trash"></i></button>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
+                </template>
                 </div>
 
                 <!-- ================= TAB 5: DANH MỤC HỢP ĐỒNG ================= -->
@@ -2144,80 +2219,3 @@
 
     <!-- JAVASCRIPT LOGIC TỔNG THỂ -->
 
-    <!-- ==================== MODAL QUẢN LÝ NHÓM NHIỆM VỤ (CHỈ ADMIN) ==================== -->
-    <div x-show="showTaskGroupModal" x-cloak class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col" @click.away="showTaskGroupModal = false">
-            <div class="px-5 py-3.5 border-b flex items-center justify-between bg-gradient-to-r from-emerald-50 to-teal-50 rounded-t-2xl">
-                <h3 class="font-bold text-sm text-emerald-900"><i class="fa-solid fa-folder-tree mr-1.5"></i> Quản lý Nhóm nhiệm vụ <span class="text-[11px] font-semibold text-slate-500" x-text="'(' + taskGroupsAll.length + ' nhóm)'"></span></h3>
-                <button @click="showTaskGroupModal = false" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
-            </div>
-            <div class="p-5 overflow-y-auto space-y-4 flex-grow">
-                <!-- Form thêm / sửa -->
-                <div class="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-2.5">
-                    <div class="text-xs font-bold text-emerald-900" x-text="taskGroupForm.id ? 'Sửa nhóm' : 'Thêm nhóm mới'"></div>
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-                        <div class="md:col-span-2">
-                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Mã nhóm</label>
-                            <input type="text" x-model="taskGroupForm.code" placeholder="VD: I.1" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
-                        </div>
-                        <div class="md:col-span-7">
-                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Tên nhóm <span class="text-rose-500">*</span></label>
-                            <input type="text" x-model="taskGroupForm.name" placeholder="Tên nhóm nhiệm vụ" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
-                        </div>
-                        <div class="md:col-span-3">
-                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Thứ tự</label>
-                            <input type="number" x-model="taskGroupForm.order" placeholder="Tự động" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
-                        </div>
-                        <div class="md:col-span-9">
-                            <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Thuộc phần</label>
-                            <input type="text" x-model="taskGroupForm.section" list="taskGroupSectionList" placeholder="VD: I. Thực hiện các nhiệm vụ Bộ, Cục giao" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
-                            <datalist id="taskGroupSectionList">
-                                <template x-for="sec in taskGroupSections" :key="'tgdl_' + sec"><option :value="sec"></option></template>
-                            </datalist>
-                        </div>
-                        <div class="md:col-span-3 flex items-end gap-2">
-                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 pb-2">
-                                <input type="checkbox" x-model="taskGroupForm.active" class="rounded text-emerald-600 focus:ring-0"> Đang dùng
-                            </label>
-                        </div>
-                    </div>
-                    <div class="flex justify-end gap-2">
-                        <button type="button" x-show="taskGroupForm.id" @click="resetTaskGroupForm()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold">Hủy sửa</button>
-                        <button type="button" @click="saveTaskGroup()" :disabled="taskGroupSaving" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold disabled:opacity-60">
-                            <i class="fa-solid" :class="taskGroupSaving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'"></i>
-                            <span x-text="taskGroupForm.id ? 'Lưu thay đổi' : 'Thêm nhóm'"></span>
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Danh sách nhóm theo phần -->
-                <template x-if="taskGroupsAll.length === 0">
-                    <div class="text-center text-xs text-slate-500 py-6">Chưa có nhóm nhiệm vụ nào.</div>
-                </template>
-                <template x-for="sec in taskGroupSections" :key="'tgm_' + sec">
-                    <div class="border border-slate-200 rounded-xl overflow-hidden">
-                        <div class="bg-slate-50 px-3 py-2 text-xs font-bold text-slate-800" x-text="sec"></div>
-                        <table class="w-full text-xs">
-                            <tbody>
-                                <template x-for="g in taskGroupsInSection(sec, true)" :key="'tgr_' + g.id">
-                                    <tr class="border-t border-slate-100" :class="g.active === false ? 'bg-slate-50 text-slate-400' : ''">
-                                        <td class="px-3 py-2 w-16 font-bold text-emerald-800" x-text="g.code"></td>
-                                        <td class="px-2 py-2">
-                                            <span x-text="g.name"></span>
-                                            <span x-show="g.active === false" class="ml-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-semibold">Ngừng dùng</span>
-                                        </td>
-                                        <td class="px-2 py-2 w-20 text-center text-slate-600" x-text="countTasksInGroup(g.id) + ' việc'"></td>
-                                        <td class="px-2 py-2 w-44 text-right whitespace-nowrap">
-                                            <button type="button" @click="editTaskGroup(g)" class="px-2 py-1 rounded text-indigo-700 hover:bg-indigo-50" title="Sửa"><i class="fa-solid fa-pen"></i></button>
-                                            <button type="button" @click="toggleTaskGroupActive(g)" class="px-2 py-1 rounded text-amber-700 hover:bg-amber-50" :title="g.active === false ? 'Dùng lại' : 'Ngừng dùng'"><i class="fa-solid" :class="g.active === false ? 'fa-rotate-left' : 'fa-ban'"></i></button>
-                                            <button type="button" @click="deleteTaskGroup(g)" class="px-2 py-1 rounded text-rose-700 hover:bg-rose-50" title="Xóa"><i class="fa-solid fa-trash"></i></button>
-                                        </td>
-                                    </tr>
-                                </template>
-                            </tbody>
-                        </table>
-                    </div>
-                </template>
-            </div>
-        </div>
-    </div>
