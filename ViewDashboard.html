@@ -365,19 +365,19 @@
             <div class="text-center text-xs text-slate-500 py-6">Chưa có nhóm nhiệm vụ nào<span x-show="isAdmin()">. Bấm "Quản lý nhóm" để thêm.</span></div>
         </template>
 
-        <div x-show="dashboardGroupStats.rows.length > 0" class="overflow-x-auto custom-scroll">
+        <div x-show="dashboardGroupStats.rows.length > 0" class="group-stats-scroll overflow-auto custom-scroll max-h-[460px] border border-slate-200 rounded-xl">
             <table class="w-full text-xs min-w-[760px]">
                 <thead>
-                    <tr class="bg-slate-50 text-slate-700 text-[11px] uppercase">
-                        <th class="p-2 text-left w-14">Mã</th>
-                        <th class="p-2 text-left">Nhóm nhiệm vụ</th>
-                        <th class="p-2 text-center w-16">Cấp 1</th>
-                        <th class="p-2 text-center w-20 text-emerald-700">Hoàn thành</th>
-                        <th class="p-2 text-center w-20 text-indigo-700">Đang làm</th>
-                        <th class="p-2 text-center w-16 text-rose-700">Quá hạn</th>
-                        <th class="p-2 text-left w-40">Tỷ lệ hoàn thành</th>
-                        <th class="p-2 text-center w-14" title="Số nhiệm vụ Cấp 2 của các việc Cấp 1 trong nhóm">Cấp 2</th>
-                        <th class="p-2 text-left w-56">Phòng chủ trì</th>
+                    <tr class="text-slate-700 text-[11px] uppercase">
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-left w-14">Mã</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-left">Nhóm nhiệm vụ</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-center w-16">Cấp 1</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-center w-20 text-emerald-700">Hoàn thành</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-center w-20 text-indigo-700">Đang làm</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-center w-16 text-rose-700">Quá hạn</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-left w-40">Tỷ lệ hoàn thành</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-center w-14" title="Số nhiệm vụ Cấp 2 của các việc Cấp 1 trong nhóm">Cấp 2</th>
+                        <th class="sticky top-0 z-10 bg-slate-100 shadow-[0_1px_0_#e2e8f0] p-2 text-left w-56">Phòng chủ trì</th>
                     </tr>
                 </thead>
                 <template x-for="sec in dashboardGroupStats.sections" :key="'dgs_' + sec.name">
@@ -421,15 +421,15 @@
                     </tbody>
                 </template>
                 <tfoot>
-                    <tr class="border-t-2 border-slate-300 bg-slate-100 font-black text-slate-900">
-                        <td class="p-2" colspan="2">Tổng cộng</td>
-                        <td class="p-2 text-center" x-text="dashboardGroupStats.totals.total"></td>
-                        <td class="p-2 text-center text-emerald-700" x-text="dashboardGroupStats.totals.done"></td>
-                        <td class="p-2 text-center text-indigo-700" x-text="dashboardGroupStats.totals.inProgress"></td>
-                        <td class="p-2 text-center text-rose-700" x-text="dashboardGroupStats.totals.overdue"></td>
-                        <td class="p-2" x-text="dashboardGroupStats.totals.rate + '%'"></td>
-                        <td class="p-2 text-center text-purple-700" x-text="dashboardGroupStats.totals.subCount"></td>
-                        <td></td>
+                    <tr class="font-black text-slate-900">
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2" colspan="2">Tổng cộng</td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2 text-center" x-text="dashboardGroupStats.totals.total"></td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2 text-center text-emerald-700" x-text="dashboardGroupStats.totals.done"></td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2 text-center text-indigo-700" x-text="dashboardGroupStats.totals.inProgress"></td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2 text-center text-rose-700" x-text="dashboardGroupStats.totals.overdue"></td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2" x-text="dashboardGroupStats.totals.rate + '%'"></td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300 p-2 text-center text-purple-700" x-text="dashboardGroupStats.totals.subCount"></td>
+                        <td class="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-300"></td>
                     </tr>
                 </tfoot>
             </table>
