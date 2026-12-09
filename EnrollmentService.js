@@ -135,6 +135,7 @@ function saveTsContractToSheet(contractData, currentUser) {
       Logger.log('Lỗi đồng bộ parentCode sang TS_SoLieuGoc: ' + errWishSync);
     }
 
+    invalidateEnrollmentCache_();
     return { success: true, contract: contractData };
   } catch (err) {
     return { success: false, error: err.toString() };
@@ -181,6 +182,7 @@ function saveTsWishToSheet(wishData, currentUser) {
     } else {
       s.appendRow(rowValues);
     }
+    invalidateEnrollmentCache_();
     return { success: true, wish: wishData };
   } catch (err) {
     return { success: false, error: err.toString() };
@@ -217,6 +219,7 @@ function batchUpdateTsContractsInSheet(contractsList, currentUser) {
         s.getRange(rIdx, 1, 1, headers.length).setValues([rowVals]);
       }
     });
+    invalidateEnrollmentCache_();
     return { success: true };
   } catch (err) {
     return { success: false, error: err.toString() };
@@ -235,6 +238,7 @@ function deleteTsContractFromSheet(contractId, currentUser) {
       if (String(data[i][0]).trim() === String(contractId).trim() || 
           String(data[i][2]).trim() === String(contractId).trim()) {
         s.deleteRow(i + 1);
+        invalidateEnrollmentCache_();
         return { success: true };
       }
     }
@@ -245,42 +249,31 @@ function deleteTsContractFromSheet(contractId, currentUser) {
 }
 
 /**
- * Tải riêng số liệu Hợp đồng Tuyển sinh phục vụ On-Demand Loading
+ * Đọc toàn bộ dữ liệu Hợp đồng Tuyển sinh (TS_TienDoHopDong + TS_SoLieuGoc) từ Sheet.
+ * Dùng chung cho fetchAllAppData và fetchEnrollmentData để hai đường tải luôn cho cùng kết quả.
  */
-function fetchEnrollmentData() {
-  const cached = getAppCacheChunked('TS_ENROLLMENT_DATA');
-  if (cached) return cached;
-
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+function readTsEnrollmentData_(ss) {
+  // Đọc Tiến độ Hợp đồng Tuyển sinh
   let tsContracts = [];
   try {
     const tsSheet = getTsContractsSheet(ss);
     if (tsSheet && tsSheet.getLastRow() > 1) {
-      const rows = tsSheet.getDataRange().getValues();
-      const headers = rows[0].map(h => String(h).trim());
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        if (!r[0] && !r[1]) continue;
+      const tsRows = tsSheet.getDataRange().getValues();
+      const headers = tsRows[0].map(h => String(h).trim());
+      for (let i = 1; i < tsRows.length; i++) {
+        const row = tsRows[i];
+        if (!row[0] && !row[1]) continue;
         let obj = {};
         headers.forEach((h, idx) => {
-          let val = r[idx];
+          let val = row[idx];
           if (val instanceof Date) {
             val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
           } else {
-            val = val !== undefined && val !== null ? String(val) : '';
+            val = val !== undefined && val !== null ? val : '';
           }
           obj[h] = val;
         });
-        if (r[15]) {
-          try { obj.progressHistory = JSON.parse(r[15]); } catch(e) { obj.progressHistory = []; }
-        } else {
-          obj.progressHistory = [];
-        }
-        if (r[16]) {
-          try { obj.childSchoolCodes = JSON.parse(r[16]); } catch(e) { obj.childSchoolCodes = []; }
-        } else {
-          obj.childSchoolCodes = [];
-        }
+        obj.stt = Number(obj.stt || i);
         if (obj.schoolCode === 'D83') {
           obj.schoolCode = 'E27';
           obj.schoolName = 'TRƯỜNG CAO ĐẲNG Y TẾ THANH HÓA';
@@ -290,86 +283,191 @@ function fetchEnrollmentData() {
           obj.compositeNote = '';
         }
         obj.year = Number(obj.year) || 2026;
-        obj.paidWishes = Number(obj.paidWishes) || 0;
-        obj.amountTT = Number(obj.amountTT) || 0;
-        obj.amountVT = Number(obj.amountVT) || 0;
-        obj.isUnder1M = obj.isUnder1M === 'true' || obj.isUnder1M === true || obj.amountTT < 1000000;
-        obj.bkHanded = obj.bkHanded === 'true' || obj.bkHanded === true || String(obj.bkHanded).toLowerCase() === 'đã giao';
-        obj.vtHanded = obj.vtHanded === 'true' || obj.vtHanded === true || String(obj.vtHanded).toLowerCase() === 'đã giao' || (obj.vtHanded === undefined ? obj.bkHanded : false);
-        obj.isComposite = obj.isComposite === 'true' || obj.isComposite === true || (obj.childSchoolCodes && obj.childSchoolCodes.length > 0);
+        obj.paidWishes = Number(obj.paidWishes || 0);
+        obj.amountTT = Number(obj.amountTT || 0);
+        obj.amountVT = Number(obj.amountVT || 0);
+        obj.isUnder1M = String(obj.isUnder1M).toUpperCase() === 'TRUE' || obj.isUnder1M === true;
+        obj.bkHanded = String(obj.bkHanded).toUpperCase() === 'TRUE' || obj.bkHanded === true || String(obj.bkHanded).toLowerCase() === 'đã giao';
+        obj.vtHanded = String(obj.vtHanded).toUpperCase() === 'TRUE' || obj.vtHanded === true || String(obj.vtHanded).toLowerCase() === 'đã giao' || obj.bkHanded;
+        var rawHistory = obj.progressHistory;
+        obj.progressHistory = [];
+        if (rawHistory && String(rawHistory).trim() !== '') {
+          try {
+            var parsedHistory = typeof rawHistory === 'string' ? JSON.parse(rawHistory) : rawHistory;
+            if (Array.isArray(parsedHistory)) obj.progressHistory = parsedHistory;
+          } catch(e) { obj.progressHistory = []; }
+        }
+        var rawChildCodes = obj.childSchoolCodes;
+        var childArr = [];
+        if (rawChildCodes && String(rawChildCodes).trim() !== '') {
+          try {
+            childArr = typeof rawChildCodes === 'string' ? JSON.parse(rawChildCodes) : rawChildCodes;
+          } catch(e) {
+            childArr = String(rawChildCodes).split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+          }
+        }
+        var cleanCode = String(obj.schoolCode || '').trim().toUpperCase();
+        var filteredChildArr = (Array.isArray(childArr) ? childArr : []).filter(function(c) {
+          return String(c).trim().toUpperCase() !== cleanCode;
+        });
+        obj.childSchoolCodes = filteredChildArr;
+        
+        if (!obj.compositeType) {
+          if (['DT', 'DH', 'DD'].includes(cleanCode)) {
+            obj.compositeType = 'REGION';
+          } else if (filteredChildArr.length > 0) {
+            obj.compositeType = 'BRANCH';
+          } else {
+            obj.compositeType = 'INDEPENDENT';
+          }
+        }
+        obj.isComposite = obj.compositeType !== 'INDEPENDENT' && obj.childSchoolCodes.length > 0;
                   // Chuẩn hóa tự động trạng thái 3 giai đoạn nếu chưa có
-          const hr = String(obj.hdHardReceived || '').toLowerCase();
-          const hs = String(obj.hdStatus || '').toLowerCase();
-          if (hr.includes('nhận') || hr.includes('đủ') || hr.includes('rồi') || hr.includes('ký') || hr.includes('cứng')) {
-            obj.hdState = 'Đã nhận bản cứng';
-          } else if (hs.includes('mềm') || hs.includes('xong') || hs.includes('gửi') || hs.includes('hoàn thiện') || hs.includes('file')) {
-            obj.hdState = 'Đã gửi bản mềm';
-          } else {
-            obj.hdState = obj.hdState || 'Đang dự thảo';
-          }
+        const hr = String(obj.hdHardReceived || '').toLowerCase();
+        const hs = String(obj.hdStatus || '').toLowerCase();
+        if (hr.includes('nhận') || hr.includes('đủ') || hr.includes('rồi') || hr.includes('ký') || hr.includes('cứng')) {
+          obj.hdState = 'Đã nhận bản cứng';
+        } else if (hs.includes('mềm') || hs.includes('xong') || hs.includes('gửi') || hs.includes('hoàn thiện') || hs.includes('file')) {
+          obj.hdState = 'Đã gửi bản mềm';
+        } else {
+          obj.hdState = obj.hdState || 'Đang dự thảo';
+        }
 
-          const ps = String(obj.plStatus || '').toLowerCase();
-          if (ps.includes('nhận') || ps.includes('đủ') || ps.includes('cứng')) {
-            obj.plState = 'Đã nhận bản cứng';
-          } else if (ps.includes('gửi') || ps.includes('xong') || ps.includes('mềm')) {
-            obj.plState = 'Đã gửi bản mềm';
-          } else if (ps.includes('dự thảo') || ps.includes('làm') || ps.includes('đang')) {
-            obj.plState = 'Đang dự thảo';
-          } else {
-            obj.plState = obj.plState || 'Không';
-          }
+        const ps = String(obj.plStatus || '').toLowerCase();
+        if (ps.includes('nhận') || ps.includes('đủ') || ps.includes('cứng')) {
+          obj.plState = 'Đã nhận bản cứng';
+        } else if (ps.includes('gửi') || ps.includes('xong') || ps.includes('mềm')) {
+          obj.plState = 'Đã gửi bản mềm';
+        } else if (ps.includes('dự thảo') || ps.includes('làm') || ps.includes('đang')) {
+          obj.plState = 'Đang dự thảo';
+        } else {
+          obj.plState = obj.plState || 'Không';
+        }
 
-          const tr = String(obj.tlHardReceived || '').toLowerCase();
-          const tStatus = String(obj.tlStatus || '').toLowerCase();
-          if (tr.includes('nhận') || tr.includes('đủ') || tr.includes('rồi') || tr.includes('cứng')) {
-            obj.tlState = 'Đã nhận bản cứng';
-          } else if (tStatus.includes('mềm') || tStatus.includes('xong') || tStatus.includes('gửi') || tStatus.includes('file')) {
-            obj.tlState = 'Đã gửi bản mềm';
-          } else {
-            obj.tlState = obj.tlState || 'Đang dự thảo';
-          }
+        const tr = String(obj.tlHardReceived || '').toLowerCase();
+        const tStatus = String(obj.tlStatus || '').toLowerCase();
+        if (tr.includes('nhận') || tr.includes('đủ') || tr.includes('rồi') || tr.includes('cứng')) {
+          obj.tlState = 'Đã nhận bản cứng';
+        } else if (tStatus.includes('mềm') || tStatus.includes('xong') || tStatus.includes('gửi') || tStatus.includes('file')) {
+          obj.tlState = 'Đã gửi bản mềm';
+        } else {
+          obj.tlState = obj.tlState || 'Đang dự thảo';
+        }
         tsContracts.push(obj);
       }
     }
-  } catch(e) {
+  } catch (e) {
+    Logger.log('Lỗi đọc tsContracts: ' + e);
     if (typeof TS_SEED_DATA !== 'undefined' && TS_SEED_DATA.contractProgress) {
       tsContracts = TS_SEED_DATA.contractProgress;
     }
   }
 
+  // Đọc Số liệu gốc Nghiệm thu Tuyển sinh
   let tsWishes = [];
   try {
     const wishSheet = getTsWishesSheet(ss);
     if (wishSheet && wishSheet.getLastRow() > 1) {
-      const rows = wishSheet.getDataRange().getValues();
-      const headers = rows[0].map(h => String(h).trim());
-      for (let i = 1; i < rows.length; i++) {
-        const r = rows[i];
-        if (!r[0] && !r[1]) continue;
+      const wishRows = wishSheet.getDataRange().getValues();
+      const headers = wishRows[0].map(h => String(h).trim());
+      for (let i = 1; i < wishRows.length; i++) {
+        const row = wishRows[i];
+        if (!row[0] && !row[1]) continue;
         let obj = {};
         headers.forEach((h, idx) => {
-          let val = r[idx];
-          obj[h] = val !== undefined && val !== null ? String(val) : '';
+          let val = row[idx];
+          if (val instanceof Date) {
+            val = Utilities.formatDate(val, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+          } else {
+            val = val !== undefined && val !== null ? val : '';
+          }
+          obj[h] = val;
         });
         obj.year = Number(obj.year) || 2026;
-        obj.paidWishes = Number(obj.paidWishes) || 0;
-        obj.rateTT = Number(obj.rateTT) || 3100;
-        obj.rateVT = Number(obj.rateVT) || 1025;
+        obj.paidWishes = Number(obj.paidWishes || 0);
+        obj.rateTT = Number(obj.rateTT || 3100);
+        obj.rateVT = Number(obj.rateVT || 1025);
         obj.amountTT = Number(obj.amountTT) || (obj.paidWishes * obj.rateTT);
         obj.amountVT = Number(obj.amountVT) || (obj.paidWishes * obj.rateVT);
-        obj.isUnder1M = obj.isUnder1M === 'true' || obj.isUnder1M === true || obj.amountTT < 1000000;
+        obj.isUnder1M = String(obj.isUnder1M).toUpperCase() === 'TRUE' || obj.isUnder1M === true;
         tsWishes.push(obj);
       }
     }
-  } catch(e) {
+  } catch (e) {
+    Logger.log('Lỗi đọc tsWishes: ' + e);
     if (typeof TS_SEED_DATA !== 'undefined' && TS_SEED_DATA.rawWishes) {
       tsWishes = TS_SEED_DATA.rawWishes;
     }
   }
 
-  const result = { tsContracts: tsContracts, tsWishes: tsWishes };
-  setAppCacheChunked('TS_ENROLLMENT_DATA', result, 1800);
-  return result;
+  // Tự động đồng bộ trường con trực thuộc và chuẩn hóa compositeType cho 14 trường
+  try {
+    const REGION_CODES = ['DT', 'DH', 'DD'];
+    const BRANCH_CODES = ['XDA', 'SPS', 'DTT', 'LPS', 'NLS', 'DKS', 'HCP', 'GTA', 'HTC', 'NHH', 'DMS'];
+
+    tsContracts.forEach(c => {
+      const pCode = String(c.schoolCode || '').trim().toUpperCase();
+      const children = tsWishes
+        .filter(w => String(w.parentCode || '').trim().toUpperCase() === pCode && String(w.schoolCode || '').trim().toUpperCase() !== pCode)
+        .map(w => w.schoolCode);
+
+      // Hợp nhất danh sách con từ hợp đồng và từ tsWishes
+      const currentChildren = Array.isArray(c.childSchoolCodes) ? c.childSchoolCodes : [];
+      const mergedChildren = Array.from(new Set([...currentChildren, ...children])).filter(ch => String(ch).trim().toUpperCase() !== pCode);
+      c.childSchoolCodes = mergedChildren;
+
+      // Chuẩn hóa compositeType chuẩn xác tuyệt đối
+      if (REGION_CODES.includes(pCode)) {
+        c.compositeType = 'REGION';
+        c.isComposite = true;
+      } else if (c.childSchoolCodes.length > 0 || BRANCH_CODES.includes(pCode)) {
+        c.compositeType = 'BRANCH';
+        c.isComposite = true;
+      } else {
+        c.compositeType = 'INDEPENDENT';
+        c.isComposite = false;
+      }
+    });
+  } catch(eSync) {
+    Logger.log('Lỗi sync childSchoolCodes trong Code.js: ' + eSync);
+  }
+
+  return { tsContracts: tsContracts, tsWishes: tsWishes };
+}
+
+/**
+ * Tải riêng số liệu Hợp đồng Tuyển sinh phục vụ On-Demand Loading (Tab 5)
+ * Luôn trả về { success: true, ... } vì client chỉ nhận dữ liệu khi có success.
+ */
+function fetchEnrollmentData(forceRefresh) {
+  try {
+    if (!forceRefresh) {
+      const cached = getAppCacheChunked('TS_ENROLLMENT_DATA');
+      if (cached && cached.success && Array.isArray(cached.tsContracts)) return cached;
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const data = readTsEnrollmentData_(ss);
+    const result = {
+      success: true,
+      tsContracts: data.tsContracts,
+      tsWishes: data.tsWishes,
+      tsAuditSummary: (typeof TS_SEED_DATA !== 'undefined' ? TS_SEED_DATA.auditSummary : null)
+    };
+    setAppCacheChunked('TS_ENROLLMENT_DATA', result, 1800);
+    return result;
+  } catch (err) {
+    Logger.log('fetchEnrollmentData error: ' + err);
+    return { success: false, error: err.toString() };
+  }
+}
+
+/**
+ * Xóa bộ đệm dữ liệu Tuyển sinh sau mỗi lần ghi để lần tải sau lấy số liệu mới nhất
+ */
+function invalidateEnrollmentCache_() {
+  clearAppCache('TS_ENROLLMENT_DATA');
+  clearAppCache('ALL_APP_DATA');
 }
 
 /**
@@ -441,9 +539,7 @@ function batchImportTsYearData(year, contractsList, wishesList, currentUser) {
       }
     }
 
-    if (typeof clearAppCache === 'function') {
-      clearAppCache();
-    }
+    invalidateEnrollmentCache_();
 
     return { success: true, countContracts: countContracts, countWishes: countWishes };
   } catch (err) {
@@ -504,9 +600,7 @@ function batchSaveTsContractsToSheet(contractsList, currentUser) {
       }
     });
 
-    if (typeof clearAppCache === 'function') {
-      clearAppCache();
-    }
+    invalidateEnrollmentCache_();
 
     return { success: true, count: contractsList.length };
   } catch(err) {

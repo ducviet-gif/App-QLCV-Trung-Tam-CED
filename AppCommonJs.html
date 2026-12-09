@@ -1162,20 +1162,25 @@ isLoggedIn: false,
                             .withSuccessHandler(function(res) {
                                 self._enrollmentLoading = false;
                                 self.isLoading = false;
-                                if (res && res.success) {
+                                // Chấp nhận cả phản hồi cũ (chưa có cờ success) miễn là có danh sách hợp đồng
+                                if (res && (res.success || Array.isArray(res.tsContracts))) {
                                     self._enrollmentLoaded = true;
-                                    if (res.tsContracts) self.tsContracts = res.tsContracts;
-                                    if (res.tsWishes) self.tsWishes = res.tsWishes;
+                                    if (Array.isArray(res.tsContracts)) self.tsContracts = res.tsContracts;
+                                    if (Array.isArray(res.tsWishes)) self.tsWishes = res.tsWishes;
                                     if (res.tsAuditSummary) self.tsAuditSummary = res.tsAuditSummary;
                                     if (typeof self.initTsDataAutoSync === 'function') self.initTsDataAutoSync();
+                                } else {
+                                    console.warn('fetchEnrollmentData failed:', res);
+                                    self.showToast('Không tải được dữ liệu HĐ Tuyển sinh: ' + ((res && res.error) || 'không rõ lỗi'));
                                 }
                             })
                             .withFailureHandler(function(err) {
                                 self._enrollmentLoading = false;
                                 self.isLoading = false;
                                 console.warn('ensureEnrollmentLoaded error:', err);
+                                self.showToast('Không tải được dữ liệu HĐ Tuyển sinh: ' + ((err && err.message) || err));
                             })
-                            .fetchEnrollmentData();
+                            .fetchEnrollmentData(!!force);
                     } else if (typeof this.initTsDataAutoSync === 'function') {
                         this._enrollmentLoaded = true;
                         this.initTsDataAutoSync();
