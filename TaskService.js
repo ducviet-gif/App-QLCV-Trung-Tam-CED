@@ -73,7 +73,7 @@ function saveTaskToSheet(taskData, currentUser) {
   if (taskData.id) {
     targetRowIndex = findTaskRowById_(taskSheet, taskData.id);
     if (targetRowIndex !== -1) {
-      const colsToRead = Math.max(taskSheet.getLastColumn(), 25);
+      const colsToRead = Math.max(taskSheet.getLastColumn(), 27);
       oldTask = taskSheet.getRange(targetRowIndex, 1, 1, colsToRead).getValues()[0];
     }
   }
@@ -121,6 +121,9 @@ function saveTaskToSheet(taskData, currentUser) {
     rawCollabDepts.map(d => normDeptFn(d)).filter(d => d && d.toLowerCase() !== hostDeptTrim.toLowerCase())
   ));
   const collabDeptsStr = JSON.stringify(cleanCollabDepts);
+  // Nhóm nhiệm vụ & Mã mục QĐ: nếu client không gửi thì giữ giá trị cũ trên sheet
+  const groupIdVal = String(taskData.groupId !== undefined && taskData.groupId !== null ? taskData.groupId : ((oldTask && oldTask[25]) || '')).trim();
+  const refCodeVal = String(taskData.refCode !== undefined && taskData.refCode !== null ? taskData.refCode : ((oldTask && oldTask[26]) || '')).trim();
 
   const rowData = [
     taskId,
@@ -147,13 +150,15 @@ function saveTaskToSheet(taskData, currentUser) {
     createdAtVal,
     taskData.parentId || '',
     assignedByVal,
-    collabDeptsStr
+    collabDeptsStr,
+    groupIdVal,
+    refCodeVal
   ];
 
-  // Chỉ bổ sung tiêu đề cột mở rộng khi bảng chưa đủ 25 cột (tránh 6 lần gọi getRange thừa mỗi lần lưu)
+  // Chỉ bổ sung tiêu đề cột mở rộng khi bảng chưa đủ 27 cột (tránh gọi getRange thừa mỗi lần lưu)
   try {
-    if (taskSheet.getLastColumn() < 25) {
-      taskSheet.getRange(1, 23, 1, 3).setValues([['parent_id', 'assigned_by', 'collab_departments']]).setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 27) {
+      taskSheet.getRange(1, 23, 1, 5).setValues([['parent_id', 'assigned_by', 'collab_departments', 'group_id', 'ref_code']]).setFontWeight('bold');
     }
   } catch(e) {}
 
@@ -177,6 +182,7 @@ function saveTaskToSheet(taskData, currentUser) {
     if (String(oldTask[12]) !== String(taskData.status)) changes.push(`Trạng thái: [${oldTask[12]}] -> [${taskData.status}]`);
     const oldCollabStr = String(oldTask[24] || '[]');
     if (oldCollabStr !== collabDeptsStr) changes.push(`Phòng phối hợp: ${cleanCollabDepts.length > 0 ? cleanCollabDepts.join(', ') : 'Không'}`);
+    if (String(oldTask[25] || '') !== groupIdVal) changes.push(`Nhóm nhiệm vụ: ${groupIdVal || 'Chưa phân nhóm'}`);
 
     taskSheet.getRange(targetRowIndex, 1, 1, rowData.length).setValues([rowData]);
     logAction = 'Chỉnh sửa chi tiết nhiệm vụ';
@@ -232,7 +238,9 @@ function saveTaskToSheet(taskData, currentUser) {
     createdAt: createdAtVal,
     parentId: rowData[22],
     assignedBy: assignedByVal,
-    collabDepartments: cleanCollabDepts
+    collabDepartments: cleanCollabDepts,
+    groupId: groupIdVal,
+    refCode: refCodeVal
   };
 
   const logEntry = {
@@ -1177,6 +1185,7 @@ function importTasksBatch(tasksList, currentUser) {
     if (taskSheet.getLastColumn() < 23 || !taskSheet.getRange(1, 23).getValue()) taskSheet.getRange(1, 23).setValue('parent_id').setFontWeight('bold');
     if (taskSheet.getLastColumn() < 24 || !taskSheet.getRange(1, 24).getValue()) taskSheet.getRange(1, 24).setValue('assigned_by').setFontWeight('bold');
     if (taskSheet.getLastColumn() < 25 || !taskSheet.getRange(1, 25).getValue()) taskSheet.getRange(1, 25).setValue('collab_departments').setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 27 || !taskSheet.getRange(1, 27).getValue()) taskSheet.getRange(1, 26, 1, 2).setValues([['group_id', 'ref_code']]).setFontWeight('bold');
   } catch(e) {}
 
   tasksList.forEach((t, idx) => {
@@ -1212,7 +1221,9 @@ function importTasksBatch(tasksList, currentUser) {
       Date.now() + idx,
       t.parentId || '',
       t.assignedBy || currentUser.name || '',
-      JSON.stringify(cleanCollabDepts)
+      JSON.stringify(cleanCollabDepts),
+      String(t.groupId || '').trim(),
+      String(t.refCode || '').trim()
     ]);
 
     logs.push([
@@ -1411,3 +1422,64 @@ function deleteTaskFromSheet(taskId, currentUser) {
 /**
  * Lưu hoặc cập nhật một hợp đồng trường tuyển sinh
  */
+
+
+/**
+ * ==================== NHÓM NHIỆM VỤ (chỉ Admin được thêm / sửa / xóa) ====================
+ */
+function saveTaskGroupToSheet(groupData, currentUser) {
+  if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được quản lý Nhóm nhiệm vụ!');
+  const code = String((groupData && groupData.code) || '').trim();
+  const name = String((groupData && groupData.name) || '').trim();
+  if (!name) throw new Error('Vui lòng nhập Tên nhóm nhiệm vụ!');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = getTaskGroupsSheet(ss, true);
+    const lastRow = sheet.getLastRow();
+    const rows = lastRow > 1 ? sheet.getRange(2, 1, lastRow - 1, TASK_GROUP_HEADERS.length).getValues() : [];
+    const id = String(groupData.id || '').trim() || ('GRP_' + Date.now());
+    const dup = rows.find(r => String(r[0]) !== id && code && String(r[1]).trim().toLowerCase() === code.toLowerCase());
+    if (dup) throw new Error('Mã nhóm "' + code + '" đã tồn tại!');
+    const idx = rows.findIndex(r => String(r[0]) === id);
+    const maxOrder = rows.reduce((m, r) => Math.max(m, Number(r[4]) || 0), 0);
+    const order = (groupData.order !== undefined && groupData.order !== '' && !isNaN(Number(groupData.order))) ? Number(groupData.order) : (idx >= 0 ? Number(rows[idx][4]) || 0 : maxOrder + 1);
+    const record = [
+      id, code, name, String(groupData.section || '').trim(), order,
+      groupData.active === false ? 'FALSE' : 'TRUE',
+      idx >= 0 ? rows[idx][6] : Date.now(),
+      idx >= 0 ? rows[idx][7] : String((currentUser && currentUser.name) || '')
+    ];
+    if (idx >= 0) sheet.getRange(idx + 2, 1, 1, record.length).setValues([record]);
+    else sheet.getRange(lastRow + 1, 1, 1, record.length).setValues([record]);
+    logSystemAction('Quản lý nhiệm vụ', id, idx >= 0 ? 'Sửa nhóm nhiệm vụ' : 'Thêm nhóm nhiệm vụ', (code ? code + '. ' : '') + name, currentUser);
+    safeInvalidateCoreCacheServer();
+    return { success: true, groups: readTaskGroups_(ss) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteTaskGroupFromSheet(groupId, currentUser) {
+  if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được quản lý Nhóm nhiệm vụ!');
+  const id = String(groupId || '').trim();
+  if (!id) throw new Error('Thiếu mã nhóm cần xóa!');
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const taskSheet = getTasksSheet(ss);
+  if (taskSheet.getLastRow() > 1 && taskSheet.getLastColumn() >= 26) {
+    const used = taskSheet.getRange(2, 26, taskSheet.getLastRow() - 1, 1).getValues().filter(r => String(r[0]).trim() === id).length;
+    if (used > 0) throw new Error('Nhóm đang có ' + used + ' nhiệm vụ. Hãy chuyển các nhiệm vụ sang nhóm khác hoặc chọn "Ngừng dùng" thay vì xóa.');
+  }
+  const sheet = getTaskGroupsSheet(ss, false);
+  if (!sheet || sheet.getLastRow() < 2) return { success: true, groups: [] };
+  const ids = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+  const idx = ids.findIndex(r => String(r[0]).trim() === id);
+  if (idx >= 0) {
+    const name = sheet.getRange(idx + 2, 2, 1, 2).getValues()[0].join('. ');
+    sheet.deleteRow(idx + 2);
+    logSystemAction('Quản lý nhiệm vụ', id, 'Xóa nhóm nhiệm vụ', name, currentUser);
+  }
+  safeInvalidateCoreCacheServer();
+  return { success: true, groups: readTaskGroups_(ss) };
+}

@@ -328,6 +328,114 @@
         </div>
     </div>
 
+    <!-- 3.2. THỐNG KÊ NHIỆM VỤ THEO NHÓM NHIỆM VỤ -->
+    <div class="card-3d rounded-2xl p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200/80">
+            <div class="flex items-center gap-2.5">
+                <div class="icon-orb-3d w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center text-sm">
+                    <i class="fa-solid fa-folder-tree"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-black text-slate-800 uppercase flex flex-wrap items-center gap-2">
+                        <span>Thống Kê Nhiệm Vụ Theo Nhóm</span>
+                        <span class="badge-3d bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[11px] font-bold normal-case" x-text="getDashboardPeriodLabel()"></span>
+                    </h3>
+                    <p class="text-[11px] text-slate-500">Tính trên Nhiệm vụ Cấp 1 theo phạm vi đang chọn • Bấm vào tên nhóm hoặc số lượng để xem danh sách nhiệm vụ</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <select x-model="dashboardGroupSort" class="border border-slate-300 rounded-lg px-2 py-1 text-xs font-semibold bg-white text-slate-700 focus:outline-none">
+                    <option value="code">Xếp theo mã nhóm</option>
+                    <option value="overdue">Nhiều quá hạn trước</option>
+                    <option value="total">Nhiều nhiệm vụ trước</option>
+                    <option value="rate">Tỷ lệ hoàn thành thấp trước</option>
+                </select>
+                <template x-if="isAdmin()">
+                    <button type="button" @click="openTaskGroupModal()" class="btn-3d bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                        <i class="fa-solid fa-gear"></i><span>Quản lý nhóm</span>
+                    </button>
+                </template>
+                <button type="button" @click="exportDashboardGroupStatsExcel()" class="btn-3d bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                    <i class="fa-solid fa-file-excel"></i><span>Xuất Excel</span>
+                </button>
+            </div>
+        </div>
+
+        <template x-if="dashboardGroupStats.rows.length === 0">
+            <div class="text-center text-xs text-slate-500 py-6">Chưa có nhóm nhiệm vụ nào<span x-show="isAdmin()">. Bấm "Quản lý nhóm" để thêm.</span></div>
+        </template>
+
+        <div x-show="dashboardGroupStats.rows.length > 0" class="overflow-x-auto custom-scroll">
+            <table class="w-full text-xs min-w-[760px]">
+                <thead>
+                    <tr class="bg-slate-50 text-slate-700 text-[11px] uppercase">
+                        <th class="p-2 text-left w-14">Mã</th>
+                        <th class="p-2 text-left">Nhóm nhiệm vụ</th>
+                        <th class="p-2 text-center w-16">Cấp 1</th>
+                        <th class="p-2 text-center w-20 text-emerald-700">Hoàn thành</th>
+                        <th class="p-2 text-center w-20 text-indigo-700">Đang làm</th>
+                        <th class="p-2 text-center w-16 text-rose-700">Quá hạn</th>
+                        <th class="p-2 text-left w-40">Tỷ lệ hoàn thành</th>
+                        <th class="p-2 text-center w-14" title="Số nhiệm vụ Cấp 2 của các việc Cấp 1 trong nhóm">Cấp 2</th>
+                        <th class="p-2 text-left w-56">Phòng chủ trì</th>
+                    </tr>
+                </thead>
+                <template x-for="sec in dashboardGroupStats.sections" :key="'dgs_' + sec.name">
+                    <tbody>
+                        <tr x-show="sec.name" class="bg-emerald-50/60 border-t border-emerald-100">
+                            <td colspan="2" class="p-2 font-black text-emerald-900 text-[11px]" x-text="sec.name"></td>
+                            <td class="p-2 text-center font-bold text-slate-800" x-text="sec.total"></td>
+                            <td class="p-2 text-center font-bold text-emerald-700" x-text="sec.done"></td>
+                            <td></td>
+                            <td class="p-2 text-center font-bold text-rose-700" x-text="sec.overdue || ''"></td>
+                            <td colspan="3"></td>
+                        </tr>
+                        <template x-for="r in sec.rows" :key="'dgr_' + r.id">
+                            <tr class="border-t border-slate-100 hover:bg-slate-50/80" :class="r.id === '__none__' ? 'italic text-slate-500' : ''">
+                                <td class="p-2 font-bold text-emerald-800" x-text="r.code"></td>
+                                <td class="p-2">
+                                    <button type="button" @click="jumpToDepartmentTasks('all', 'all', { groupId: r.id })" class="text-left font-semibold text-slate-800 hover:text-indigo-700 hover:underline leading-snug" x-text="r.name"></button>
+                                </td>
+                                <td class="p-2 text-center"><button type="button" @click="jumpToDepartmentTasks('all', 'all', { groupId: r.id })" class="font-bold text-slate-900 hover:underline" x-text="r.total"></button></td>
+                                <td class="p-2 text-center"><button type="button" @click="jumpToDepartmentTasks('all', 'completed', { groupId: r.id })" class="font-bold text-emerald-700 hover:underline" x-text="r.done || ''"></button></td>
+                                <td class="p-2 text-center"><button type="button" @click="jumpToDepartmentTasks('all', 'in_progress', { groupId: r.id })" class="font-bold text-indigo-700 hover:underline" x-text="r.inProgress || ''"></button></td>
+                                <td class="p-2 text-center"><button type="button" @click="jumpToDepartmentTasks('all', 'overdue', { groupId: r.id })" class="font-black text-rose-700 hover:underline" x-text="r.overdue || ''"></button></td>
+                                <td class="p-2">
+                                    <div class="flex items-center gap-2">
+                                        <div class="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden">
+                                            <div class="h-full rounded-full" :class="r.rate >= 80 ? 'bg-emerald-500' : (r.rate >= 50 ? 'bg-amber-500' : 'bg-rose-500')" :style="'width:' + r.rate + '%'"></div>
+                                        </div>
+                                        <span class="w-9 text-right font-bold text-slate-700" x-text="r.total ? r.rate + '%' : '-'"></span>
+                                    </div>
+                                </td>
+                                <td class="p-2 text-center text-purple-700 font-semibold" x-text="r.subCount || ''"></td>
+                                <td class="p-2">
+                                    <div class="flex flex-wrap gap-1">
+                                        <template x-for="d in r.deptList" :key="'dgd_' + r.id + d.name">
+                                            <button type="button" @click="jumpToDepartmentTasks(d.name, 'all', { groupId: r.id, hostOnly: true })" class="px-1.5 py-0.5 rounded bg-slate-100 hover:bg-indigo-100 text-[10px] font-semibold text-slate-700" :title="d.name" x-text="d.short + ': ' + d.count"></button>
+                                        </template>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </template>
+                <tfoot>
+                    <tr class="border-t-2 border-slate-300 bg-slate-100 font-black text-slate-900">
+                        <td class="p-2" colspan="2">Tổng cộng</td>
+                        <td class="p-2 text-center" x-text="dashboardGroupStats.totals.total"></td>
+                        <td class="p-2 text-center text-emerald-700" x-text="dashboardGroupStats.totals.done"></td>
+                        <td class="p-2 text-center text-indigo-700" x-text="dashboardGroupStats.totals.inProgress"></td>
+                        <td class="p-2 text-center text-rose-700" x-text="dashboardGroupStats.totals.overdue"></td>
+                        <td class="p-2" x-text="dashboardGroupStats.totals.rate + '%'"></td>
+                        <td class="p-2 text-center text-purple-700" x-text="dashboardGroupStats.totals.subCount"></td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
     <!-- 4. NHIỆM VỤ TRỌNG ĐIỂM / QUÁ HẠN CẦN LƯU Ý (CẤP 1) -->
     <div class="card-3d rounded-2xl p-4 sm:p-5 space-y-3">
         <div class="flex items-center justify-between pb-2.5 border-b border-slate-200/80">

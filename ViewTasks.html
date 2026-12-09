@@ -423,6 +423,13 @@
                                     <span>Ẩn việc đã xong / Hủy</span>
                                 </label>
 
+                                <template x-if="isAdmin()">
+                                    <button @click="openTaskGroupModal()" class="bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border border-emerald-200 transition" title="Thêm, sửa, xóa Nhóm nhiệm vụ (chỉ Admin)">
+                                        <i class="fa-solid fa-folder-tree"></i>
+                                        <span>Nhóm nhiệm vụ</span>
+                                    </button>
+                                </template>
+
                                 <button @click="resetWorkFilter()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 border transition" title="Đặt lại toàn bộ bộ lọc">
                                     <i class="fa-solid fa-arrow-rotate-left"></i>
                                     <span>Bỏ lọc</span>
@@ -521,7 +528,7 @@
                         </div>
 
                         <!-- CÁC Ô BỘ LỌC -->
-                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-11 gap-2 pt-3">
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 xl:grid-cols-12 gap-2 pt-3">
                             <div>
                                 <label class="block text-[11px] font-bold text-sky-700 uppercase">Phối Hợp / Giao</label>
                                 <select x-model="workFilter.coordRole" class="w-full mt-1 bg-sky-50/70 border border-sky-300 rounded-md p-1.5 text-xs text-sky-950 font-bold focus:outline-none">
@@ -562,6 +569,21 @@
                                     <option value="all">Tất cả phòng</option>
                                     <template x-for="d in config.departments" :key="typeof d === 'object' ? (d.id || d.name) : d">
                                         <option :value="typeof d === 'object' ? d.name : d" x-text="typeof d === 'object' ? d.name : d"></option>
+                                    </template>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-bold text-emerald-700 uppercase">Nhóm NV</label>
+                                <select x-model="workFilter.groupId" class="w-full mt-1 bg-emerald-50/60 border border-emerald-200 rounded-md p-1.5 text-xs text-slate-800 font-semibold focus:outline-none">
+                                    <option value="all">Tất cả nhóm</option>
+                                    <option value="__none__">Chưa phân nhóm</option>
+                                    <template x-for="sec in taskGroupSections" :key="'wfsec_' + sec">
+                                        <optgroup :label="sec">
+                                            <template x-for="g in taskGroupsInSection(sec, true)" :key="'wfg_' + g.id">
+                                                <option :value="g.id" x-text="getTaskGroupLabel(g)"></option>
+                                            </template>
+                                        </optgroup>
                                     </template>
                                 </select>
                             </div>
@@ -701,6 +723,9 @@
                                                     <span x-text="getStaffRoleByName(row.task.assignedBy) + ' giao: ' + row.task.assignedBy"></span>
                                                 </span>
                                             </template>
+                                            <template x-if="!row.isSubtaskRow && row.task.groupId && getTaskGroup(row.task.groupId)">
+                                                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 max-w-full"><i class="fa-solid fa-folder-tree text-[9px]"></i><span class="truncate" x-text="'Nhóm ' + getTaskGroupLabel(row.task.groupId)"></span></span>
+                                            </template>
                                             <div class="text-[13px] leading-snug line-clamp-3 cell-text-wrap"
                                                  :class="[row.isSubtaskRow ? 'font-semibold text-purple-950' : 'font-bold text-slate-900', row.task.status === 'Hủy' ? 'line-through !text-slate-400' : '']"
                                                  x-text="(row.isSubtaskRow ? '↳ ' : '') + row.task.title"></div>
@@ -797,6 +822,9 @@
                                                                 <i class="fa-solid fa-crown text-[8px] text-amber-600"></i>
                                                                 <span x-text="getStaffRoleByName(row.task.assignedBy) + ' giao: ' + row.task.assignedBy"></span>
                                                             </span>
+                                                        </template>
+<template x-if="row.task.groupId && getTaskGroup(row.task.groupId)">
+                                                            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 max-w-full" :title="getTaskGroupLabel(row.task.groupId)"><i class="fa-solid fa-folder-tree text-[9px]"></i><span class="truncate" x-text="'Nhóm ' + getTaskGroupLabel(row.task.groupId, true)"></span></span>
                                                         </template>
                                                         <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold leading-snug cell-text-wrap" :class="row.task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="row.task.title"></div>
                                                         <!-- Nút chọn hiển thị nhiệm vụ cấp 2 CHỈ HIỆN VỚI PHÒNG CHỦ TRÌ (VÀ ADMIN) -->
