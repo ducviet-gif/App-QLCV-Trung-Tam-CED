@@ -213,6 +213,12 @@ function saveTaskToSheet(taskData, currentUser) {
     console.warn('Lỗi khi gửi email:', e);
   }
 
+  try {
+    if (typeof tgNotifyTaskSave_ === 'function') tgNotifyTaskSave_(oldTask, rowData, currentUser);
+  } catch(e) {
+    console.warn('Lỗi khi gửi Telegram:', e);
+  }
+
   const savedTask = {
     id: taskId,
     department: hostDeptTrim,
@@ -445,6 +451,13 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser, d
     notifyTaskEmail(dummyTask, currentUser, isEdit ? 'Đã chỉnh sửa ý kiến chỉ đạo' : 'Ý kiến chỉ đạo mới từ Lãnh đạo');
   } catch(e) {}
 
+  try {
+    const tgDir = isEdit ? currentDirections.find(d => String(d.id) === String(directionId)) : currentDirections[0];
+    if (tgDir && typeof tgNotifyDirection_ === 'function') tgNotifyDirection_(taskRow, tgDir, currentUser, isEdit);
+  } catch(e) {
+    console.warn('Lỗi khi gửi Telegram:', e);
+  }
+
   return {
     success: true,
     taskId: String(taskId),
@@ -553,6 +566,12 @@ function respondToDirectionInSheet(taskId, directionId, payload, currentUser) {
     };
     notifyTaskEmail(notifyTarget, currentUser, actionLabel);
   } catch(e) {}
+
+  try {
+    if (typeof tgNotifyDirectionResponse_ === 'function') tgNotifyDirectionResponse_(taskRow, targetDir, currentUser, !!(payload && payload.verifyDone));
+  } catch(e) {
+    console.warn('Lỗi khi gửi Telegram:', e);
+  }
 
   return {
     success: true,
@@ -1244,6 +1263,9 @@ function importTasksBatch(tasksList, currentUser) {
   }
 
   safeInvalidateCoreCacheServer();
+  try {
+    if (typeof tgNotifyImport_ === 'function') tgNotifyImport_(rows, currentUser);
+  } catch(e) {}
   return { success: true, count: rows.length };
 }
 

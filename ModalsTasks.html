@@ -1152,6 +1152,13 @@
                     <span>7. Danh Mục Nhóm Nhiệm Vụ</span>
                     <span class="bg-emerald-100 text-emerald-700 text-[10px] px-1.5 py-0.2 rounded-full font-bold" x-text="taskGroupsAll.length"></span>
                 </button>
+                <button x-show="isAdmin()" @click="configSubTab = 'telegram'; if (!tg.loaded) loadTelegramSettings()"
+                        :class="configSubTab === 'telegram' ? 'border-b-2 border-sky-600 text-sky-700 font-bold bg-white' : 'text-slate-600 hover:text-slate-900'"
+                        class="px-4 py-2 text-xs rounded-t-lg transition flex items-center gap-2 cursor-pointer">
+                    <i class="fa-brands fa-telegram text-sky-500"></i>
+                    <span>8. Thông Báo Telegram</span>
+                    <span x-show="tg.loaded" class="text-[10px] px-1.5 py-0.2 rounded-full font-bold" :class="tg.enabled ? 'bg-sky-100 text-sky-700' : 'bg-slate-200 text-slate-500'" x-text="tg.enabled ? 'Bật' : 'Tắt'"></span>
+                </button>
             </div>
 
             <div class="p-6 overflow-y-auto space-y-4 flex-grow custom-scroll">
@@ -1667,6 +1674,137 @@
                         </table>
                     </div>
                 </template>
+                </div>
+
+                <!-- ================= TAB 8: THÔNG BÁO TELEGRAM ================= -->
+                <div x-show="configSubTab === 'telegram' && isAdmin()" class="space-y-4">
+                    <template x-if="tg.loading && !tg.loaded">
+                        <div class="text-center text-xs text-slate-500 py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Đang tải cấu hình Telegram...</div>
+                    </template>
+                    <div x-show="tg.loaded" class="space-y-4">
+                        <!-- Hướng dẫn -->
+                        <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5 text-xs text-sky-900 space-y-1">
+                            <div class="font-bold"><i class="fa-solid fa-circle-info mr-1"></i>Cách kết nối (làm một lần)</div>
+                            <div>1. Trên Telegram, nhắn <b>@BotFather</b> lệnh <code>/newbot</code> để tạo bot, rồi chép mã bot (dạng <code>123456789:ABC...</code>) dán vào ô bên dưới.</div>
+                            <div>2. Thêm bot vào từng nhóm (nhóm Ban lãnh đạo, nhóm phòng), rồi gửi trong nhóm <code>/start@ten_bot</code>.</div>
+                            <div>3. Bấm <b>Dò nhóm</b> để lấy mã nhóm, chọn phạm vi cho từng nhóm, bấm <b>Gửi thử</b>, cuối cùng bấm <b>Lưu cấu hình Telegram</b>.</div>
+                            <div class="text-sky-700 italic">Mã bot được cất trong vùng bảo mật của Apps Script, không ghi vào Google Sheets. Nội dung nhiệm vụ sẽ hiện trong nhóm, chỉ nên dùng nhóm kín của Trung tâm.</div>
+                        </div>
+
+                        <!-- Bật/tắt + mã bot -->
+                        <div class="bg-white border border-slate-200 rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                            <div class="md:col-span-3">
+                                <label class="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                                    <input type="checkbox" x-model="tg.enabled" class="rounded text-sky-600 focus:ring-0"> Bật gửi thông báo
+                                </label>
+                            </div>
+                            <div class="md:col-span-5">
+                                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Mã bot <span class="font-normal text-slate-500" x-show="tg.hasToken">(đang dùng: <span x-text="tg.tokenMasked"></span>)</span></label>
+                                <input type="password" autocomplete="new-password" x-model="tg.tokenInput" :placeholder="tg.hasToken ? 'Để trống nếu không đổi mã bot' : 'Dán mã bot từ @BotFather'" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            </div>
+                            <div class="md:col-span-4 flex gap-2 justify-end">
+                                <button type="button" @click="detectTelegramChats()" :disabled="tg.detecting || (!tg.hasToken && !tg.tokenInput)" class="px-3 py-1.5 border border-sky-300 text-sky-700 hover:bg-sky-50 rounded-lg text-xs font-bold disabled:opacity-50">
+                                    <i class="fa-solid" :class="tg.detecting ? 'fa-spinner fa-spin' : 'fa-magnifying-glass'"></i> Dò nhóm
+                                </button>
+                                <button type="button" x-show="tg.hasToken" @click="clearTelegramToken()" class="px-3 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg text-xs font-semibold">Xóa mã bot</button>
+                            </div>
+                            <div class="md:col-span-12">
+                                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Đường dẫn "Mở ứng dụng" gắn cuối tin</label>
+                                <input type="text" x-model="tg.appUrl" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                            </div>
+                        </div>
+
+                        <!-- Nhóm dò được -->
+                        <div x-show="tg.detected.length > 0" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5">
+                            <div class="font-bold text-amber-900">Bot đang ở các nhóm sau. Bấm "Thêm" để đưa vào danh sách nhận thông báo:</div>
+                            <template x-for="c in tg.detected" :key="'tgd_' + c.chatId">
+                                <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-100 rounded-lg px-2.5 py-1.5">
+                                    <div><b x-text="c.title"></b> <span class="text-slate-500" x-text="'· mã ' + c.chatId"></span> <span x-show="c.topics.length" class="text-slate-500" x-text="'· chủ đề: ' + c.topics.join(', ')"></span></div>
+                                    <button type="button" @click="useDetectedChat(c)" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-[11px] font-bold">Thêm</button>
+                                </div>
+                            </template>
+                        </div>
+
+                        <!-- Danh sách nhóm nhận thông báo -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="text-xs font-bold text-slate-800">Các nhóm nhận thông báo (<span x-text="tg.groups.length"></span>)</div>
+                            <div class="flex gap-2">
+                                <button type="button" @click="addTelegramGroup('leadership')" class="px-3 py-1.5 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus"></i> Nhóm Ban lãnh đạo</button>
+                                <button type="button" @click="addTelegramGroup('dept')" class="px-3 py-1.5 border border-emerald-300 text-emerald-700 hover:bg-emerald-50 rounded-lg text-xs font-semibold"><i class="fa-solid fa-plus"></i> Nhóm phòng</button>
+                            </div>
+                        </div>
+                        <template x-if="tg.groups.length === 0">
+                            <div class="text-center text-xs text-slate-500 py-4 border border-dashed border-slate-300 rounded-xl">Chưa có nhóm nào. Bấm "Dò nhóm" hoặc thêm nhóm thủ công.</div>
+                        </template>
+                        <template x-for="(g, gi) in tg.groups" :key="g.id">
+                            <div class="border rounded-xl p-3 space-y-2.5" :class="g.scope === 'leadership' ? 'border-indigo-200 bg-indigo-50/40' : 'border-slate-200 bg-white'">
+                                <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                                    <div class="md:col-span-3">
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Tên nhóm</label>
+                                        <input type="text" x-model="g.name" placeholder="VD: Ban lãnh đạo Trung tâm" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Mã nhóm</label>
+                                        <input type="text" x-model="g.chatId" placeholder="-100..." class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                                    </div>
+                                    <div class="md:col-span-2">
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Phạm vi</label>
+                                        <select x-model="g.scope" @change="onTelegramScopeChange(g)" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold bg-white">
+                                            <option value="leadership">Ban lãnh đạo Trung tâm</option>
+                                            <option value="dept">Một phòng</option>
+                                            <option value="all">Toàn Trung tâm</option>
+                                        </select>
+                                    </div>
+                                    <div class="md:col-span-3" x-show="g.scope === 'dept'">
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Phòng</label>
+                                        <select x-model="g.dept" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold bg-white">
+                                            <option value="">-- Chọn phòng --</option>
+                                            <template x-for="d in tgDeptOptions()" :key="'tgdep_' + g.id + d"><option :value="d" x-text="d" :selected="d === g.dept"></option></template>
+                                        </select>
+                                    </div>
+                                    <div class="md:col-span-2" :class="g.scope === 'dept' ? '' : 'md:col-span-5'">
+                                        <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Mã chủ đề (topic) <span class="font-normal text-slate-400">nếu có</span></label>
+                                        <input type="text" x-model="g.topicId" placeholder="Để trống" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                                    </div>
+                                </div>
+                                <div class="text-[11px] text-slate-600 italic" x-text="g.scope === 'leadership' ? 'Chỉ nhận việc ở cấp điều hành: chỉ đạo của BGĐ, báo cáo/xác nhận các chỉ đạo đó, nhiệm vụ do BGĐ giao và khi nhiệm vụ đó hoàn thành.' : (g.scope === 'all' ? 'Nhận mọi sự kiện của toàn Trung tâm.' : 'Nhận mọi việc mà phòng là phòng chủ trì hoặc phòng phối hợp.')"></div>
+                                <div class="flex flex-wrap gap-x-4 gap-y-1.5">
+                                    <template x-for="(label, key) in tg.eventTypes" :key="g.id + '_' + key">
+                                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                                            <input type="checkbox" x-model="g.events[key]" class="rounded text-sky-600 focus:ring-0"> <span x-text="label"></span>
+                                        </label>
+                                    </template>
+                                </div>
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                                        <input type="checkbox" x-model="g.active" class="rounded text-emerald-600 focus:ring-0"> Đang dùng
+                                    </label>
+                                    <div class="flex gap-2">
+                                        <button type="button" @click="testTelegramGroup(g)" :disabled="tg.testingId === g.id" class="px-3 py-1.5 border border-sky-300 text-sky-700 hover:bg-sky-50 rounded-lg text-xs font-bold disabled:opacity-50">
+                                            <i class="fa-solid" :class="tg.testingId === g.id ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i> Gửi thử
+                                        </button>
+                                        <button type="button" @click="removeTelegramGroup(gi)" class="px-3 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg text-xs font-semibold"><i class="fa-solid fa-trash"></i> Bỏ nhóm</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Tình trạng gửi -->
+                        <div x-show="tg.queue.pending > 0 || tg.queue.failed > 0" class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900 space-y-1">
+                            <div class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i><span x-text="tg.queue.pending + ' tin đang chờ gửi lại · ' + tg.queue.failed + ' tin gửi lỗi'"></span></div>
+                            <template x-for="(e, ei) in tg.queue.recentErrors" :key="'tge_' + ei">
+                                <div><span x-text="e.at"></span> · <b x-text="e.group"></b>: <span x-text="e.error"></span></div>
+                            </template>
+                        </div>
+
+                        <div class="flex justify-end gap-2">
+                            <button type="button" @click="loadTelegramSettings()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold">Tải lại</button>
+                            <button type="button" @click="saveTelegramSettings()" :disabled="tg.saving" class="px-3.5 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold disabled:opacity-60">
+                                <i class="fa-solid" :class="tg.saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'"></i> Lưu cấu hình Telegram
+                            </button>
+                        </div>
+                        <div class="text-[11px] text-slate-500 italic text-right">Cấu hình Telegram được lưu riêng khi bấm nút trên, không cần bấm "Lưu Cấu Hình".</div>
+                    </div>
                 </div>
 
                 <!-- ================= TAB 5: DANH MỤC HỢP ĐỒNG ================= -->
