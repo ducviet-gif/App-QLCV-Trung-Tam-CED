@@ -191,7 +191,6 @@ function saveTaskToSheet(taskData, currentUser) {
     taskSheet.appendRow(rowData);
     logAction = isDirectorate ? 'Ban Giám đốc giao nhiệm vụ mới' : 'Khởi tạo nhiệm vụ mới';
     logDetails = `Tạo mới: "${taskData.title}" (Phòng chủ trì: ${hostDeptTrim}, Chủ trì: ${taskData.lead}${cleanCollabDepts.length ? ', Phối hợp: ' + cleanCollabDepts.join(', ') : ''}, Hạn: ${formatVNDate(taskData.deadline)})`;
-    if (taskData.sourceNote) logDetails += ' [' + String(taskData.sourceNote) + ']';
   }
 
   const logId = String(Date.now());

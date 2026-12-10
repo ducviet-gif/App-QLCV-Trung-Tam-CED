@@ -1,8 +1,8 @@
 /**
- * TelegramBot.js - Lệnh trong nhóm Telegram (đọc tin mỗi phút, trả kết quả ngay trong nhóm)
+ * TelegramBot.js - Lệnh TRA CỨU trong nhóm Telegram (chỉ đọc, không tạo/sửa/xóa nhiệm vụ)
  *
- * Tra cứu: /quahan /sapden /viectoi /phong /chidao /nhom /tim /trogiup
- * Thao tác: /nv (tạo nhiệm vụ), /huy (xóa nhiệm vụ vừa tạo nhầm trong 10 phút)
+ * Lệnh: /quahan /sapden /viectoi /phong /chidao /nhom /tim /trogiup
+ * Nhận tin tức thì qua webhook: Telegram -> Cloudflare Worker (trả 200 ngay) -> doPost của Web App (?k=mã bí mật).
  *
  * - Chỉ trả lời trong các nhóm đã khai báo ở Cấu hình → Thông Báo Telegram.
  * - Nhóm phòng: kết quả chỉ gồm việc của phòng (chủ trì hoặc phối hợp).
@@ -10,15 +10,11 @@
  * - Người nhắn được nhận diện qua cột "Tài khoản Telegram" (Config cột AE) của nhân sự.
  */
 
-const TG_PROP_OFFSET = 'TG_UPDATE_OFFSET';
 const TG_PROP_SEEN = 'TG_SEEN_CHATS';
-const TG_PROP_CREATED = 'TG_CREATED_TASKS';
+const TG_PROP_WEBHOOK_SECRET = 'TG_WEBHOOK_SECRET';
+const TG_PROP_WEBHOOK_URL = 'TG_WEBHOOK_URL';
 const TG_MAX_LINES = 15;
-const TG_UNDO_MS = 10 * 60 * 1000;
 const TG_DONE_STATUSES = ['Đã hoàn thành', 'Hủy'];
-
-// Khi tạo nhiệm vụ từ một nhóm, không gửi thêm tin "Nhiệm vụ mới" vào chính nhóm đó (bot đã trả lời rồi)
-var TG_SUPPRESS_CHAT_ = '';
 
 const TG_COMMANDS = [
   { command: 'quahan', description: 'Việc quá hạn' },
@@ -28,44 +24,124 @@ const TG_COMMANDS = [
   { command: 'chidao', description: 'Chỉ đạo chưa hoàn thành' },
   { command: 'nhom', description: 'Tiến độ một nhóm nhiệm vụ, vd: /nhom I.1' },
   { command: 'tim', description: 'Tìm nhiệm vụ theo từ khóa' },
-  { command: 'nv', description: 'Tạo nhiệm vụ: /nv Nội dung | Chủ trì | hạn 20/12 | cao' },
-  { command: 'huy', description: 'Xóa nhiệm vụ vừa tạo nhầm (trong 10 phút)' },
   { command: 'trogiup', description: 'Danh sách lệnh' }
 ];
 
-/* ======================= VÒNG ĐỌC TIN ======================= */
+/* ======================= NHẬN TIN QUA WEBHOOK ======================= */
 
-/** Chạy theo lịch mỗi phút */
-function processTelegramUpdates() {
+/**
+ * Điểm vào POST của Web App: Cloudflare Worker chuyển tin Telegram sang đây kèm ?k=<mã bí mật>.
+ * Luôn trả "OK" (Worker đã trả lời Telegram trước đó nên không có gửi lại).
+ */
+function doPost(e) {
+  try {
+    const secret = String(PropertiesService.getScriptProperties().getProperty(TG_PROP_WEBHOOK_SECRET) || '');
+    const k = String((e && e.parameter && e.parameter.k) || '');
+    if (!secret || k !== secret) return ContentService.createTextOutput('OK');
+    const update = JSON.parse((e.postData && e.postData.contents) || '{}');
+    tgProcessUpdate_(update);
+  } catch (err) {
+    console.warn('Lỗi doPost Telegram:', err);
+  }
+  return ContentService.createTextOutput('OK');
+}
+
+function tgProcessUpdate_(u) {
+  if (!u || u.update_id === undefined) return;
+  // Chống xử lý trùng một tin (phòng khi bị chuyển 2 lần)
+  const cache = CacheService.getScriptCache();
+  const key = 'TG_UPD_' + u.update_id;
+  if (cache.get(key)) return;
+  cache.put(key, '1', 21600);
+
+  try { tgRememberChat_(u); } catch (e) {}
+  const msg = u.message;
+  if (!msg || typeof msg.text !== 'string' || msg.text.charAt(0) !== '/') return;
   const cfg = tgReadConfig_();
   if (!cfg.enabled) return;
   const token = tgGetToken_();
   if (!token) return;
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(3000)) return;
   try {
-    const props = PropertiesService.getScriptProperties();
-    const offset = Number(props.getProperty(TG_PROP_OFFSET) || 0);
-    const res = tgCallApi_(token, 'getUpdates', { offset: offset || undefined, timeout: 0, limit: 50, allowed_updates: ['message', 'my_chat_member'] });
-    if (!res.ok || !Array.isArray(res.result) || !res.result.length) return;
-    let maxId = offset - 1;
-    res.result.forEach(u => {
-      maxId = Math.max(maxId, Number(u.update_id));
-      try { tgRememberChat_(u); } catch (e) {}
-      const msg = u.message;
-      if (!msg || typeof msg.text !== 'string' || msg.text.charAt(0) !== '/') return;
-      try {
-        tgHandleCommand_(token, cfg, msg);
-      } catch (e) {
-        console.warn('Lỗi xử lý lệnh Telegram:', e);
-        tgReply_(token, msg, '⚠️ Có lỗi khi xử lý lệnh: ' + tgEsc_(String(e && e.message || e)));
-      }
-    });
-    // Ghi offset sau khi xử lý để không xử lý lại
-    props.setProperty(TG_PROP_OFFSET, String(maxId + 1));
-  } finally {
-    lock.releaseLock();
+    tgHandleCommand_(token, cfg, msg);
+  } catch (e) {
+    console.warn('Lỗi xử lý lệnh Telegram:', e);
+    tgReply_(token, msg, '⚠️ Có lỗi khi xử lý lệnh: ' + tgEsc_(String(e && e.message || e)));
   }
+}
+
+/** Bản trước đọc tin mỗi phút: nếu lịch cũ còn chạy thì tự gỡ */
+function processTelegramUpdates() {
+  tgRemoveTrigger_('processTelegramUpdates');
+}
+
+function tgRemoveTrigger_(fnName) {
+  try {
+    ScriptApp.getProjectTriggers().forEach(t => { if (t.getHandlerFunction() === fnName) ScriptApp.deleteTrigger(t); });
+  } catch (e) {}
+}
+
+function tgWebhookStatus_() {
+  const props = PropertiesService.getScriptProperties();
+  const out = {
+    workerUrl: String(props.getProperty(TG_PROP_WEBHOOK_URL) || ''),
+    secret: String(props.getProperty(TG_PROP_WEBHOOK_SECRET) || ''),
+    active: false, pending: 0, lastError: '', lastErrorAt: ''
+  };
+  const token = tgGetToken_();
+  if (!token) return out;
+  const info = tgCallApi_(token, 'getWebhookInfo', {});
+  if (info.ok && info.result) {
+    out.active = !!info.result.url && info.result.url === out.workerUrl;
+    out.currentUrl = info.result.url || '';
+    out.pending = info.result.pending_update_count || 0;
+    out.lastError = info.result.last_error_message || '';
+    out.lastErrorAt = info.result.last_error_date ? Utilities.formatDate(new Date(info.result.last_error_date * 1000), Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm') : '';
+  }
+  return out;
+}
+
+/** Admin: tạo (hoặc tạo lại) mã bí mật dùng chung giữa Telegram, Worker và app */
+function telegramGenerateWebhookSecret(currentUser) {
+  if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình Telegram!');
+  const secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 48);
+  PropertiesService.getScriptProperties().setProperty(TG_PROP_WEBHOOK_SECRET, secret);
+  return { success: true, webhook: tgWebhookStatus_() };
+}
+
+/** Admin: bật nhận lệnh tức thì qua Worker */
+function telegramActivateWebhook(workerUrl, currentUser) {
+  if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình Telegram!');
+  const url = String(workerUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(url)) throw new Error('Địa chỉ Worker không hợp lệ (dạng https://ten.taikhoan.workers.dev).');
+  const token = tgGetToken_();
+  if (!token) throw new Error('Chưa lưu mã bot.');
+  const props = PropertiesService.getScriptProperties();
+  const secret = props.getProperty(TG_PROP_WEBHOOK_SECRET);
+  if (!secret) throw new Error('Hãy bấm "Tạo mã bí mật" và dán mã vào biến SECRET của Worker trước.');
+  // Kiểm tra Worker đã có đúng mã chưa: gửi thử không kèm mã phải bị từ chối (403)
+  try {
+    const probe = UrlFetchApp.fetch(url, { method: 'post', payload: '{}', contentType: 'application/json', muteHttpExceptions: true });
+    if (probe.getResponseCode() !== 403) throw new Error('Worker chưa đúng mã nguồn (gửi thử không mã mà không bị chặn, HTTP ' + probe.getResponseCode() + ').');
+  } catch (e) {
+    throw new Error('Không gọi được Worker: ' + (e && e.message || e));
+  }
+  const res = tgCallApi_(token, 'setWebhook', { url: url, secret_token: secret, allowed_updates: ['message', 'my_chat_member'], drop_pending_updates: true });
+  if (!res.ok) throw new Error('Telegram không nhận webhook: ' + (res.description || 'lỗi không rõ'));
+  props.setProperty(TG_PROP_WEBHOOK_URL, url);
+  tgRemoveTrigger_('processTelegramUpdates');
+  tgRegisterCommands_(token);
+  try { logSystemAction('Cấu hình hệ thống', 'TELEGRAM', 'Bật nhận lệnh Telegram', url, currentUser); } catch (e) {}
+  return { success: true, webhook: tgWebhookStatus_() };
+}
+
+/** Admin: tắt nhận lệnh */
+function telegramDeactivateWebhook(currentUser) {
+  if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình Telegram!');
+  const token = tgGetToken_();
+  if (token) tgCallApi_(token, 'deleteWebhook', { drop_pending_updates: true });
+  PropertiesService.getScriptProperties().deleteProperty(TG_PROP_WEBHOOK_URL);
+  try { logSystemAction('Cấu hình hệ thống', 'TELEGRAM', 'Tắt nhận lệnh Telegram', '', currentUser); } catch (e) {}
+  return { success: true, webhook: tgWebhookStatus_() };
 }
 
 /** Ghi nhớ các nhóm bot đã thấy (cho nút "Dò nhóm", vì tin đã đọc sẽ không còn trong getUpdates) */
@@ -89,15 +165,6 @@ function tgGetSeenChats_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(TG_PROP_SEEN) || '[]'); } catch (e) { return []; }
 }
 
-function tgEnsureCommandTrigger_() {
-  try {
-    const exists = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'processTelegramUpdates');
-    if (!exists) ScriptApp.newTrigger('processTelegramUpdates').timeBased().everyMinutes(1).create();
-  } catch (e) {
-    console.warn('Không tạo được lịch đọc lệnh Telegram:', e);
-  }
-}
-
 /** Đăng menu lệnh để trong nhóm gõ "/" là hiện danh sách */
 function tgRegisterCommands_(token) {
   try {
@@ -114,7 +181,7 @@ function tgReply_(token, msg, text) {
 /* ======================= NGỮ CẢNH ======================= */
 
 function tgStrip_(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').trim();
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
 }
 
 /** Đọc nhân sự + danh mục phòng từ Config */
@@ -282,9 +349,6 @@ function tgHandleCommand_(token, cfg, msg) {
   const dir = tgLoadDirectory_(ss);
   const sender = tgFindSender_(dir, msg.from);
 
-  if (cmd === 'nv') return tgReply_(token, msg, tgCmdCreate_(token, cfg, msg, scope, dir, sender, arg));
-  if (cmd === 'huy') return tgReply_(token, msg, tgCmdUndo_(msg, sender));
-
   // Lệnh tra cứu: nhóm lãnh đạo có thể lọc theo phòng
   let dept = scope.dept;
   let rest = arg;
@@ -339,8 +403,6 @@ function tgHelpText_(scope) {
   lines.push('/chidao – chỉ đạo chưa hoàn thành');
   lines.push('/nhom I.1 – tiến độ một nhóm nhiệm vụ');
   lines.push('/tim từ khóa – tìm nhiệm vụ');
-  lines.push('/nv Nội dung | Chủ trì | hạn 20/12 | cao – tạo nhiệm vụ' + (scope.leadership ? ' (thêm <code>| phòng TVCGCN</code>)' : ''));
-  lines.push('/huy – xóa nhiệm vụ vừa tạo nhầm (trong 10 phút)');
   if (scope.leadership) lines.push('\nCó thể lọc theo phòng: <code>/quahan TVCGCN</code>');
   return lines.join('\n');
 }
@@ -434,160 +496,4 @@ function tgGroupText_(ss, tasks, dept, code, today, cfg) {
   }
   if (cfg.appUrl) lines.push('🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng</a>');
   return lines.join('\n');
-}
-
-/* ======================= /nv TẠO NHIỆM VỤ ======================= */
-
-function tgParseDeadline_(s, today) {
-  const m = String(s).match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]\s*(\d{2,4}))?/);
-  if (!m) return null;
-  const d = Number(m[1]), mo = Number(m[2]);
-  let y = m[3] ? Number(m[3]) : today.getFullYear();
-  if (y < 100) y += 2000;
-  if (d < 1 || d > 31 || mo < 1 || mo > 12) return null;
-  let dt = new Date(y, mo - 1, d);
-  if (dt.getDate() !== d) return null;
-  if (!m[3] && dt < today) dt = new Date(y + 1, mo - 1, d); // "20/01" gõ vào tháng 12 -> năm sau
-  return dt;
-}
-
-function tgFindStaffByName_(dir, text) {
-  const q = tgStrip_(String(text).replace(/^@+/, ''));
-  if (!q) return { match: null, many: [] };
-  const act = dir.staff.filter(s => s.active);
-  const exact = act.find(s => tgStrip_(s.name) === q || (s.telegram && s.telegram === q));
-  if (exact) return { match: exact, many: [] };
-  const part = act.filter(s => tgStrip_(s.name).endsWith(' ' + q) || tgStrip_(s.name).includes(q));
-  if (part.length === 1) return { match: part[0], many: [] };
-  return { match: null, many: part };
-}
-
-function tgYmd_(d) {
-  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-}
-
-function tgCmdCreate_(token, cfg, msg, scope, dir, sender, arg) {
-  if (!sender) return tgNotLinkedText_(msg);
-  const parts = arg.split('|').map(p => p.trim()).filter(Boolean);
-  if (!parts.length) {
-    return 'Cú pháp: <code>/nv Nội dung | Chủ trì | hạn 20/12 | cao</code>' + (scope.leadership ? ' và thêm <code>| phòng TVCGCN</code>' : '') + '\nChỉ phần nội dung là bắt buộc.';
-  }
-  const today = tgToday_();
-  const title = parts[0];
-  if (title.length < 5) return 'Nội dung nhiệm vụ quá ngắn.';
-  let deadline = new Date(today.getTime() + 15 * 86400000);
-  let priority = 'Trung bình';
-  let lead = null;
-  let dept = scope.dept;
-  for (let i = 1; i < parts.length; i++) {
-    const p = parts[i];
-    const ps = tgStrip_(p);
-    if (/^(han|deadline)\b/.test(ps) || /^\d{1,2}\s*[\/\-.]\s*\d{1,2}/.test(ps)) {
-      if (/khong\s*han/.test(ps)) { deadline = null; continue; }
-      const dl = tgParseDeadline_(p, today);
-      if (!dl) return 'Không hiểu hạn "' + tgEsc_(p) + '". Ghi dạng <code>hạn 20/12</code> hoặc <code>hạn 20/12/2026</code>.';
-      deadline = dl;
-    } else if (/^(uu tien\s*)?(cao|thap|trung binh)$/.test(ps)) {
-      priority = ps.includes('cao') ? 'Cao' : (ps.includes('thap') ? 'Thấp' : 'Trung bình');
-    } else if (/^phong\b/.test(ps)) {
-      const d = tgMatchDept_(dir, p);
-      if (!d) return 'Không tìm thấy phòng "' + tgEsc_(p) + '".';
-      if (!scope.leadership && d.toLowerCase() !== String(scope.dept).toLowerCase()) return 'Trong nhóm phòng chỉ tạo được nhiệm vụ của phòng mình.';
-      dept = d;
-    } else {
-      const f = tgFindStaffByName_(dir, p);
-      if (!f.match) {
-        return f.many.length
-          ? 'Có nhiều người khớp "' + tgEsc_(p) + '": ' + tgEsc_(f.many.slice(0, 5).map(s => s.name).join(', ')) + '. Hãy ghi đầy đủ họ tên.'
-          : 'Không tìm thấy nhân sự "' + tgEsc_(p) + '". Ghi đúng họ tên như trong ứng dụng.';
-      }
-      lead = f.match;
-    }
-  }
-  if (!dept) return 'Nhóm này cần ghi phòng chủ trì, ví dụ <code>| phòng TVCGCN</code>.';
-  if (!lead) {
-    if (String(sender.dept).toLowerCase() === String(dept).toLowerCase()) lead = sender;
-    else {
-      // BGĐ / Admin giao cho phòng khác mà không ghi chủ trì: giao cho Trưởng phòng của phòng đó
-      lead = dir.staff.find(s => s.active && s.role === 'Trưởng phòng' && String(s.dept).toLowerCase() === String(dept).toLowerCase()) || null;
-      if (!lead) return 'Hãy ghi người chủ trì, ví dụ <code>/nv Nội dung | Nguyễn Văn A | phòng TVCGCN</code>.';
-    }
-  }
-
-  // Quyền: Admin / BGĐ tạo cho mọi phòng; người khác chỉ cho phòng mình
-  const isAdmin = sender.role === 'Admin';
-  const isBgd = tgIsDirectorateRole_(sender.role);
-  if (!isAdmin && !isBgd && String(sender.dept).toLowerCase() !== String(dept).toLowerCase()) {
-    return 'Bạn chỉ được tạo nhiệm vụ cho phòng mình (' + tgEsc_(sender.dept || 'chưa có phòng') + ').';
-  }
-  if (lead !== sender && !isAdmin && !isBgd && !isDeptLeadershipRoleServer(sender)) {
-    return 'Chỉ Lãnh đạo phòng, Ban Giám đốc hoặc Admin mới giao việc cho người khác. Bỏ phần chủ trì để tự nhận việc.';
-  }
-
-  const now = new Date();
-  const y = now.getFullYear(), mo = now.getMonth() + 1;
-  const startOfYear = new Date(y, 0, 1);
-  const week = Math.max(1, Math.min(52, Math.ceil(((tgToday_() - startOfYear) / 86400000 + startOfYear.getDay() + 1) / 7)));
-  const taskData = {
-    department: dept, workType: 'Theo kế hoạch', year: y, month: mo, week: week,
-    title: title, lead: lead.name, collab: '', deadline: deadline ? tgYmd_(deadline) : '',
-    actualDate: '', priority: priority, status: 'Đang thực hiện', result: '', product: '', issues: '', solution: '',
-    directionsList: [], weight: 3, watchers: [], checklist: [], collabDepartments: [],
-    assignedBy: sender.name, sourceNote: 'Tạo từ Telegram'
-  };
-  let res;
-  TG_SUPPRESS_CHAT_ = String(msg.chat.id);
-  try {
-    res = saveTaskToSheet(taskData, { name: sender.name, role: sender.role, dept: sender.dept });
-  } finally {
-    TG_SUPPRESS_CHAT_ = '';
-  }
-  if (!res || !res.success) return '⚠️ Không tạo được nhiệm vụ.';
-  tgRememberCreated_(msg, res.taskId, sender.name);
-
-  return '✅ <b>Đã tạo nhiệm vụ</b>: ' + tgEsc_(title) +
-    '\nPhòng: ' + tgEsc_(tgShortDept_(dept)) + ' · Chủ trì: ' + tgEsc_(lead.name) +
-    '\nHạn: ' + (deadline ? tgDdMm_(deadline) : 'không hạn') + ' · Ưu tiên: ' + tgEsc_(priority) +
-    '\n<i>Tạo nhầm? Trả lời tin này bằng /huy trong 10 phút.</i>';
-}
-
-/* ======================= /huy ======================= */
-
-function tgLoadCreated_() {
-  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(TG_PROP_CREATED) || '[]'); } catch (e) { return []; }
-}
-
-function tgSaveCreated_(list) {
-  const cutoff = Date.now() - TG_UNDO_MS;
-  PropertiesService.getScriptProperties().setProperty(TG_PROP_CREATED, JSON.stringify(list.filter(x => x.at >= cutoff).slice(-30)));
-}
-
-function tgRememberCreated_(msg, taskId, byName) {
-  const list = tgLoadCreated_();
-  list.push({ chatId: String(msg.chat.id), cmdMsgId: msg.message_id, taskId: String(taskId), by: byName, at: Date.now() });
-  tgSaveCreated_(list);
-}
-
-function tgCmdUndo_(msg, sender) {
-  if (!sender) return tgNotLinkedText_(msg);
-  const list = tgLoadCreated_();
-  const cutoff = Date.now() - TG_UNDO_MS;
-  const chatId = String(msg.chat.id);
-  const mine = list.filter(x => x.chatId === chatId && x.by === sender.name && x.at >= cutoff);
-  let target = null;
-  const rep = msg.reply_to_message;
-  if (rep) {
-    // Trả lời tin xác nhận của bot (tin này trả lời lệnh /nv gốc) hoặc trả lời chính lệnh /nv
-    const origId = rep.reply_to_message ? rep.reply_to_message.message_id : rep.message_id;
-    target = mine.find(x => x.cmdMsgId === origId) || null;
-    if (!target && list.some(x => x.chatId === chatId && x.cmdMsgId === origId)) return 'Chỉ người tạo mới hủy được nhiệm vụ này.';
-  } else {
-    target = mine[mine.length - 1] || null;
-  }
-  if (!target) return 'Không có nhiệm vụ nào bạn tạo trong 10 phút qua để hủy.';
-  const res = deleteTaskFromSheet(target.taskId, { name: sender.name, role: sender.role, dept: sender.dept });
-  tgSaveCreated_(list.filter(x => x !== target && !(x.taskId === target.taskId)));
-  if (!res || !res.success) return '⚠️ Không xóa được: ' + tgEsc_((res && res.message) || 'lỗi không rõ');
-  try { logSystemAction('Quản lý nhiệm vụ', target.taskId, 'Xóa nhiệm vụ', 'Hủy từ Telegram (/huy)', { name: sender.name, role: sender.role }); } catch (e) {}
-  return '🗑 Đã hủy nhiệm vụ vừa tạo.';
 }
