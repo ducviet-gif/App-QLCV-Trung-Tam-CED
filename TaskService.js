@@ -191,6 +191,7 @@ function saveTaskToSheet(taskData, currentUser) {
     taskSheet.appendRow(rowData);
     logAction = isDirectorate ? 'Ban Giám đốc giao nhiệm vụ mới' : 'Khởi tạo nhiệm vụ mới';
     logDetails = `Tạo mới: "${taskData.title}" (Phòng chủ trì: ${hostDeptTrim}, Chủ trì: ${taskData.lead}${cleanCollabDepts.length ? ', Phối hợp: ' + cleanCollabDepts.join(', ') : ''}, Hạn: ${formatVNDate(taskData.deadline)})`;
+    if (taskData.sourceNote) logDetails += ' [' + String(taskData.sourceNote) + ']';
   }
 
   const logId = String(Date.now());
@@ -1112,6 +1113,7 @@ function saveConfigToSheet(configData, currentUser) {
   cfgSheet.getRange('Y1').setValue('contract_types').setFontWeight('bold').setBackground('#fdf2f8');
   cfgSheet.getRange('AA1').setValue('staff_managed_depts').setFontWeight('bold').setBackground('#ede9fe');
   cfgSheet.getRange('AC1').setValue('staff_view_all_center').setFontWeight('bold').setBackground('#e0f2fe');
+  cfgSheet.getRange('AE1').setValue('staff_telegram').setFontWeight('bold').setBackground('#e0f2fe');
 
   if (configData.staff && configData.staff.length > 0) {
     const normDeptFn = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
@@ -1146,6 +1148,10 @@ function saveConfigToSheet(configData, currentUser) {
       return [(isCoreCenter || s.viewAllCenter === true) ? 'TRUE' : 'FALSE'];
     });
     cfgSheet.getRange(2, 29, viewAllArr.length, 1).setValues(viewAllArr);
+
+    // Tài khoản Telegram (AE=31) để dùng lệnh trong nhóm Telegram
+    const tgArr = configData.staff.map(s => [String(s.telegram || '').trim().replace(/^@+/, '')]);
+    cfgSheet.getRange(2, 31, tgArr.length, 1).setValues(tgArr);
   }
 
   if (configData.departments && configData.departments.length > 0) {

@@ -560,7 +560,8 @@ function fetchCoreAppData(forceRefresh) {
             email: sEmail,
             allowedMenus: allowedMenus,
             managedDepts: managedDepts,
-            viewAllCenter: viewAllCenter
+            viewAllCenter: viewAllCenter,
+            telegram: String(r[30] || '').trim().replace(/^@+/, '')
           });
         }
         if (r[10] && String(r[10]).trim() !== '') {
