@@ -41,6 +41,31 @@ function tgDefaultEventsForScope_(scope) {
   return all;
 }
 
+/**
+ * CHẠY TRONG TRÌNH SOẠN APPS SCRIPT để kiểm tra quyền gọi Telegram.
+ * Chọn hàm kiemTraKetNoiTelegram -> Chạy -> xem Nhật ký thực thi.
+ */
+function kiemTraKetNoiTelegram() {
+  try {
+    const token = tgGetToken_();
+    const url = 'https://api.telegram.org/bot' + (token || '0:kiemtra') + '/getMe';
+    const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    console.log('1. Quyền kết nối dịch vụ bên ngoài: OK (HTTP ' + resp.getResponseCode() + ')');
+    if (!token) console.log('2. Chưa lưu mã bot trong app.');
+    else {
+      const data = JSON.parse(resp.getContentText());
+      console.log(data.ok ? ('2. Mã bot hợp lệ: @' + data.result.username) : ('2. Mã bot KHÔNG hợp lệ: ' + data.description));
+    }
+  } catch (e) {
+    console.log('1. LỖI quyền kết nối dịch vụ bên ngoài: ' + (e && e.message || e));
+  }
+  try {
+    console.log('3. Quyền tạo lịch gửi lại: OK (' + ScriptApp.getProjectTriggers().length + ' lịch đang có)');
+  } catch (e) {
+    console.log('3. LỖI quyền tạo lịch: ' + (e && e.message || e));
+  }
+}
+
 /* ======================= ĐỌC / GHI CẤU HÌNH ======================= */
 
 function tgReadConfig_() {
