@@ -1688,7 +1688,6 @@
                             <div>1. Trên Telegram, nhắn <b>@BotFather</b> lệnh <code>/newbot</code> để tạo bot, rồi chép mã bot (dạng <code>123456789:ABC...</code>) dán vào ô bên dưới.</div>
                             <div>2. Thêm bot vào từng nhóm (nhóm Ban lãnh đạo, nhóm phòng), rồi gửi trong nhóm <code>/start@ten_bot</code>.</div>
                             <div>3. Bấm <b>Dò nhóm</b> để lấy mã nhóm, chọn phạm vi cho từng nhóm, bấm <b>Gửi thử</b>, cuối cùng bấm <b>Lưu cấu hình Telegram</b>.</div>
-                            <div>4. Trong nhóm có thể gõ lệnh: <code>/quahan</code>, <code>/sapden</code>, <code>/viectoi</code>, <code>/phong</code>, <code>/chidao</code>, <code>/nhom I.1</code>, <code>/tim từ khóa</code>, <code>/nv Nội dung | Chủ trì | hạn 20/12 | cao</code>, <code>/huy</code>, <code>/trogiup</code> (bot trả lời sau tối đa khoảng 1 phút). Để dùng <code>/nv</code> và <code>/viectoi</code>, nhập @username Telegram của từng người trong tab Nhân sự.</div>
                             <div class="text-sky-700 italic">Mã bot được cất trong vùng bảo mật của Apps Script, không ghi vào Google Sheets. Nội dung nhiệm vụ sẽ hiện trong nhóm, chỉ nên dùng nhóm kín của Trung tâm.</div>
                         </div>
 
@@ -1789,6 +1788,37 @@
                                 </div>
                             </div>
                         </template>
+
+                        <!-- Nhận lệnh tra cứu trong nhóm (webhook qua Cloudflare Worker) -->
+                        <div class="bg-white border border-violet-200 rounded-xl p-3.5 space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="text-xs font-bold text-violet-900"><i class="fa-solid fa-terminal mr-1"></i>Lệnh tra cứu trong nhóm</div>
+                                <span class="text-[11px] px-2 py-0.5 rounded-full font-bold" :class="tg.webhook && tg.webhook.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'" x-text="tg.webhook && tg.webhook.active ? 'Đang bật' : 'Chưa bật'"></span>
+                            </div>
+                            <div class="text-[11px] text-slate-600">Trong nhóm gõ <code>/quahan</code>, <code>/sapden</code>, <code>/viectoi</code>, <code>/phong</code>, <code>/chidao</code>, <code>/nhom I.1</code>, <code>/tim từ khóa</code>, <code>/trogiup</code>; bot trả lời sau vài giây. Chỉ tra cứu, không tạo/sửa/xóa nhiệm vụ. Lệnh <code>/viectoi</code> cần nhập @username Telegram trong tab Nhân sự.</div>
+                            <div class="text-[11px] text-slate-600">Cách bật: (1) tạo Cloudflare Worker theo hướng dẫn; (2) bấm <b>Tạo mã bí mật</b>, chép mã vào Worker → Settings → Variables and Secrets, tên <code>SECRET</code>; (3) dán địa chỉ Worker và bấm <b>Kích hoạt</b>.</div>
+                            <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+                                <div class="md:col-span-7">
+                                    <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Địa chỉ Worker</label>
+                                    <input type="text" x-model="tg.workerUrlInput" placeholder="https://ced-telegram.taikhoan.workers.dev" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                                </div>
+                                <div class="md:col-span-5 flex flex-wrap gap-2 justify-end">
+                                    <button type="button" @click="generateWebhookSecret()" :disabled="tg.webhookBusy" class="px-3 py-1.5 border border-violet-300 text-violet-700 hover:bg-violet-50 rounded-lg text-xs font-semibold disabled:opacity-50">Tạo mã bí mật</button>
+                                    <button type="button" @click="activateWebhook()" :disabled="tg.webhookBusy || !(tg.webhook && tg.webhook.secret)" class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold disabled:opacity-50">
+                                        <i class="fa-solid" :class="tg.webhookBusy ? 'fa-spinner fa-spin' : 'fa-bolt'"></i> Kích hoạt
+                                    </button>
+                                    <button type="button" x-show="tg.webhook && tg.webhook.active" @click="deactivateWebhook()" :disabled="tg.webhookBusy" class="px-3 py-1.5 border border-rose-200 text-rose-700 hover:bg-rose-50 rounded-lg text-xs font-semibold">Tắt</button>
+                                </div>
+                            </div>
+                            <div x-show="tg.webhook && tg.webhook.secret" class="flex flex-wrap items-center gap-2 text-[11px]">
+                                <span class="font-bold text-slate-600">Mã bí mật (SECRET):</span>
+                                <code class="bg-slate-100 border border-slate-200 rounded px-2 py-1 break-all" x-text="tg.webhook && tg.webhook.secret"></code>
+                                <button type="button" @click="copyText(tg.webhook.secret)" class="px-2 py-1 border border-slate-300 rounded text-[11px] font-semibold"><i class="fa-regular fa-copy"></i> Chép</button>
+                            </div>
+                            <div x-show="tg.webhook && tg.webhook.lastError" class="text-[11px] text-rose-700">
+                                Lỗi gần nhất từ Telegram (<span x-text="tg.webhook && tg.webhook.lastErrorAt"></span>): <span x-text="tg.webhook && tg.webhook.lastError"></span>
+                            </div>
+                        </div>
 
                         <!-- Tình trạng gửi -->
                         <div x-show="tg.queue.pending > 0 || tg.queue.failed > 0" class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900 space-y-1">

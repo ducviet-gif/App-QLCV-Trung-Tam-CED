@@ -122,7 +122,8 @@ function getTelegramSettings(currentUser) {
     hasToken: !!token,
     tokenMasked: tgMaskToken_(token),
     eventTypes: TG_EVENT_TYPES,
-    queue: tgQueueSummary_()
+    queue: tgQueueSummary_(),
+    webhook: (typeof tgWebhookStatus_ === 'function') ? tgWebhookStatus_() : null
   };
 }
 
@@ -159,7 +160,6 @@ function saveTelegramSettings(payload, currentUser) {
 
   if (cfg.enabled) {
     tgEnsureRetryTrigger_();
-    if (typeof tgEnsureCommandTrigger_ === 'function') tgEnsureCommandTrigger_();
     const tk = tgGetToken_();
     if (tk && typeof tgRegisterCommands_ === 'function') tgRegisterCommands_(tk);
   }
@@ -173,8 +173,10 @@ function detectTelegramChats(currentUser, tokenOverride) {
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình thông báo Telegram!');
   const token = String(tokenOverride || '').trim() || tgGetToken_();
   if (!token) throw new Error('Chưa có mã bot. Hãy nhập mã bot trước.');
+  // Khi đang bật webhook, Telegram không cho getUpdates (409): chỉ dùng danh sách nhóm đã ghi nhận
   const res = tgCallApi_(token, 'getUpdates', { allowed_updates: ['message', 'my_chat_member', 'channel_post'] });
-  if (!res.ok) throw new Error('Không đọc được danh sách nhóm: ' + (res.description || 'lỗi không rõ'));
+  if (!res.ok && res.httpCode !== 409) throw new Error('Không đọc được danh sách nhóm: ' + (res.description || 'lỗi không rõ'));
+  if (!res.ok) res.result = [];
   const seen = {};
   (res.result || []).forEach(u => {
     const m = u.message || u.channel_post || u.my_chat_member || {};
@@ -427,7 +429,6 @@ function tgResolveTargets_(cfg, ev) {
   const out = [];
   cfg.groups.forEach(g => {
     if (!g.active || !g.events[ev.type]) return;
-    if (typeof TG_SUPPRESS_CHAT_ !== 'undefined' && TG_SUPPRESS_CHAT_ && g.chatId === TG_SUPPRESS_CHAT_) return;
     let relevant = false;
     if (g.scope === 'all') relevant = true;
     else if (g.scope === 'leadership') relevant = ev.fromDirectorate === true;

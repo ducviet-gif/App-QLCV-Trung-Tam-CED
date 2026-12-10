@@ -1559,6 +1559,10 @@ login() {
                     this.tg.tokenInput = '';
                     this.tg.eventTypes = res.eventTypes || {};
                     this.tg.queue = res.queue || { pending: 0, failed: 0, recentErrors: [] };
+                    if (res.webhook) {
+                        this.tg.webhook = res.webhook;
+                        if (!this.tg.workerUrlInput) this.tg.workerUrlInput = res.webhook.workerUrl || '';
+                    }
                     this.tg.loaded = true;
                 },
                 loadTelegramSettings() {
@@ -1618,6 +1622,25 @@ login() {
                     const dept = isLead ? '' : (this.tgDeptOptions().find(d => title.includes(String(d).toLowerCase()) || String(d).toLowerCase().includes(title)) || '');
                     this.addTelegramGroup(isLead ? 'leadership' : 'dept', { name: c.title, chatId: c.chatId, dept: dept });
                     if (!isLead && !dept) this.showToast('Hãy chọn phòng cho nhóm "' + c.title + '"');
+                },
+                generateWebhookSecret() {
+                    if (this.tg.webhook && this.tg.webhook.secret && !confirm('Tạo mã bí mật mới? Mã cũ sẽ hết hiệu lực, anh/chị cần dán mã mới vào Worker và bấm Kích hoạt lại.')) return;
+                    this._tgRun('telegramGenerateWebhookSecret', [this.currentUser], (res) => { this.tg.webhook = res.webhook; }, 'webhookBusy');
+                },
+                activateWebhook() {
+                    const url = String(this.tg.workerUrlInput || '').trim();
+                    if (!url) return alert('Hãy dán địa chỉ Worker (dạng https://ten.taikhoan.workers.dev).');
+                    this._tgRun('telegramActivateWebhook', [url, this.currentUser], (res) => {
+                        this.tg.webhook = res.webhook;
+                        this.showToast('Đã bật nhận lệnh. Gõ /trogiup trong nhóm để thử.');
+                    }, 'webhookBusy');
+                },
+                deactivateWebhook() {
+                    if (!confirm('Tắt nhận lệnh trong nhóm Telegram? (Thông báo nhiệm vụ vẫn gửi bình thường)')) return;
+                    this._tgRun('telegramDeactivateWebhook', [this.currentUser], (res) => { this.tg.webhook = res.webhook; }, 'webhookBusy');
+                },
+                copyText(t) {
+                    try { navigator.clipboard.writeText(t); this.showToast('Đã chép'); } catch (e) { prompt('Chép mã dưới đây:', t); }
                 },
                 testTelegramGroup(g) {
                     if (!String(g.chatId || '').trim()) return alert('Hãy nhập mã nhóm trước khi gửi thử.');
