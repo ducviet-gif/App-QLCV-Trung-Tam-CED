@@ -1516,6 +1516,117 @@ login() {
                     this._callTaskGroupServer('deleteTaskGroupFromSheet', g.id, 'Đã xóa nhóm nhiệm vụ');
                 },
 
+                // ===== THÔNG BÁO TELEGRAM (chỉ Admin) =====
+                tgDeptOptions() {
+                    return (this.config.departments || []).map(d => (typeof d === 'object' ? d.name : d)).filter(Boolean);
+                },
+                tgScopeLabel(g) {
+                    if (g.scope === 'leadership') return 'Ban lãnh đạo Trung tâm';
+                    if (g.scope === 'all') return 'Toàn Trung tâm';
+                    return g.dept ? g.dept : 'Chưa chọn phòng';
+                },
+                tgDefaultEvents(scope) {
+                    const ev = {};
+                    Object.keys(this.tg.eventTypes || {}).forEach(k => { ev[k] = true; });
+                    if (scope === 'leadership') { ev.direction_edit = false; ev.task_change = false; ev.task_import = false; }
+                    return ev;
+                },
+                _tgRun(fnName, args, onOk, busyKey) {
+                    const self = this;
+                    if (!(typeof google !== 'undefined' && google.script && google.script.run)) {
+                        return alert('Chức năng Telegram chỉ chạy trên Google Apps Script.');
+                    }
+                    if (busyKey && busyKey !== 'testingId') self.tg[busyKey] = true;
+                    const runner = google.script.run
+                        .withSuccessHandler(function(res) {
+                            if (busyKey) self.tg[busyKey] = busyKey === 'testingId' ? '' : false;
+                            if (res && res.success) onOk(res);
+                            else alert((res && (res.message || res.error)) || 'Có lỗi xảy ra');
+                        })
+                        .withFailureHandler(function(err) {
+                            if (busyKey) self.tg[busyKey] = busyKey === 'testingId' ? '' : false;
+                            alert(err && err.message ? err.message : String(err));
+                        });
+                    runner[fnName].apply(runner, args);
+                },
+                _tgApply(res) {
+                    const s = res.settings || {};
+                    this.tg.enabled = s.enabled === true;
+                    this.tg.appUrl = s.appUrl || '';
+                    this.tg.groups = (s.groups || []).map(g => ({ ...g, events: { ...(g.events || {}) } }));
+                    this.tg.hasToken = !!res.hasToken;
+                    this.tg.tokenMasked = res.tokenMasked || '';
+                    this.tg.tokenInput = '';
+                    this.tg.eventTypes = res.eventTypes || {};
+                    this.tg.queue = res.queue || { pending: 0, failed: 0, recentErrors: [] };
+                    this.tg.loaded = true;
+                },
+                loadTelegramSettings() {
+                    if (!this.isAdmin()) return;
+                    this._tgRun('getTelegramSettings', [this.currentUser], (res) => this._tgApply(res), 'loading');
+                },
+                addTelegramGroup(scope, preset) {
+                    const sc = scope || 'dept';
+                    const p = preset || {};
+                    this.tg.groups.push({
+                        id: 'TG_' + Date.now(),
+                        name: p.name || (sc === 'leadership' ? 'Ban lãnh đạo Trung tâm' : ''),
+                        chatId: p.chatId || '', topicId: p.topicId || '',
+                        scope: sc, dept: sc === 'dept' ? (p.dept || '') : '',
+                        active: true, events: this.tgDefaultEvents(sc)
+                    });
+                },
+                removeTelegramGroup(idx) {
+                    const g = this.tg.groups[idx];
+                    if (!confirm('Bỏ nhóm "' + (g.name || g.chatId || 'chưa đặt tên') + '" khỏi danh sách nhận thông báo?')) return;
+                    this.tg.groups.splice(idx, 1);
+                },
+                onTelegramScopeChange(g) {
+                    g.events = this.tgDefaultEvents(g.scope);
+                    if (g.scope !== 'dept') g.dept = '';
+                },
+                saveTelegramSettings() {
+                    if (!this.isAdmin()) return;
+                    const payload = {
+                        enabled: this.tg.enabled, appUrl: this.tg.appUrl,
+                        token: String(this.tg.tokenInput || '').trim(),
+                        groups: this.tg.groups
+                    };
+                    this._tgRun('saveTelegramSettings', [payload, this.currentUser], (res) => {
+                        this._tgApply(res);
+                        this.showToast('Đã lưu cấu hình thông báo Telegram');
+                    }, 'saving');
+                },
+                clearTelegramToken() {
+                    if (!confirm('Xóa mã bot đã lưu? Thông báo Telegram sẽ ngừng gửi cho đến khi nhập mã mới.')) return;
+                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, clearToken: true }, this.currentUser], (res) => {
+                        this._tgApply(res);
+                        this.showToast('Đã xóa mã bot');
+                    }, 'saving');
+                },
+                detectTelegramChats() {
+                    this._tgRun('detectTelegramChats', [this.currentUser, String(this.tg.tokenInput || '').trim()], (res) => {
+                        this.tg.detected = res.chats || [];
+                        if (this.tg.detected.length === 0) alert('Chưa thấy nhóm nào. Hãy thêm bot vào nhóm, gửi một tin bất kỳ trong nhóm có nhắc tên bot (ví dụ /start@ten_bot), rồi bấm Dò lại.');
+                    }, 'detecting');
+                },
+                useDetectedChat(c) {
+                    const exists = this.tg.groups.find(g => String(g.chatId) === String(c.chatId));
+                    if (exists) return this.showToast('Nhóm này đã có trong danh sách');
+                    const isLead = /lãnh đạo|lanh dao|bgđ|bgd|giám đốc/i.test(c.title || '');
+                    const title = String(c.title || '').toLowerCase();
+                    const dept = isLead ? '' : (this.tgDeptOptions().find(d => title.includes(String(d).toLowerCase()) || String(d).toLowerCase().includes(title)) || '');
+                    this.addTelegramGroup(isLead ? 'leadership' : 'dept', { name: c.title, chatId: c.chatId, dept: dept });
+                    if (!isLead && !dept) this.showToast('Hãy chọn phòng cho nhóm "' + c.title + '"');
+                },
+                testTelegramGroup(g) {
+                    if (!String(g.chatId || '').trim()) return alert('Hãy nhập mã nhóm trước khi gửi thử.');
+                    this.tg.testingId = g.id;
+                    this._tgRun('sendTelegramTest', [g, this.currentUser, String(this.tg.tokenInput || '').trim()], () => {
+                        this.showToast('Đã gửi tin thử vào nhóm "' + (g.name || g.chatId) + '"');
+                    }, 'testingId');
+                },
+
                 // HELPERS PHÂN CẤP CẤP 1 & CẤP 2 (CÁCH LY NỘI BỘ PHÒNG CHỦ TRÌ)
                 getSubtasks(parentId) {
                     if (!parentId) return [];

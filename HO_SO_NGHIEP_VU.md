@@ -44,6 +44,7 @@ Hệ thống tự động nhận diện Sheet linh hoạt (hỗ trợ cả tên 
   - Quyền sửa/xóa nhiệm vụ: `Admin`, `Trưởng phòng` phụ trách phòng đó, hoặc `Chủ trì` nhiệm vụ đó (`saveTaskToSheet` trong `TaskService.js`).
   - Quyền Tải mẫu Excel / Nhập Excel hàng loạt: `Admin` và `Trưởng phòng`.
 - **Thông báo Email (`notifyTaskEmail`):** Tự động gửi email thông báo khi tạo mới/cập nhật/chỉ đạo nhiệm vụ tới các cá nhân liên quan có khai báo email trong `Config`.
+- **Thông báo Telegram (`TelegramService.js`):** Một bot gửi vào nhiều nhóm Telegram. Admin cấu hình ở Cấu hình → *8. Thông Báo Telegram* (mã bot, danh sách nhóm, phạm vi, loại sự kiện, gửi thử). Phạm vi `Ban lãnh đạo Trung tâm` chỉ nhận chỉ đạo của BGĐ, báo cáo/xác nhận các chỉ đạo đó, nhiệm vụ Cấp 1 do BGĐ giao và khi hoàn thành; phạm vi `Một phòng` nhận mọi việc mà phòng chủ trì hoặc phối hợp; `Toàn Trung tâm` nhận tất cả. Mã bot và cấu hình lưu trong Script Properties (`TG_BOT_TOKEN`, `TG_CONFIG`), không ghi vào Sheet. Tin gửi lỗi vào sheet ẩn `TelegramQueue`, trigger `processTelegramQueue` gửi lại 10 phút/lần, tối đa 3 lần.
 - **Bộ nhớ đệm (`CacheService.js`):** Sử dụng `CacheService` chia mảnh để tăng tốc đọc dữ liệu lớn và tự xóa cache khi có cập nhật dữ liệu.
 
 ---
