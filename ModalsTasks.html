@@ -1688,6 +1688,7 @@
                             <div>1. Trên Telegram, nhắn <b>@BotFather</b> lệnh <code>/newbot</code> để tạo bot, rồi chép mã bot (dạng <code>123456789:ABC...</code>) dán vào ô bên dưới.</div>
                             <div>2. Thêm bot vào từng nhóm (nhóm Ban lãnh đạo, nhóm phòng), rồi gửi trong nhóm <code>/start@ten_bot</code>.</div>
                             <div>3. Bấm <b>Dò nhóm</b> để lấy mã nhóm, chọn phạm vi cho từng nhóm, bấm <b>Gửi thử</b>, cuối cùng bấm <b>Lưu cấu hình Telegram</b>.</div>
+                            <div>4. Trong nhóm có thể gõ lệnh: <code>/quahan</code>, <code>/sapden</code>, <code>/viectoi</code>, <code>/phong</code>, <code>/chidao</code>, <code>/nhom I.1</code>, <code>/tim từ khóa</code>, <code>/nv Nội dung | Chủ trì | hạn 20/12 | cao</code>, <code>/huy</code>, <code>/trogiup</code> (bot trả lời sau tối đa khoảng 1 phút). Để dùng <code>/nv</code> và <code>/viectoi</code>, nhập @username Telegram của từng người trong tab Nhân sự.</div>
                             <div class="text-sky-700 italic">Mã bot được cất trong vùng bảo mật của Apps Script, không ghi vào Google Sheets. Nội dung nhiệm vụ sẽ hiện trong nhóm, chỉ nên dùng nhóm kín của Trung tâm.</div>
                         </div>
 
@@ -2015,6 +2016,11 @@
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Email nhận thông báo</label>
                     <input type="email" x-model="staffEditForm.email" placeholder="email@moet.edu.vn" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Tài khoản Telegram <span class="font-normal text-slate-500">(để dùng lệnh /nv, /viectoi trong nhóm Telegram)</span></label>
+                    <input type="text" x-model="staffEditForm.telegram" placeholder="@username trên Telegram" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
                 </div>
 
                 <!-- CHỌN TRẠNG THÁI ACTIVE / INACTIVE -->

@@ -3693,6 +3693,7 @@ Bấm Hủy để không xóa.`)) return;
                         password: '123',
                         status: 'Active',
                         email: '',
+                        telegram: '',
                         allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment'],
                         managedDepts: [],
                         viewAllCenter: false
@@ -3712,6 +3713,7 @@ Bấm Hủy để không xóa.`)) return;
                         password: staff.password,
                         status: staff.status || 'Active',
                         email: staff.email || '',
+                        telegram: staff.telegram || '',
                         allowedMenus: staff.allowedMenus ? [...staff.allowedMenus] : (isCoreCenter ? ['dashboard', 'work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] : ['work', 'personal', 'stats', 'contracts', 'enrollment']),
                         managedDepts: Array.isArray(staff.managedDepts) ? [...staff.managedDepts] : [],
                         viewAllCenter: isCoreCenter || staff.viewAllCenter === true
@@ -3767,6 +3769,7 @@ Bấm Hủy để không xóa.`)) return;
                             this.config.staff[idx] = {
                                 ...this.config.staff[idx],
                                 ...this.staffEditForm,
+                                telegram: String(this.staffEditForm.telegram || '').trim().replace(/^@+/, ''),
                                 managedDepts: finalManagedDepts,
                                 viewAllCenter: finalViewAll
                             };
@@ -3783,6 +3786,7 @@ Bấm Hủy để không xóa.`)) return;
                             password: this.staffEditForm.password.trim(),
                             status: this.staffEditForm.status || 'Active',
                             email: this.staffEditForm.email.trim(),
+                            telegram: String(this.staffEditForm.telegram || '').trim().replace(/^@+/, ''),
                             theme: 'indigo',
                             readNotifs: [],
                             allowedMenus: this.staffEditForm.allowedMenus || ['work', 'personal', 'stats', 'contracts', 'enrollment'],

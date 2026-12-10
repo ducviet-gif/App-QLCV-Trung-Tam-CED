@@ -157,7 +157,12 @@ function saveTelegramSettings(payload, currentUser) {
   };
   props.setProperty(TG_PROP_CONFIG, JSON.stringify(cfg));
 
-  if (cfg.enabled) tgEnsureRetryTrigger_();
+  if (cfg.enabled) {
+    tgEnsureRetryTrigger_();
+    if (typeof tgEnsureCommandTrigger_ === 'function') tgEnsureCommandTrigger_();
+    const tk = tgGetToken_();
+    if (tk && typeof tgRegisterCommands_ === 'function') tgRegisterCommands_(tk);
+  }
   try { logSystemAction('Cấu hình hệ thống', 'TELEGRAM', 'Cập nhật thông báo Telegram', (cfg.enabled ? 'Bật' : 'Tắt') + ', ' + groups.length + ' nhóm', currentUser); } catch (e) {}
 
   return getTelegramSettings(currentUser);
@@ -180,6 +185,10 @@ function detectTelegramChats(currentUser, tokenOverride) {
     if (!seen[key]) seen[key] = { chatId: key, title: chat.title || key, type: chat.type, topics: [] };
     if (topicId && !seen[key].topics.includes(topicId)) seen[key].topics.push(topicId);
   });
+  // Gộp các nhóm mà vòng đọc lệnh đã ghi nhận (tin đã đọc không còn trong getUpdates)
+  if (typeof tgGetSeenChats_ === 'function') {
+    tgGetSeenChats_().forEach(c => { if (!seen[c.chatId]) seen[c.chatId] = c; });
+  }
   return { success: true, chats: Object.keys(seen).map(k => seen[k]) };
 }
 
@@ -418,6 +427,7 @@ function tgResolveTargets_(cfg, ev) {
   const out = [];
   cfg.groups.forEach(g => {
     if (!g.active || !g.events[ev.type]) return;
+    if (typeof TG_SUPPRESS_CHAT_ !== 'undefined' && TG_SUPPRESS_CHAT_ && g.chatId === TG_SUPPRESS_CHAT_) return;
     let relevant = false;
     if (g.scope === 'all') relevant = true;
     else if (g.scope === 'leadership') relevant = ev.fromDirectorate === true;
