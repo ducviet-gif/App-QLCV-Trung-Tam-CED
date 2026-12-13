@@ -47,10 +47,10 @@
                         <div @click="setTopBoxFilter('overdue')"
                              :class="workFilter.status === 'Chậm tiến độ' || workFilter.quickBox === 'overdue' ? 'ring-2 ring-rose-500 bg-rose-50/40' : ''"
                              class="bg-white p-3 rounded-xl border border-rose-100 shadow-sm flex items-center justify-between cursor-pointer hover:shadow-md transition select-none"
-                             title="Nhấn để lọc các nhiệm vụ Chậm / Quá hạn">
+                             title="Số nhiệm vụ Cấp 1 đã quá hạn mà chưa hoàn thành (không tính Tạm dừng, Hủy). Việc Cấp 2 quá hạn đếm riêng. Nhấn để lọc.">
                             <div>
-                                <div class="text-[10px] font-bold text-rose-600 uppercase">Chậm / Quá hạn</div>
-                                <div class="text-xl font-black text-rose-700" x-text="quickStats.overdue"></div>
+                                <div class="text-[10px] font-bold text-rose-600 uppercase">Quá hạn <span class="normal-case font-semibold text-rose-400">(Cấp 1)</span></div>
+                                <div class="text-xl font-black text-rose-700 flex items-baseline gap-1.5"><span x-text="quickStats.overdue"></span><span x-show="quickStats.overdueSub > 0" class="text-[10px] font-bold text-rose-500" x-text="'+' + quickStats.overdueSub + ' Cấp 2'"></span></div>
                             </div>
                             <div class="w-9 h-9 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
                                 <i class="fa-solid fa-clock text-sm"></i>
@@ -123,7 +123,7 @@
                                      @click="setTopBoxFilter('overdue')">
                                     <div class="flex items-center gap-1.5 font-black text-rose-800 text-xs uppercase tracking-wide">
                                         <i class="fa-solid fa-triangle-exclamation text-rose-600" :class="topBoxCounts.overdue > 0 ? 'animate-bounce' : ''"></i>
-                                        <span>ĐÃ QUÁ HẠN</span>
+                                        <span title="Gồm cả nhiệm vụ Cấp 1 và việc Cấp 2 quá hạn">ĐÃ QUÁ HẠN <span class="normal-case font-semibold text-[10px] opacity-70">(Cấp 1 + 2)</span></span>
                                         <span class="bg-rose-100 text-rose-700 px-1.5 py-0.2 rounded-full text-[10px] font-black" x-text="overdueBoxTasks.length"></span>
                                     </div>
                                     <span class="text-[10px] text-rose-600 font-semibold italic">Ưu tiên xử lý</span>
@@ -1055,7 +1055,7 @@
                         <div @click="setPersonalQuickFilter('overdue')" 
                              :class="personalFilter.status === 'Chậm tiến độ' ? 'ring-2 ring-rose-500 bg-rose-50 font-bold' : 'bg-white hover:bg-slate-50'"
                              class="p-3 rounded-xl border border-rose-100 shadow-sm cursor-pointer transition">
-                            <div class="text-[10px] font-bold text-rose-600 uppercase">Chậm / Quá Hạn</div>
+                            <div class="text-[10px] font-bold text-rose-600 uppercase" title="Việc của tôi (cả Cấp 1 và Cấp 2) đã quá hạn mà chưa hoàn thành, không tính Tạm dừng, Hủy">Quá Hạn</div>
                             <div class="text-xl font-black text-rose-700 mt-0.5" x-text="currentUserStats.overdue"></div>
                         </div>
 
@@ -1540,7 +1540,7 @@
                             <div @click="selectMetricView('all')" 
                                  :class="selectedMetric === 'all' ? 'ring-2 ring-indigo-500 bg-indigo-50/80 font-bold' : 'bg-slate-50 hover:bg-slate-100'"
                                  class="p-3 rounded-xl border border-slate-200 cursor-pointer transition">
-                                <p class="text-[11px] font-bold text-slate-500 uppercase">Tổng Nhiệm Vụ</p>
+                                <p class="text-[11px] font-bold text-slate-500 uppercase" title="Phạm vi đếm của các ô bên cạnh">Tổng Nhiệm Vụ <span class="normal-case font-semibold text-slate-400" x-text="statsOnlyLevel1 ? '(Cấp 1)' : '(Cấp 1 + Cấp 2)'"></span></p>
                                 <h4 class="text-2xl font-black text-slate-800 mt-0.5" x-text="getScopedTasks().length"></h4>
                             </div>
 
@@ -1561,7 +1561,7 @@
                             <div @click="selectMetricView('overdue')" 
                                  :class="selectedMetric === 'overdue' ? 'ring-2 ring-rose-500 bg-rose-50/80 font-bold' : 'bg-rose-50/40 hover:bg-rose-50'"
                                  class="p-3 rounded-xl border border-rose-200 cursor-pointer transition">
-                                <p class="text-[11px] font-bold text-rose-700 uppercase">Đã Quá Hạn</p>
+                                <p class="text-[11px] font-bold text-rose-700 uppercase" title="Việc quá hạn mà chưa hoàn thành (không tính Tạm dừng, Hủy), cùng phạm vi với ô Tổng nhiệm vụ">Quá Hạn <span class="normal-case font-semibold text-rose-400" x-text="statsOnlyLevel1 ? '(Cấp 1)' : '(Cấp 1 + 2)'"></span></p>
                                 <h4 class="text-2xl font-black text-rose-600 mt-0.5" x-text="getScopedMetricCount('overdue')"></h4>
                             </div>
 
@@ -1867,6 +1867,7 @@
                             </h4>
                             <div class="h-64 relative">
                                 <canvas id="chartMonthYearComparison"></canvas>
+                                <div x-show="statsChartEmpty && statsChartEmpty.monthYear" x-cloak class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs font-semibold bg-white/80"><i class="fa-regular fa-folder-open text-2xl mb-1.5"></i>Chưa có dữ liệu trong kỳ này</div>
                             </div>
                         </div>
 
@@ -1877,6 +1878,7 @@
                             </h4>
                             <div class="h-64 relative">
                                 <canvas id="chartStatusByMonth"></canvas>
+                                <div x-show="statsChartEmpty && statsChartEmpty.statusByMonth" x-cloak class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs font-semibold bg-white/80"><i class="fa-regular fa-folder-open text-2xl mb-1.5"></i>Chưa có dữ liệu trong kỳ này</div>
                             </div>
                         </div>
                     </div>

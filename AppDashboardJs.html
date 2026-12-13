@@ -206,11 +206,12 @@ window.AppDashboardModule = {
 
     get dashboardKpiSummary() {
         const tasks = this.dashboardScopedTasks;
-        let completed = 0, inProgress = 0, overdue = 0, keyTasks = 0, interDept = 0, bgdAssigned = 0;
+        let completed = 0, inProgress = 0, overdue = 0, overdueSub = 0, keyTasks = 0, interDept = 0, bgdAssigned = 0;
         tasks.forEach(t => {
             if (t.status === 'Đã hoàn thành') completed++;
             else if (this.isTaskOverdue && this.isTaskOverdue(t)) overdue++;
             else inProgress++;
+            if (this.getSubtasks && this.isTaskOverdue) overdueSub += this.getSubtasks(t.id).filter(s => this.isTaskOverdue(s)).length;
 
             if (Number(t.weight) >= 4 || (t.workType && t.workType.includes('Cục'))) keyTasks++;
             if (Array.isArray(t.collabDepartments) && t.collabDepartments.length > 0) interDept++;
@@ -227,7 +228,7 @@ window.AppDashboardModule = {
         const dirDone = bgdDirs.filter(x => x.execStatus === 'Đã hoàn thành').length;
 
         return {
-            total, completed, inProgress, overdue, completionRate, overdueRate,
+            total, completed, inProgress, overdue, overdueSub, completionRate, overdueRate,
             keyTasks, interDept, bgdAssigned,
             dirTotal: bgdDirs.length, dirPending, dirInProgress, dirDone
         };
