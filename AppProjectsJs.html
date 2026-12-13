@@ -223,9 +223,9 @@ window.AppProjectsModule = {
         }
 
         // 2. Tải nền bất đồng bộ dữ liệu mới nhất từ Google Apps Script (không làm chậm giao diện)
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
             setTimeout(() => {
-                google.script.run
+                window.cedRun
                     .withSuccessHandler(res => {
                         if (res && res.success && res.data) {
                             if (res.data.projects && res.data.projects.length > 0) this.projectList = res.data.projects;
@@ -571,8 +571,8 @@ window.AppProjectsModule = {
         this.triggerToast(`Đã tự động tính toán và điền ngày cho ${emptySteps.length} bước (Hạn chót: ${projectDeadline})!`);
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run.batchUpdateChecklistDates(updatedSteps.map(s => ({ id: s.id, date: s.date, status: s.status })));
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun.batchUpdateChecklistDates(updatedSteps.map(s => ({ id: s.id, date: s.date, status: s.status })));
         }
     },
 
@@ -603,8 +603,8 @@ window.AppProjectsModule = {
         this.triggerToast(`Đã hủy tự động điền ngày cho ${clearedSteps.length} bước!`);
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run.batchUpdateChecklistDates(clearedSteps.map(s => ({ id: s.id, date: s.date, status: s.status })));
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun.batchUpdateChecklistDates(clearedSteps.map(s => ({ id: s.id, date: s.date, status: s.status })));
         }
     },
 
@@ -614,8 +614,8 @@ window.AppProjectsModule = {
         const prj = this.selectedProject;
         prj.deadlineDate = newDeadline;
         this.triggerToast(`Đã cập nhật Deadline dự án: ${newDeadline}`);
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run.saveProjectProperties(prj);
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun.saveProjectProperties(prj);
         }
     },
 
@@ -735,8 +735,8 @@ window.AppProjectsModule = {
         );
 
         // Đồng bộ lên Google Apps Script
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('Package synced on server:', res);
                 })
@@ -801,8 +801,8 @@ window.AppProjectsModule = {
         }
 
         // Đồng bộ lên Google Apps Script & Cache
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('Project updated on server:', res);
                 })
@@ -822,8 +822,8 @@ window.AppProjectsModule = {
         this.triggerToast(`Bước [${item.stepCode}]: Đã đổi sang "${newStatus}"`);
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('Step status updated on server:', res);
                 })
@@ -842,8 +842,8 @@ window.AppProjectsModule = {
         item.note = newNote;
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('Step note updated on server:', res);
                 })
@@ -865,8 +865,8 @@ window.AppProjectsModule = {
         this.isSyncingDb = true;
         this.triggerToast('Đang kết nối Google Sheets để khởi tạo CSDL...');
 
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     this.isSyncingDb = false;
                     if (res && res.success) {
@@ -936,8 +936,8 @@ window.AppProjectsModule = {
         this.triggerToast(`Đã chuyển bước [${item.stepCode}] sang: ${statusText}`);
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run.saveChecklistStepToSheet(item, this.currentUser);
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun.saveChecklistStepToSheet(item, this.currentUser);
         }
     },
 
@@ -1170,8 +1170,8 @@ window.AppProjectsModule = {
         this.triggerToast(msg);
 
         newStep.afterStepId = afterId || '';
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('New step saved to sheet:', res);
                 })
@@ -1192,8 +1192,8 @@ window.AppProjectsModule = {
             this.checklistData.splice(idx, 1);
             this.triggerToast('Đã xóa việc [' + item.stepCode + '] khỏi dự án thành công!');
 
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run
+            if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                window.cedRun
                     .withSuccessHandler(res => {
                         console.log('Step deleted on server:', res);
                     })
@@ -1225,8 +1225,8 @@ window.AppProjectsModule = {
             this.checklistData[idx] = JSON.parse(JSON.stringify(this.editingStep));
         }
 
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     if (res && res.success) {
                         this.triggerToast('Đã lưu tiến độ bước công việc thành công');
@@ -1423,8 +1423,8 @@ window.AppProjectsModule = {
         const isSamePkg = (c) => (pkgCode === 'COMMON' || !pkgCode) ? (!c.packageCode || c.packageCode === '') : (c.packageCode === pkgCode);
         const orderedStepIds = this.checklistData.filter(c => c.projectCode === prjCode && isSamePkg(c)).map(c => c.id);
 
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('Package reorder synced to sheet successfully:', res);
                 })
@@ -1762,8 +1762,8 @@ window.AppProjectsModule = {
         const prj = this.projectList.find(p => p.code === newPkg.projectCode);
         if (prj) {
             prj.packageCount = this.getProjectPackageCount(prj.code);
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run.saveProjectProperties(prj);
+            if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                window.cedRun.saveProjectProperties(prj);
             }
         }
 
@@ -1811,8 +1811,8 @@ window.AppProjectsModule = {
         this.triggerToast(`Đã thêm gói [${newPkg.packageCode}] và tự động tạo ${newSteps.length} bước công việc theo mẫu chuẩn!`);
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('addPackageWithTemplate success:', res);
                 })
@@ -1912,8 +1912,8 @@ window.AppProjectsModule = {
         const targetPrj = this.projectList.find(p => p.code === f.targetProjectCode);
         if (targetPrj) {
             targetPrj.packageCount = this.getProjectPackageCount(targetPrj.code);
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run.saveProjectProperties(targetPrj);
+            if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                window.cedRun.saveProjectProperties(targetPrj);
             }
         }
 
@@ -1960,8 +1960,8 @@ window.AppProjectsModule = {
         this.triggerToast(`Đã sao chép gói thầu sang dự án ${targetPrjCode} thành công (${clonedSteps.length} bước việc)!`);
 
         // Đồng bộ server
-        if (typeof google !== 'undefined' && google.script && google.script.run) {
-            google.script.run
+        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+            window.cedRun
                 .withSuccessHandler(res => {
                     console.log('copyPackageToProject success:', res);
                 })

@@ -4,72 +4,95 @@ login() {
                     this.loginError = '';
                     const u = (this.loginForm.username || '').trim().toLowerCase();
                     const p = String(this.loginForm.password !== undefined && this.loginForm.password !== null ? this.loginForm.password : '').trim();
-                    
                     if (!u || !p) {
                         this.loginError = 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!';
                         return;
                     }
-
-                    // So sánh an toàn: không phân biệt hoa thường tên đăng nhập, hỗ trợ password dạng number và trim khoảng trắng thừa
-                    const found = this.config.staff.find(s => {
-                        const sUser = String(s.username || '').trim().toLowerCase();
-                        const sPass = String(s.password !== undefined && s.password !== null ? s.password : '').trim();
-                        return sUser === u && sPass === p;
-                    });
-
-                    if (found) {
-                        if (found.status === 'Inactive') {
-                            this.loginError = 'Tài khoản của bạn hiện đang bị tạm khóa (Inactive). Vui lòng liên hệ Quản trị viên!';
-                            return;
-                        }
-                        this.currentUserId = found.id;
-                        this.isLoggedIn = true;
-                        this.loginError = '';
-                        this._initialTabResolved = true;
-                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
-                        this.loadColPreferences();
-                        this.applySavedTheme();
-                        this.expandAllTasks();
-                        if ((this.isDirectorate() || this.isChiefOfOffice()) && this.hasMenuAccess('dashboard')) {
-                            this.mainTab = 'dashboard';
-                            if (typeof this.scheduleDashboardChartsRender === 'function') this.scheduleDashboardChartsRender();
-                        } else {
-                            this.validateAndFixMainTabAccess();
-                        }
-                        
-                        if (this.loginForm.remember) {
-                            localStorage.setItem('WK_REMEMBER_USER_ID', String(found.id));
-                            localStorage.setItem('WK_SAVED_AUTH', JSON.stringify({
-                                username: this.loginForm.username.trim(),
-                                password: this.loginForm.password.trim(),
-                                remember: true
-                            }));
-                        } else {
-                            localStorage.removeItem('WK_REMEMBER_USER_ID');
-                            localStorage.removeItem('WK_SAVED_AUTH');
-                        }
-                    } else {
-                        this.loginError = 'Tên đăng nhập hoặc mật khẩu không chính xác! Vui lòng kiểm tra lại.';
+                    if (this.loginBusy) return;
+                    const self = this;
+                    const remember = !!this.loginForm.remember;
+                    if (!(typeof google !== 'undefined' && google.script && window.cedRun)) {
+                        this.loginError = 'Không kết nối được máy chủ. Vui lòng tải lại trang.';
+                        return;
                     }
+                    this.loginBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.loginBusy = false;
+                            if (!res || !res.success) {
+                                self.loginError = (res && res.message) || 'Tên đăng nhập hoặc mật khẩu không chính xác! Vui lòng kiểm tra lại.';
+                                return;
+                            }
+                            self.completeLogin(res, remember);
+                        })
+                        .withFailureHandler(function(err) {
+                            self.loginBusy = false;
+                            self.loginError = 'Lỗi kết nối máy chủ: ' + ((err && err.message) || err);
+                        })
+                        .loginUser(u, p, remember);
+                },
+
+                // Lưu phiên (không lưu mật khẩu), nạp dữ liệu trong phạm vi quyền rồi vào màn hình phù hợp
+                completeLogin(res, remember) {
+                    const sessionObj = JSON.stringify({ token: res.token, exp: res.exp, userId: String(res.user.id), remember: !!remember });
+                    try {
+                        sessionStorage.removeItem('CED_SESSION');
+                        localStorage.removeItem('CED_SESSION');
+                        if (remember) localStorage.setItem('CED_SESSION', sessionObj);
+                        else sessionStorage.setItem('CED_SESSION', sessionObj);
+                        localStorage.setItem('WK_LAST_USERNAME', String(this.loginForm.username || '').trim());
+                    } catch (e) {}
+                    this.loginForm.password = '';
+                    if (!this.config.staff.some(s => String(s.id) === String(res.user.id))) {
+                        this.config.staff = [res.user].concat(this.config.staff || []);
+                    }
+                    this.currentUserId = String(res.user.id);
+                    this.isLoggedIn = true;
+                    this.loginError = '';
+                    this._initialTabResolved = true;
+                    this.mustChangePassword = !!res.mustChangePassword;
+                    this.loadColPreferences();
+                    this.applySavedTheme();
+                    if ((this.isDirectorate() || this.isChiefOfOffice()) && this.hasMenuAccess('dashboard')) {
+                        this.mainTab = 'dashboard';
+                    } else {
+                        this.validateAndFixMainTabAccess();
+                    }
+                    const self = this;
+                    this.loadDataFromSheets(() => {
+                        self.expandAllTasks();
+                        if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') self.scheduleDashboardChartsRender();
+                        if (self.mainTab === 'enrollment') self.ensureEnrollmentLoaded();
+                        if (self.mainTab === 'projects') self.ensureProjectsLoaded();
+                        if (self.mustChangePassword) self.openChangePasswordModal();
+                    });
+                },
+
+                clearSession() {
+                    try {
+                        sessionStorage.removeItem('CED_SESSION');
+                        localStorage.removeItem('CED_SESSION');
+                        localStorage.removeItem('CED_CORE_CACHE_V4');
+                    } catch (e) {}
                 },
 
                 logout() {
                     this.isLoggedIn = false;
-                    sessionStorage.removeItem('WK_LOGGED_USER_ID');
-                    localStorage.removeItem('WK_REMEMBER_USER_ID');
-                    
-                    // Giữ lại thông tin điền sẵn nếu đã bật ghi nhớ để tiện đăng nhập lại
-                    const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
-                    if (savedAuthStr) {
-                        try {
-                            const saved = JSON.parse(savedAuthStr);
-                            if (saved && saved.remember) {
-                                this.loginForm.username = saved.username || '';
-                                this.loginForm.password = saved.password || '';
-                                this.loginForm.remember = true;
-                            }
-                        } catch(e) {}
-                    }
+                    this.mustChangePassword = false;
+                    this.showChangePasswordModal = false;
+                    this.clearSession();
+                    this.workTasks = [];
+                    this.contractsList = [];
+                    this.invoicesList = [];
+                    this.systemActionLogs = [];
+                    this.loginForm.password = '';
+                    this.loginForm.username = localStorage.getItem('WK_LAST_USERNAME') || '';
+                },
+
+                handleSessionExpired() {
+                    if (!this.isLoggedIn) return;
+                    this.logout();
+                    this.loginError = 'Phiên đăng nhập đã hết hạn hoặc mật khẩu vừa đổi. Vui lòng đăng nhập lại.';
                 },
 
                 openChangePasswordModal() {
@@ -78,35 +101,47 @@ login() {
                 },
 
                 submitChangePassword() {
-                    if (!this.passwordForm.newPass || this.passwordForm.newPass.trim().length < 3) {
-                        this.passwordForm.error = 'Mật khẩu phải có tối thiểu 3 ký tự!';
+                    const np = String(this.passwordForm.newPass || '').trim();
+                    if (np.length < 6) {
+                        this.passwordForm.error = 'Mật khẩu phải có tối thiểu 6 ký tự!';
                         return;
                     }
-                    if (this.passwordForm.newPass !== this.passwordForm.confirmPass) {
+                    if (['123', '123456', 'admin@123'].includes(np)) {
+                        this.passwordForm.error = 'Vui lòng chọn mật khẩu khác mật khẩu mặc định!';
+                        return;
+                    }
+                    if (np !== String(this.passwordForm.confirmPass || '').trim()) {
                         this.passwordForm.error = 'Mật khẩu xác nhận không trùng!';
                         return;
                     }
-
                     const self = this;
-                    const newP = this.passwordForm.newPass.trim();
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && res.success) {
-                                    self.currentUser.password = newP;
+                                    // Đổi mật khẩu làm phiên cũ hết hiệu lực: nhận phiên mới từ máy chủ
+                                    if (res.token) {
+                                        try {
+                                            const cur = window.cedGetSession ? window.cedGetSession() : null;
+                                            const remember = !!(cur && cur.remember);
+                                            const obj = JSON.stringify({ token: res.token, exp: res.exp, userId: String(self.currentUserId), remember: remember });
+                                            if (remember) localStorage.setItem('CED_SESSION', obj); else sessionStorage.setItem('CED_SESSION', obj);
+                                        } catch (e) {}
+                                    }
+                                    self.mustChangePassword = false;
                                     self.showChangePasswordModal = false;
-                                    alert('Đổi mật khẩu thành công!');
+                                    self.showToast('Đổi mật khẩu thành công!');
                                 } else {
-                                    self.passwordForm.error = res.message || 'Lỗi đổi mật khẩu';
+                                    self.passwordForm.error = (res && res.message) || 'Lỗi đổi mật khẩu';
                                 }
                             })
-                            .changePasswordInSheet(self.currentUserId, newP);
-                    } else {
-                        self.currentUser.password = newP;
-                        self.showChangePasswordModal = false;
-                        alert('Đổi mật khẩu thành công!');
+                            .withFailureHandler(function(err) {
+                                self.isLoading = false;
+                                self.passwordForm.error = (err && err.message) || 'Lỗi đổi mật khẩu';
+                            })
+                            .changePasswordInSheet(self.currentUserId, np);
                     }
                 },
 
@@ -224,9 +259,9 @@ login() {
                     self.newDirectionDeadline = '';
                     self.editingDirectionId = null;
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.showToast('Đang lưu ý kiến chỉ đạo...');
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
                                     self._applyDirectionDeltaLocal(taskId, res.directionsList, res.logEntry);
@@ -280,9 +315,9 @@ login() {
                     self._applyDirectionDeltaLocal(taskId, optimisticDirs, null);
                     self.respondingDirectionId = null;
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.showToast('Đang gửi báo cáo thực hiện chỉ đạo...');
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
                                     self._applyDirectionDeltaLocal(taskId, res.directionsList, res.logEntry);
@@ -338,9 +373,9 @@ login() {
                         self.respondingDirectionId = null;
                     }
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.showToast('Đang xóa ý kiến chỉ đạo...');
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
                                     self._applyDirectionDeltaLocal(taskId, res.directionsList || [], res.logEntry);
@@ -381,9 +416,9 @@ login() {
 
                     self._applyDirectionDeltaLocal(taskId, optimisticDirs, null);
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.showToast('Đang xác nhận hoàn thành chỉ đạo...');
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
                                     self._applyDirectionDeltaLocal(taskId, res.directionsList, res.logEntry);
@@ -465,14 +500,14 @@ login() {
                     // Chỉ cập nhật đúng nhiệm vụ này (không dựng lại toàn bộ danh sách) để phản hồi tức thì
                     task.watchers = wantWatch ? [...before, uid] : before.filter(w => w !== uid);
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         const self = this;
                         const rollback = () => {
                             const cur = parseWatchers(task.watchers);
                             task.watchers = wantWatch ? cur.filter(w => w !== uid) : (cur.includes(uid) ? cur : [...cur, uid]);
                             self.triggerToast('Không lưu được theo dõi, vui lòng thử lại!');
                         };
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(res => { if (!res || res.success === false) rollback(); })
                             .withFailureHandler(rollback)
                             .toggleWatchTaskInSheet(task.id, this.currentUserId, wantWatch);
@@ -540,8 +575,8 @@ login() {
                 },
 
                 saveChecklist() {
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.updateChecklistInSheet(this.currentChecklistTask.id, this.currentChecklistTask.checklist, this.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.updateChecklistInSheet(this.currentChecklistTask.id, this.currentChecklistTask.checklist, this.currentUser);
                     }
                 },
 
@@ -741,9 +776,9 @@ login() {
                         return alert('Vui lòng nhập tên hợp đồng!');
                     }
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function() {
                                 self.isLoading = false;
                                 self.showContractModal = false;
@@ -760,8 +795,8 @@ login() {
                 deleteContract(cid) {
                     if (!confirm('Xác nhận xóa hợp đồng này?')) return;
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun
                             .withSuccessHandler(() => self.loadDataFromSheets())
                             .withFailureHandler(err => alert('Lỗi xóa hợp đồng: ' + (err.message || err)))
                             .deleteContractFromSheet(cid, self.currentUser);
@@ -927,9 +962,9 @@ login() {
                     }
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && !res.success) {
@@ -965,9 +1000,9 @@ login() {
                     const updated = JSON.parse(JSON.stringify(inv));
                     updated.status = newStatus;
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && !res.success) {
@@ -990,9 +1025,9 @@ login() {
                 deleteInvoice(invId) {
                     if (!confirm('Xác nhận xóa hóa đơn này?')) return;
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && !res.success) {
@@ -1086,8 +1121,8 @@ login() {
 
                 syncPartnersToSheet() {
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun
                             .withSuccessHandler(function() {})
                             .withFailureHandler(function(err) {
                                 alert('Lỗi khi lưu đơn vị ký kết lên Sheets: ' + (err?.message || err));
@@ -1457,7 +1492,7 @@ login() {
                 },
                 _callTaskGroupServer(fnName, arg, okMsg) {
                     const self = this;
-                    if (!(typeof google !== 'undefined' && google.script && google.script.run)) {
+                    if (!(typeof google !== 'undefined' && google.script && window.cedRun)) {
                         // Chế độ mô phỏng (chạy ngoài Apps Script)
                         let list = [...self.taskGroupsAll];
                         if (fnName === 'saveTaskGroupToSheet') {
@@ -1474,7 +1509,7 @@ login() {
                         return self.showToast(okMsg);
                     }
                     self.taskGroupSaving = true;
-                    google.script.run
+                    window.cedRun
                         .withSuccessHandler(function(res) {
                             self.taskGroupSaving = false;
                             if (res && res.success) {
@@ -1535,11 +1570,11 @@ login() {
                 },
                 _tgRun(fnName, args, onOk, busyKey) {
                     const self = this;
-                    if (!(typeof google !== 'undefined' && google.script && google.script.run)) {
+                    if (!(typeof google !== 'undefined' && google.script && window.cedRun)) {
                         return alert('Chức năng Telegram chỉ chạy trên Google Apps Script.');
                     }
                     if (busyKey && busyKey !== 'testingId') self.tg[busyKey] = true;
-                    const runner = google.script.run
+                    const runner = window.cedRun
                         .withSuccessHandler(function(res) {
                             if (busyKey) self.tg[busyKey] = busyKey === 'testingId' ? '' : false;
                             if (res && res.success) onOk(res);
@@ -2789,9 +2824,9 @@ login() {
                     self._upsertTaskLocal(optimisticTask, tempId, null);
                     self.highlightAndLocateTask(tempId, targetParentId);
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.showToast(`Đang lưu: "${taskTitle}"...`);
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
                                     const finalId = res.taskId ? String(res.taskId) : tempId;
@@ -2830,9 +2865,9 @@ login() {
                         self.scheduleDashboardChartsRender();
                     }
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.showToast('Đang xóa nhiệm vụ...');
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
                                     self.showToast('Đã xóa nhiệm vụ thành công!');
@@ -3648,9 +3683,9 @@ login() {
                     });
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && res.success) {
@@ -3690,9 +3725,9 @@ Bấm Hủy để không xóa.`)) return;
                     }
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 self.loadDataFromSheets(() => {
@@ -3723,7 +3758,7 @@ Bấm Hủy để không xóa.`)) return;
                         role: 'Chuyên viên',
                         dept: (this.config.departments.find(d => String(d.name || d).toLowerCase() !== 'ban giám đốc')?.name || this.config.departments[0]?.name || 'Phòng Cơ sở dữ liệu & Chuyển đổi số'),
                         username: '',
-                        password: '123',
+                        newPassword: '',
                         status: 'Active',
                         email: '',
                         telegram: '',
@@ -3743,7 +3778,7 @@ Bấm Hủy để không xóa.`)) return;
                         role: staff.role,
                         dept: staff.dept,
                         username: staff.username,
-                        password: staff.password,
+                        newPassword: '',
                         status: staff.status || 'Active',
                         email: staff.email || '',
                         telegram: staff.telegram || '',
@@ -3816,7 +3851,7 @@ Bấm Hủy để không xóa.`)) return;
                             role: this.staffEditForm.role,
                             dept: this.staffEditForm.dept,
                             username: this.staffEditForm.username.trim(),
-                            password: this.staffEditForm.password.trim(),
+                            newPassword: String(this.staffEditForm.newPassword || '').trim(),
                             status: this.staffEditForm.status || 'Active',
                             email: this.staffEditForm.email.trim(),
                             telegram: String(this.staffEditForm.telegram || '').trim().replace(/^@+/, ''),
@@ -4018,9 +4053,9 @@ Bấm Hủy để không xóa.`)) return;
                 // 6. Lưu cấu hình lên Google Sheets
                 saveSystemConfig() {
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && res.success) {
@@ -4267,9 +4302,9 @@ Bấm Hủy để không xóa.`)) return;
                                 return;
                             }
 
-                            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                            if (typeof google !== 'undefined' && google.script && window.cedRun) {
                                 self.isLoading = true;
-                                google.script.run
+                                window.cedRun
                                     .withSuccessHandler(function(res) {
                                         self.isLoading = false;
                                         if (res && res.success) {

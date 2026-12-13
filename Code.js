@@ -257,6 +257,7 @@ function include(filename) {
  * Không tải kèm 244+ dòng Tuyển sinh hay Dự án CNTT lúc mở trang để tăng tốc ~80%
  */
 function fetchCoreAppData(forceRefresh) {
+  assertApiCall_();
   try {
     if (!forceRefresh) {
       const cached = getAppCacheChunked('CORE_APP_DATA');
@@ -905,6 +906,8 @@ function fetchCoreAppData(forceRefresh) {
       }
     };
 
+    // Không bao giờ gửi / lưu đệm mật khẩu
+    authStripStaffPasswords_(coreResult.config.staff);
     setAppCacheChunked('CORE_APP_DATA', coreResult, 1800);
     return coreResult;
   } catch (err) {
@@ -916,6 +919,7 @@ function fetchCoreAppData(forceRefresh) {
  * 1B. Lấy toàn bộ dữ liệu (tương thích ngược - hợp nhất Core + Tuyển sinh + Dự án CNTT, có ghi Cache)
  */
 function fetchAllAppData(forceRefresh) {
+  assertApiCall_();
   try {
     if (!forceRefresh) {
       const cached = getAppCacheChunked('ALL_APP_DATA');

@@ -972,8 +972,8 @@ formatNumber(val) {
                     this.rebuildTsDataCache();
                     this.triggerToast('Đã cập nhật thành công ' + label + ' cho ' + updatedContracts.length + ' trường!');
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.batchSaveTsContractsToSheet(updatedContracts, this.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.batchSaveTsContractsToSheet(updatedContracts, this.currentUser);
                     }
                 },
 
@@ -1066,8 +1066,8 @@ formatNumber(val) {
                     this.showTsBatchStatusModal = false;
                     this.triggerToast('Đã cập nhật trạng thái hàng loạt cho ' + updatedContracts.length + ' trường thành công!');
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.batchSaveTsContractsToSheet(updatedContracts, this.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.batchSaveTsContractsToSheet(updatedContracts, this.currentUser);
                     }
                 },
 
@@ -1136,8 +1136,8 @@ formatNumber(val) {
                     }
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.saveTsContractToSheet(c, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.saveTsContractToSheet(c, self.currentUser);
                     }
 
                     this.showTsStagePopup = false;
@@ -1230,8 +1230,8 @@ formatNumber(val) {
                     });
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.batchUpdateTsContractsInSheet(self.tsContracts, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.batchUpdateTsContractsInSheet(self.tsContracts, self.currentUser);
                     }
 
                     this.showTsConfigModal = false;
@@ -1260,8 +1260,8 @@ formatNumber(val) {
                     });
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.saveTsContractToSheet(contract, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.saveTsContractToSheet(contract, self.currentUser);
                     }
                     self.triggerToast(`Đã cập nhật ${contract.schoolCode}: ${value || 'Chưa thực hiện'}`);
                 },
@@ -1313,8 +1313,8 @@ formatNumber(val) {
                 saveTsContractQuietly(contract) {
                     if (!contract) return;
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun
                             .withFailureHandler(function(err) {
                                 console.error('Lỗi lưu bàn giao ngầm:', err);
                             })
@@ -1357,8 +1357,8 @@ formatNumber(val) {
                     }
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.saveTsContractToSheet(c, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.saveTsContractToSheet(c, self.currentUser);
                     }
 
                     this.showTsQuickNoteModal = false;
@@ -1496,8 +1496,8 @@ formatNumber(val) {
                     });
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.saveTsContractToSheet(newContract, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.saveTsContractToSheet(newContract, self.currentUser);
                     }
 
                     this.showTsAddSchoolModal = false;
@@ -1514,8 +1514,8 @@ formatNumber(val) {
                     this.tsWishes = (this.tsWishes || []).filter(w => w.schoolCode !== code && w.parentCode !== code);
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.deleteTsContractFromSheet(contract.id || code, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.deleteTsContractFromSheet(contract.id || code, self.currentUser);
                     }
 
                     this.triggerToast(`Đã xóa trường ${code} khỏi danh mục!`);
@@ -1677,8 +1677,8 @@ formatNumber(val) {
                         self.rebuildTsDataCache();
                     }
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.tsIsSaving = false;
                                 self.showTsDetailModal = false;
@@ -1732,8 +1732,8 @@ formatNumber(val) {
                         }
                     }
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.tsIsSaving = false;
                                 self.showTsWishEditModal = false;
@@ -1768,8 +1768,8 @@ formatNumber(val) {
                     });
 
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.saveTsContractToSheet(contract, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.saveTsContractToSheet(contract, self.currentUser);
                     }
                     self.triggerToast((contract.bkHanded ? 'Đã bàn giao BK: ' : 'Đã bỏ bàn giao BK: ') + contract.schoolCode);
                 },
@@ -1815,8 +1815,8 @@ formatNumber(val) {
                         }
                     });
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.batchUpdateTsContractsInSheet(updatedList, self.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.batchUpdateTsContractsInSheet(updatedList, self.currentUser);
                     }
                     self.triggerToast('Đã cập nhật trạng thái bàn giao BK cho ' + updatedList.length + ' trường!');
                     self.tsBkSelection = [];
@@ -2056,8 +2056,8 @@ formatNumber(val) {
                     this.initTsDataAutoSync();
 
                     // 2. Gửi lưu lên Google Sheets
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun
                             .withSuccessHandler(res => {
                                 self.isTsImporting = false;
                                 self.showTsImportModal = false;
@@ -2448,8 +2448,8 @@ formatNumber(val) {
                         }
                     });
 
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.batchUpdateTsContractsInSheet(changed, this.currentUser);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.batchUpdateTsContractsInSheet(changed, this.currentUser);
                     }
 
                     this.tsHandoverSelection = [];
