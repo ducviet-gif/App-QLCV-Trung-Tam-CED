@@ -129,10 +129,10 @@
         <div @click="jumpToDepartmentTasks(dashboardFilter.scope === 'dept' ? dashboardFilter.department : 'all', 'overdue')"
              class="card-3d rounded-2xl p-4 cursor-pointer flex items-center justify-between">
             <div>
-                <div class="text-[10px] font-extrabold text-rose-700 uppercase tracking-wider">Quá hạn / Chậm</div>
+                <div class="text-[10px] font-extrabold text-rose-700 uppercase tracking-wider" title="Số nhiệm vụ Cấp 1 đã quá hạn mà chưa hoàn thành (không tính Tạm dừng, Hủy). Việc Cấp 2 quá hạn đếm riêng.">Quá hạn (Cấp 1)</div>
                 <div class="text-2xl font-black text-rose-600 mt-1" x-text="dashboardKpiSummary.overdue"></div>
                 <div class="text-[11px] text-rose-600 font-semibold mt-0.5">
-                    Chiếm <span x-text="dashboardKpiSummary.overdueRate + '%'"></span>
+                    Chiếm <span x-text="dashboardKpiSummary.overdueRate + '%'"></span><span x-show="dashboardKpiSummary.overdueSub > 0"> · +<span x-text="dashboardKpiSummary.overdueSub"></span> Cấp 2</span>
                 </div>
             </div>
             <div class="icon-orb-3d w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white flex items-center justify-center shrink-0">

@@ -1658,7 +1658,17 @@ login() {
                     const parentTask = (this.workTasks || []).find(t => String(t.id) === String(parentId));
                     if (parentTask && !this.canViewSubtasksAndChecklist(parentTask)) return [];
                     const subs = this.visibleWorkTasks.filter(t => String(t.parentId) === String(parentId));
-                    return this.sortTasksByPriorityAndDeadline(subs);
+                    return this.sortSubtasksInOrder(subs);
+                },
+
+                // Việc Cấp 2 giữ đúng trình tự: hạn sớm trước (không hạn xếp cuối), cùng hạn thì việc tạo trước đứng trước
+                sortSubtasksInOrder(list) {
+                    const dl = (t) => (this.getDeadlineTimestamp ? this.getDeadlineTimestamp(t.deadline) : Infinity);
+                    return (list || []).slice().sort((a, b) => {
+                        const da = dl(a), db = dl(b);
+                        if (da !== db) return da - db;
+                        return Number(a.createdAt || 0) - Number(b.createdAt || 0);
+                    });
                 },
 
                 getSubtasksCount(parentId) {
@@ -2586,27 +2596,24 @@ login() {
 
                 get quickStats() {
                     const tasks = this.baseWorkTasksForStats;
-                    let completed = 0, inProgress = 0, overdue = 0, watchingCount = 0, cucTasks = 0;
+                    let completed = 0, inProgress = 0, overdue = 0, overdueSub = 0, watchingCount = 0, cucTasks = 0;
                     tasks.forEach(t => {
                         if (t.status === 'Đã hoàn thành') completed++;
                         if (t.status === 'Đang thực hiện') inProgress++;
-                        const isOverdue = this.isTaskOverdue(t) || t.status === 'Chậm tiến độ' || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskOverdue(s)));
-                        if (isOverdue) overdue++;
+                        // Quy tắc chung toàn app: ô KPI đếm nhiệm vụ Cấp 1 tự quá hạn; việc Cấp 2 quá hạn đếm riêng
+                        if (this.isTaskOverdue(t)) overdue++;
+                        if (this.getSubtasks) overdueSub += this.getSubtasks(t.id).filter(s => this.isTaskOverdue(s)).length;
                         if (this.isTaskWatched(t)) watchingCount++;
                         if (t.workType && t.workType.includes('Cục')) cucTasks++;
                     });
 
-                    // Đồng bộ số lượng chậm / quá hạn với danh sách box Quá Hạn nếu có
-                    if (this.overdueBoxTasks && this.overdueBoxTasks.length > overdue) {
-                        overdue = this.overdueBoxTasks.length;
-                    }
                     // Đồng bộ số lượng đang theo dõi trong phạm vi nhìn thấy
                     const allWatched = (this.visibleWorkTasks || []).filter(t => this.isTaskWatched(t)).length;
                     if (allWatched > watchingCount) {
                         watchingCount = allWatched;
                     }
 
-                    return { total: tasks.length, completed, inProgress, overdue, watchingCount, cucTasks };
+                    return { total: tasks.length, completed, inProgress, overdue, overdueSub, watchingCount, cucTasks };
                 },
 
                 setWorkQuickFilter(type) {
@@ -3318,8 +3325,9 @@ login() {
                     const months = Array.from({ length: 12 }, (_, i) => 'Thg ' + (i + 1));
                     const targetYear = parseInt(this.statsSelectedYear) || 2026;
 
-                    const count2025 = new Array(12).fill(0);
-                    const count2026 = new Array(12).fill(0);
+                    const prevYear = targetYear - 1;
+                    const countPrev = new Array(12).fill(0);
+                    const countCur = new Array(12).fill(0);
 
                     const monthlyCompleted = new Array(12).fill(0);
                     const monthlyInProgress = new Array(12).fill(0);
@@ -3331,8 +3339,8 @@ login() {
                         const info = this.parseTaskDate(t);
                         const m = info.month - 1;
                         if (m >= 0 && m < 12) {
-                            if (info.year === 2025) count2025[m]++;
-                            else if (info.year === 2026) count2026[m]++;
+                            if (info.year === prevYear) countPrev[m]++;
+                            else if (info.year === targetYear) countCur[m]++;
 
                             if (info.year === targetYear) {
                                 if (t.status === 'Đã hoàn thành') monthlyCompleted[m]++;
@@ -3342,15 +3350,15 @@ login() {
                         }
                     });
 
-                    const sum2026 = count2026.reduce((a, b) => a + b, 0);
-                    const sum2025 = count2025.reduce((a, b) => a + b, 0);
-                    const d2025 = sum2025 > 0 ? count2025 : [10, 14, 18, 20, 22, 25, 28, 24, 22, 20, 18, 25];
-                    const d2026 = sum2026 > 0 ? count2026 : [15, 20, 25, 30, 28, 35, 38, 32, 30, 32, 25, 28];
-
-                    const sumStatus = monthlyCompleted.reduce((a,b)=>a+b,0) + monthlyInProgress.reduce((a,b)=>a+b,0) + monthlyOverdue.reduce((a,b)=>a+b,0);
-                    const cDone = sumStatus > 0 ? monthlyCompleted : [12, 16, 20, 26, 22, 28, 32, 26, 24, 18, 5, 0];
-                    const cInProg = sumStatus > 0 ? monthlyInProgress : [3, 4, 5, 4, 6, 7, 6, 6, 6, 12, 20, 28];
-                    const cOverdue = sumStatus > 0 ? monthlyOverdue : [0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0];
+                    // Không có dữ liệu thì để trống (không tự điền số liệu minh họa)
+                    const d2025 = countPrev;
+                    const d2026 = countCur;
+                    const cDone = monthlyCompleted;
+                    const cInProg = monthlyInProgress;
+                    const cOverdue = monthlyOverdue;
+                    const hasYearData = (countPrev.reduce((a, b) => a + b, 0) + countCur.reduce((a, b) => a + b, 0)) > 0;
+                    const hasStatusData = (cDone.reduce((a, b) => a + b, 0) + cInProg.reduce((a, b) => a + b, 0) + cOverdue.reduce((a, b) => a + b, 0)) > 0;
+                    this.statsChartEmpty = { monthYear: !hasYearData, statusByMonth: !hasStatusData };
 
                     window._cedCharts = window._cedCharts || {};
                     if (ctx1) {
@@ -3371,13 +3379,13 @@ login() {
                                     labels: months,
                                     datasets: [
                                         {
-                                            label: 'Năm 2025',
+                                            label: 'Năm ' + prevYear,
                                             data: d2025,
                                             backgroundColor: '#94a3b8',
                                             borderRadius: 4
                                         },
                                         {
-                                            label: 'Năm 2026 (Hiện tại)',
+                                            label: 'Năm ' + targetYear + (targetYear === new Date().getFullYear() ? ' (Hiện tại)' : ''),
                                             data: d2026,
                                             backgroundColor: '#4f46e5',
                                             borderRadius: 4
