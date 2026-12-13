@@ -59,6 +59,25 @@ function findTaskRowById_(taskSheet, taskId) {
   return -1;
 }
 
+/** Tài liệu đính kèm: chỉ nhận đường dẫn http(s), tối đa 20 mục */
+function cleanTaskAttachments_(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach(a => {
+    const url = String((a && a.url) || '').trim().slice(0, 1000);
+    if (!/^https?:\/\/[^\s]+$/i.test(url)) return;
+    const name = String((a && a.name) || '').trim().slice(0, 150);
+    if (out.some(x => x.url === url)) return;
+    out.push({ name: name, url: url });
+  });
+  return out.slice(0, 20);
+}
+
+function parseTaskAttachments_(raw) {
+  if (!raw || String(raw).trim() === '') return [];
+  try { return cleanTaskAttachments_(typeof raw === 'string' ? JSON.parse(raw) : raw); } catch (e) { return []; }
+}
+
 function saveTaskToSheet(taskData, currentUser) {
   assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -74,7 +93,7 @@ function saveTaskToSheet(taskData, currentUser) {
   if (taskData.id) {
     targetRowIndex = findTaskRowById_(taskSheet, taskData.id);
     if (targetRowIndex !== -1) {
-      const colsToRead = Math.max(taskSheet.getLastColumn(), 27);
+      const colsToRead = Math.max(taskSheet.getLastColumn(), 29);
       oldTask = taskSheet.getRange(targetRowIndex, 1, 1, colsToRead).getValues()[0];
     }
   }
@@ -106,6 +125,21 @@ function saveTaskToSheet(taskData, currentUser) {
     }
   }
 
+  // C3: nhiệm vụ đã có — chỉ người duyệt gia hạn mới đổi hạn trực tiếp; người khác dùng "Đề nghị gia hạn"
+  let extObj = extParse_(oldTask ? oldTask[28] : '');
+  if (targetRowIndex !== -1 && oldTask) {
+    const oldDl = extDeadlineIso_(oldTask[9]);
+    const newDl = String(taskData.deadline || '').trim();
+    if (oldDl !== newDl) {
+      if (!canApproveExtensionServer_(oldTask, currentUser)) {
+        const bgd = String(oldTask[22] || '').trim() === '' && String(oldTask[23] || '').trim() && typeof tgDirectorateNames_ === 'function' && tgDirectorateNames_().includes(String(oldTask[23]).trim().toLowerCase());
+        throw new Error('Đổi hạn hoàn thành cần ' + (bgd ? 'Ban Giám đốc' : 'Trưởng phòng chủ trì') + ' duyệt. Vui lòng dùng nút "Đề nghị gia hạn".');
+      }
+      extObj = extRecordChange_(extObj, oldDl, newDl);
+    }
+  }
+  const extStr = extIsEmpty_(extObj) ? '' : JSON.stringify(extObj);
+
   const taskId = taskData.id ? String(taskData.id) : String(Date.now());
   const directionsArr = Array.isArray(taskData.directionsList) ? taskData.directionsList : [];
   const watchersArr = Array.isArray(taskData.watchers) ? taskData.watchers : [];
@@ -125,6 +159,11 @@ function saveTaskToSheet(taskData, currentUser) {
   // Nhóm nhiệm vụ & Mã mục QĐ: nếu client không gửi thì giữ giá trị cũ trên sheet
   const groupIdVal = String(taskData.groupId !== undefined && taskData.groupId !== null ? taskData.groupId : ((oldTask && oldTask[25]) || '')).trim();
   const refCodeVal = String(taskData.refCode !== undefined && taskData.refCode !== null ? taskData.refCode : ((oldTask && oldTask[26]) || '')).trim();
+  // Tài liệu đính kèm dạng đường dẫn (Cột AB - 28): nếu client không gửi thì giữ giá trị cũ
+  const attachArr = Array.isArray(taskData.attachments)
+    ? cleanTaskAttachments_(taskData.attachments)
+    : parseTaskAttachments_(oldTask ? oldTask[27] : '');
+  const attachStr = attachArr.length ? JSON.stringify(attachArr) : '';
 
   const rowData = [
     taskId,
@@ -153,13 +192,15 @@ function saveTaskToSheet(taskData, currentUser) {
     assignedByVal,
     collabDeptsStr,
     groupIdVal,
-    refCodeVal
+    refCodeVal,
+    attachStr,
+    extStr
   ];
 
-  // Chỉ bổ sung tiêu đề cột mở rộng khi bảng chưa đủ 27 cột (tránh gọi getRange thừa mỗi lần lưu)
+  // Chỉ bổ sung tiêu đề cột mở rộng khi bảng chưa đủ 28 cột (tránh gọi getRange thừa mỗi lần lưu)
   try {
-    if (taskSheet.getLastColumn() < 27) {
-      taskSheet.getRange(1, 23, 1, 5).setValues([['parent_id', 'assigned_by', 'collab_departments', 'group_id', 'ref_code']]).setFontWeight('bold');
+    if (taskSheet.getLastColumn() < 29) {
+      taskSheet.getRange(1, 23, 1, 7).setValues([['parent_id', 'assigned_by', 'collab_departments', 'group_id', 'ref_code', 'attachments', 'deadline_ext']]).setFontWeight('bold');
     }
   } catch(e) {}
 
@@ -184,6 +225,7 @@ function saveTaskToSheet(taskData, currentUser) {
     const oldCollabStr = String(oldTask[24] || '[]');
     if (oldCollabStr !== collabDeptsStr) changes.push(`Phòng phối hợp: ${cleanCollabDepts.length > 0 ? cleanCollabDepts.join(', ') : 'Không'}`);
     if (String(oldTask[25] || '') !== groupIdVal) changes.push(`Nhóm nhiệm vụ: ${groupIdVal || 'Chưa phân nhóm'}`);
+    if (String(oldTask[27] || '') !== attachStr) changes.push(`Tài liệu đính kèm: ${attachArr.length} đường dẫn`);
 
     taskSheet.getRange(targetRowIndex, 1, 1, rowData.length).setValues([rowData]);
     logAction = 'Chỉnh sửa chi tiết nhiệm vụ';
@@ -247,7 +289,9 @@ function saveTaskToSheet(taskData, currentUser) {
     assignedBy: assignedByVal,
     collabDepartments: cleanCollabDepts,
     groupId: groupIdVal,
-    refCode: refCodeVal
+    refCode: refCodeVal,
+    attachments: attachArr,
+    deadlineExt: extObj
   };
 
   const logEntry = {
@@ -263,6 +307,289 @@ function saveTaskToSheet(taskData, currentUser) {
   };
 
   return { success: true, taskId: taskId, task: savedTask, logEntry: logEntry };
+}
+
+/** Quyền sửa một dòng nhiệm vụ (cùng quy tắc với saveTaskToSheet) */
+function canEditTaskRowServer_(row, currentUser) {
+  if (!row || !currentUser) return false;
+  if (isAdminRoleServer(currentUser)) return true;
+  const isLead = String(row[7] || '').trim().toLowerCase() === String(currentUser.name || '').trim().toLowerCase();
+  const isHostMember = isSameDeptServer(currentUser.dept, row[1]);
+  const isDeptLead = isDeptLeadershipRoleServer(currentUser) && isHostMember;
+  if (String(row[22] || '').trim() !== '') return isHostMember && (isDeptLead || isLead);
+  return isDirectorateRoleServer(currentUser) || isDeptLead || isLead;
+}
+
+/**
+ * C4: Sửa hàng loạt nhiệm vụ (trạng thái, hạn hoàn thành, chủ trì, nhóm, độ ưu tiên).
+ * Chỉ ghi các cột thay đổi; nhiệm vụ không có quyền sửa sẽ bị bỏ qua và báo lại.
+ */
+function bulkUpdateTasksInSheet(ids, changes, currentUser) {
+  assertApiCall_();
+  if (!Array.isArray(ids) || ids.length === 0) throw new Error('Chưa chọn nhiệm vụ nào!');
+  if (ids.length > 300) throw new Error('Mỗi lần chỉ sửa tối đa 300 nhiệm vụ.');
+  const c = changes || {};
+  const VALID_STATUS = ['Chưa bắt đầu', 'Đang thực hiện', 'Tạm dừng', 'Đã hoàn thành', 'Hủy'];
+  const VALID_PRIORITY = ['Cao', 'Trung bình', 'Thấp'];
+  const want = {};
+  if (c.status !== undefined && c.status !== '') {
+    if (!VALID_STATUS.includes(c.status)) throw new Error('Trạng thái không hợp lệ!');
+    want.status = c.status;
+  }
+  if (c.deadline !== undefined && c.deadline !== '') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(c.deadline))) throw new Error('Hạn hoàn thành không hợp lệ!');
+    want.deadline = String(c.deadline);
+  }
+  if (c.lead !== undefined && String(c.lead).trim() !== '') want.lead = String(c.lead).trim().slice(0, 100);
+  if (c.groupId !== undefined && c.groupId !== null && c.groupId !== '__keep__') want.groupId = String(c.groupId).trim();
+  if (c.priority !== undefined && c.priority !== '') {
+    if (!VALID_PRIORITY.includes(c.priority)) throw new Error('Độ ưu tiên không hợp lệ!');
+    want.priority = c.priority;
+  }
+  if (Object.keys(want).length === 0) throw new Error('Chưa chọn nội dung cần thay đổi!');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const taskSheet = getTasksSheet(ss);
+    const histSheet = getHistorySheet(ss);
+    const lastRow = taskSheet.getLastRow();
+    if (lastRow < 2) throw new Error('Không có dữ liệu nhiệm vụ!');
+    const nCols = Math.max(taskSheet.getLastColumn(), 29);
+    const data = taskSheet.getRange(2, 1, lastRow - 1, nCols).getValues();
+    const idSet = new Set(ids.map(x => String(x)));
+    const tz = Session.getScriptTimeZone();
+    const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    const todayIso = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+    const fmt = v => {
+      if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+      return String(v || '');
+    };
+    const updated = [];
+    const skipped = [];
+    const logs = [];
+    const tgPairs = [];
+    let seq = 0;
+
+    data.forEach((row, i) => {
+      const id = String(row[0] || '');
+      if (!idSet.has(id)) return;
+      if (!canEditTaskRowServer_(row, currentUser)) { skipped.push({ id: id, title: String(row[6] || '') }); return; }
+      const old = row.slice();
+      const parts = [];
+      if (want.status && String(row[12]) !== want.status) {
+        parts.push('Trạng thái: [' + row[12] + '] -> [' + want.status + ']');
+        row[12] = want.status;
+        if (want.status === 'Đã hoàn thành' && !String(row[10] || '').trim()) row[10] = todayIso;
+      }
+      if (want.deadline && fmt(row[9]) !== want.deadline) {
+        if (!canApproveExtensionServer_(row, currentUser)) { skipped.push({ id: id, title: String(row[6] || ''), reason: 'deadline' }); return; }
+        parts.push('Hạn hoàn thành: ' + (fmt(row[9]) || 'Không có hạn') + ' -> ' + want.deadline);
+        const ext = extRecordChange_(extParse_(row[28]), extDeadlineIso_(row[9]), want.deadline);
+        row[28] = JSON.stringify(ext);
+        row[9] = want.deadline;
+      }
+      if (want.lead && String(row[7]) !== want.lead) {
+        parts.push('Chủ trì: [' + row[7] + '] -> [' + want.lead + ']');
+        row[7] = want.lead;
+      }
+      if (want.groupId !== undefined && String(row[25] || '') !== want.groupId && !String(row[22] || '').trim()) {
+        parts.push('Nhóm nhiệm vụ: ' + (want.groupId || 'Chưa phân nhóm'));
+        row[25] = want.groupId;
+      }
+      if (want.priority && String(row[11]) !== want.priority) {
+        parts.push('Độ ưu tiên: ' + row[11] + ' -> ' + want.priority);
+        row[11] = want.priority;
+      }
+      if (parts.length === 0) return;
+      taskSheet.getRange(i + 2, 1, 1, nCols).setValues([row]);
+      const logId = String(Date.now() + (seq++));
+      logs.push([logId, id, currentUser.name, currentUser.role, 'Sửa hàng loạt', parts.join(' | '), nowStr, 'Quản lý nhiệm vụ']);
+      updated.push({
+        id: id, status: row[12], deadline: fmt(row[9]), actualDate: fmt(row[10]), lead: String(row[7] || ''),
+        groupId: String(row[25] || ''), priority: String(row[11] || ''), deadlineExt: extParse_(row[28]),
+        logEntry: { id: logId, taskId: id, targetId: id, author: currentUser.name, role: currentUser.role, action: 'Sửa hàng loạt', details: parts.join(' | '), timestamp: nowStr, module: 'Quản lý nhiệm vụ' }
+      });
+      tgPairs.push([old, row]);
+    });
+
+    if (logs.length) histSheet.getRange(histSheet.getLastRow() + 1, 1, logs.length, logs[0].length).setValues(logs);
+    safeInvalidateCoreCacheServer();
+
+    // Thông báo Telegram từng việc khi số lượng nhỏ (tránh làm ngập nhóm)
+    if (tgPairs.length > 0 && tgPairs.length <= 10 && typeof tgNotifyTaskSave_ === 'function') {
+      tgPairs.forEach(p => { try { tgNotifyTaskSave_(p[0], p[1], currentUser); } catch (e) { console.warn('Telegram:', e); } });
+    }
+    return { success: true, updated: updated, skipped: skipped };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/* ======================= C3: GIA HẠN NHIỆM VỤ ======================= */
+// Cột AC (29): JSON { original: 'yyyy-mm-dd', count: n, requests: [...] }
+
+function extParse_(raw) {
+  let o = null;
+  if (raw && String(raw).trim() !== '') { try { o = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { o = null; } }
+  if (!o || typeof o !== 'object') o = {};
+  return {
+    original: String(o.original || ''),
+    count: Number(o.count) || 0,
+    requests: Array.isArray(o.requests) ? o.requests.slice(-30) : []
+  };
+}
+
+function extIsEmpty_(ext) {
+  return !ext || (!ext.original && !ext.count && (!ext.requests || ext.requests.length === 0));
+}
+
+function extDeadlineIso_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const s = String(v || '').trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  return s;
+}
+
+/** Ghi nhận một lần đổi hạn (trực tiếp hoặc qua duyệt): giữ hạn gốc, tăng số lần gia hạn */
+function extRecordChange_(ext, oldDl, newDl) {
+  if (!oldDl || oldDl === newDl) return ext;
+  if (!ext.original) ext.original = oldDl;
+  if (newDl > oldDl || !newDl) ext.count = (ext.count || 0) + 1;
+  return ext;
+}
+
+/** Người duyệt gia hạn: Trưởng phòng (hoặc Chánh Văn phòng) của phòng chủ trì; việc do BGĐ giao thì BGĐ duyệt. BGĐ và Admin duyệt được mọi việc. */
+function canApproveExtensionServer_(row, user) {
+  if (!row || !user) return false;
+  if (isAdminRoleServer(user) || isDirectorateRoleServer(user)) return true;
+  const assignedBy = String(row[23] || '').trim().toLowerCase();
+  const isSub = String(row[22] || '').trim() !== '';
+  if (!isSub && assignedBy && typeof tgDirectorateNames_ === 'function' && tgDirectorateNames_().includes(assignedBy)) return false;
+  const role = String(user.role || '').trim();
+  return (role === 'Trưởng phòng' || role === 'Chánh Văn phòng') && isSameDeptServer(user.dept, row[1]);
+}
+
+function extTaskRow_(taskSheet, taskId) {
+  const idx = findTaskRowById_(taskSheet, taskId);
+  if (idx === -1) throw new Error('Không tìm thấy nhiệm vụ!');
+  const nCols = Math.max(taskSheet.getLastColumn(), 29);
+  return { idx: idx, nCols: nCols, row: taskSheet.getRange(idx, 1, 1, nCols).getValues()[0] };
+}
+
+function extEnsureHeader_(taskSheet) {
+  try {
+    if (taskSheet.getLastColumn() < 29 || !taskSheet.getRange(1, 29).getValue()) {
+      taskSheet.getRange(1, 28, 1, 2).setValues([['attachments', 'deadline_ext']]).setFontWeight('bold');
+    }
+  } catch (e) {}
+}
+
+function extNotify_(row, user, heading, details) {
+  try {
+    if (typeof notifyTelegramEvent === 'function') {
+      notifyTelegramEvent({
+        type: 'task_change', heading: heading, actor: user, fromDirectorate: false,
+        taskTitle: row[6], hostDept: row[1], lead: row[7], refCode: row[26],
+        collabDepts: (typeof tgParseCollab_ === 'function') ? tgParseCollab_(row[24]) : [],
+        details: details
+      });
+    }
+  } catch (e) { console.warn('Telegram gia hạn:', e); }
+}
+
+function extFmtVN_(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? (m[3] + '/' + m[2] + '/' + m[1]) : (iso || 'Không có hạn');
+}
+
+/** Chủ trì (hoặc người được sửa nhiệm vụ) gửi đề nghị gia hạn */
+function requestDeadlineExtension(taskId, newDeadline, reason, currentUser) {
+  assertApiCall_();
+  const nd = String(newDeadline || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(nd)) throw new Error('Hạn mới không hợp lệ!');
+  const why = String(reason || '').trim().slice(0, 1000);
+  if (!why) throw new Error('Vui lòng nêu lý do gia hạn!');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const taskSheet = getTasksSheet(ss);
+    const t = extTaskRow_(taskSheet, taskId);
+    const row = t.row;
+    if (!canEditTaskRowServer_(row, currentUser)) throw new Error('Bạn không có quyền đề nghị gia hạn nhiệm vụ này!');
+    if (['Đã hoàn thành', 'Hủy'].includes(String(row[12]))) throw new Error('Nhiệm vụ đã kết thúc, không cần gia hạn.');
+    const ext = extParse_(row[28]);
+    if (ext.requests.some(r => r.state === 'pending')) throw new Error('Nhiệm vụ đang có một đề nghị gia hạn chờ duyệt.');
+    const curDl = extDeadlineIso_(row[9]);
+    if (curDl && nd <= curDl) throw new Error('Hạn mới phải sau hạn hiện tại (' + extFmtVN_(curDl) + ').');
+    const tz = Session.getScriptTimeZone();
+    const req = {
+      id: 'EXT_' + Date.now(), oldDeadline: curDl, newDeadline: nd, reason: why,
+      by: currentUser.name, at: Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm'),
+      state: 'pending', decidedBy: '', decidedAt: '', note: ''
+    };
+    ext.requests.push(req);
+    extEnsureHeader_(taskSheet);
+    taskSheet.getRange(t.idx, 29).setValue(JSON.stringify(ext));
+    const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    const details = 'Đề nghị gia hạn: ' + extFmtVN_(curDl) + ' -> ' + extFmtVN_(nd) + ' | Lý do: ' + why;
+    const logId = String(Date.now());
+    getHistorySheet(ss).appendRow([logId, String(taskId), currentUser.name, currentUser.role, 'Đề nghị gia hạn', details, nowStr, 'Quản lý nhiệm vụ']);
+    safeInvalidateCoreCacheServer();
+    extNotify_(row, currentUser, 'Đề nghị gia hạn nhiệm vụ', [
+      'Hạn hiện tại: ' + extFmtVN_(curDl) + ' → đề nghị <b>' + extFmtVN_(nd) + '</b>',
+      'Lý do: ' + (typeof tgEsc_ === 'function' ? tgEsc_(why) : why),
+      '<i>Chờ ' + (canApproveExtensionServer_(row, { role: 'Trưởng phòng', dept: row[1] }) ? 'Trưởng phòng chủ trì' : 'Ban Giám đốc') + ' duyệt</i>'
+    ]);
+    return { success: true, taskId: String(taskId), deadlineExt: ext, logEntry: { id: logId, taskId: String(taskId), targetId: String(taskId), author: currentUser.name, role: currentUser.role, action: 'Đề nghị gia hạn', details: details, timestamp: nowStr, module: 'Quản lý nhiệm vụ' } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Người có thẩm quyền duyệt / từ chối đề nghị gia hạn */
+function decideDeadlineExtension(taskId, requestId, approve, note, currentUser) {
+  assertApiCall_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const taskSheet = getTasksSheet(ss);
+    const t = extTaskRow_(taskSheet, taskId);
+    const row = t.row;
+    if (!canApproveExtensionServer_(row, currentUser)) throw new Error('Bạn không có quyền duyệt gia hạn nhiệm vụ này!');
+    const ext = extParse_(row[28]);
+    const req = ext.requests.find(r => String(r.id) === String(requestId));
+    if (!req || req.state !== 'pending') throw new Error('Đề nghị này không còn chờ duyệt.');
+    const tz = Session.getScriptTimeZone();
+    req.state = approve ? 'approved' : 'rejected';
+    req.decidedBy = currentUser.name;
+    req.decidedAt = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm');
+    req.note = String(note || '').trim().slice(0, 500);
+    const curDl = extDeadlineIso_(row[9]);
+    if (approve) {
+      extRecordChange_(ext, curDl, req.newDeadline);
+      taskSheet.getRange(t.idx, 10).setValue(req.newDeadline);
+    }
+    extEnsureHeader_(taskSheet);
+    taskSheet.getRange(t.idx, 29).setValue(JSON.stringify(ext));
+    const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    const action = approve ? 'Duyệt gia hạn' : 'Từ chối gia hạn';
+    const details = action + ': ' + extFmtVN_(req.oldDeadline) + ' -> ' + extFmtVN_(req.newDeadline) + (req.note ? ' | Ý kiến: ' + req.note : '');
+    const logId = String(Date.now());
+    getHistorySheet(ss).appendRow([logId, String(taskId), currentUser.name, currentUser.role, action, details, nowStr, 'Quản lý nhiệm vụ']);
+    safeInvalidateCoreCacheServer();
+    extNotify_(row, currentUser, approve ? 'Đã duyệt gia hạn' : 'Không duyệt gia hạn', [
+      (approve ? 'Hạn mới: <b>' + extFmtVN_(req.newDeadline) + '</b>' : 'Giữ hạn: <b>' + extFmtVN_(curDl) + '</b>') + ' (đề nghị của ' + req.by + ')',
+      req.note ? 'Ý kiến: ' + (typeof tgEsc_ === 'function' ? tgEsc_(req.note) : req.note) : ''
+    ]);
+    return { success: true, taskId: String(taskId), deadline: approve ? req.newDeadline : curDl, deadlineExt: ext, logEntry: { id: logId, taskId: String(taskId), targetId: String(taskId), author: currentUser.name, role: currentUser.role, action: action, details: details, timestamp: nowStr, module: 'Quản lý nhiệm vụ' } };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**
@@ -1278,7 +1605,9 @@ function importTasksBatch(tasksList, currentUser) {
       t.assignedBy || currentUser.name || '',
       JSON.stringify(cleanCollabDepts),
       String(t.groupId || '').trim(),
-      String(t.refCode || '').trim()
+      String(t.refCode || '').trim(),
+      '',
+      ''
     ]);
 
     logs.push([

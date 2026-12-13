@@ -86,6 +86,17 @@
                         <div class="flex gap-2 p-2"><span class="w-24 shrink-0 text-slate-400 font-semibold">Loại nhiệm vụ</span><span class="text-slate-700" x-text="t.workType || '-'"></span></div>
                     </div>
 
+                    <!-- Gia hạn -->
+                    <template x-if="getExt(t).count > 0 || getPendingExt(t) || canRequestExtension(t)">
+                        <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2 flex flex-wrap items-center gap-2 text-[11px]">
+                            <i class="fa-regular fa-clock text-amber-600"></i>
+                            <span x-show="getExt(t).original" class="text-slate-600">Hạn gốc <b x-text="formatDateDisplay(getExt(t).original)"></b> · gia hạn <b x-text="getExt(t).count"></b> lần</span>
+                            <span x-show="getPendingExt(t)" class="font-bold text-amber-800" x-text="'Chờ duyệt gia hạn đến ' + formatDateDisplay(getPendingExt(t)?.newDeadline)"></span>
+                            <span class="flex-1"></span>
+                            <button type="button" @click="openExtModal(t)" class="px-2 py-1 rounded-md bg-white border border-amber-300 text-amber-800 font-bold hover:bg-amber-100" x-text="getPendingExt(t) && canApproveExtension(t) ? 'Xem và duyệt' : (canRequestExtension(t) ? 'Đề nghị gia hạn' : 'Xem lịch sử')"></button>
+                        </div>
+                    </template>
+
                     <!-- Kết quả, sản phẩm, vướng mắc -->
                     <div class="space-y-2">
                         <div>
@@ -95,6 +106,16 @@
                         <div>
                             <div class="text-[11px] font-bold text-emerald-800 mb-1"><i class="fa-solid fa-box-archive mr-1"></i>Sản phẩm</div>
                             <div class="rounded-lg bg-emerald-50/60 border border-emerald-100 p-2 text-emerald-900 leading-relaxed cell-text-wrap" x-text="t.product || '-'"></div>
+                        </div>
+                        <div x-show="t.attachments && t.attachments.length">
+                            <div class="text-[11px] font-bold text-slate-600 mb-1"><i class="fa-solid fa-paperclip mr-1"></i>Tài liệu đính kèm (<span x-text="(t.attachments || []).length"></span>)</div>
+                            <div class="flex flex-wrap gap-1.5">
+                                <template x-for="(a, ai) in (t.attachments || [])" :key="'dat_' + ai">
+                                    <a :href="a.url" target="_blank" rel="noopener" :title="a.url" class="inline-flex items-center gap-1.5 max-w-full rounded-lg border border-slate-200 bg-white hover:bg-blue-50 px-2 py-1 text-xs font-semibold text-slate-700">
+                                        <i class="fa-solid" :class="attachmentIcon(a)"></i><span class="truncate max-w-[220px]" x-text="attachmentLabel(a)"></span>
+                                    </a>
+                                </template>
+                            </div>
                         </div>
                         <div>
                             <div class="text-[11px] font-bold text-rose-700 mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Khó khăn vướng mắc</div>
@@ -719,6 +740,149 @@
     </div>
 
     <!-- ======================= MODAL THÊM / SỬA NHIỆM VỤ ======================= -->
+    <!-- C3: MODAL GIA HẠN NHIỆM VỤ -->
+    <div x-show="showExtModal" x-cloak class="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col" @click.stop>
+            <div class="flex items-center justify-between px-5 py-3 border-b">
+                <h3 class="font-bold text-slate-800 text-sm"><i class="fa-regular fa-clock text-amber-600 mr-1.5"></i>Gia hạn nhiệm vụ</h3>
+                <button @click="showExtModal = false" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <template x-if="extTask">
+                <div class="p-5 space-y-3 overflow-y-auto text-xs">
+                    <div class="font-bold text-slate-900 leading-snug" x-text="extTask.title"></div>
+                    <div class="grid grid-cols-3 gap-2 text-center">
+                        <div class="rounded-lg bg-slate-50 border p-2"><div class="text-[10px] text-slate-400 font-semibold uppercase">Hạn hiện tại</div><div class="font-bold text-slate-800" x-text="formatDateDisplay(extTask.deadline) || 'Không có hạn'"></div></div>
+                        <div class="rounded-lg bg-slate-50 border p-2"><div class="text-[10px] text-slate-400 font-semibold uppercase">Hạn gốc</div><div class="font-bold text-slate-800" x-text="formatDateDisplay(getExt(extTask).original || extTask.deadline) || '-'"></div></div>
+                        <div class="rounded-lg bg-slate-50 border p-2"><div class="text-[10px] text-slate-400 font-semibold uppercase">Đã gia hạn</div><div class="font-bold text-slate-800" x-text="(getExt(extTask).count || 0) + ' lần'"></div></div>
+                    </div>
+
+                    <template x-if="getPendingExt(extTask)">
+                        <div class="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
+                            <div class="font-bold text-amber-900" x-text="getPendingExt(extTask).by + ' đề nghị gia hạn đến ' + formatDateDisplay(getPendingExt(extTask).newDeadline)"></div>
+                            <div class="text-slate-700 cell-text-wrap" x-text="'Lý do: ' + getPendingExt(extTask).reason"></div>
+                            <div class="text-[10px] text-slate-500" x-text="'Gửi lúc ' + getPendingExt(extTask).at + ' · Người duyệt: ' + extApproverLabel(extTask)"></div>
+                            <template x-if="canApproveExtension(extTask)">
+                                <div class="space-y-2 pt-1">
+                                    <textarea x-model="extForm.note" rows="2" class="w-full border border-slate-300 rounded-lg p-2 text-xs" placeholder="Ý kiến (bắt buộc khi không duyệt)"></textarea>
+                                    <div class="flex justify-end gap-2">
+                                        <button type="button" @click="decideExt(false)" :disabled="extBusy" class="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-bold hover:bg-rose-50 disabled:opacity-50">Không duyệt</button>
+                                        <button type="button" @click="decideExt(true)" :disabled="extBusy" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-50"><i class="fa-solid fa-check mr-1"></i>Duyệt gia hạn</button>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+
+                    <template x-if="canRequestExtension(extTask)">
+                        <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+                            <div class="font-bold text-slate-700">Đề nghị gia hạn <span class="font-normal text-slate-400" x-text="'(' + extApproverLabel(extTask) + ' duyệt)'"></span></div>
+                            <div>
+                                <label class="block font-semibold text-slate-600 mb-1">Hạn mới</label>
+                                <input type="date" x-model="extForm.newDeadline" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                            </div>
+                            <div>
+                                <label class="block font-semibold text-slate-600 mb-1">Lý do</label>
+                                <textarea x-model="extForm.reason" rows="3" class="w-full border border-slate-300 rounded-lg p-2 text-xs" placeholder="Nêu lý do cần thêm thời gian..."></textarea>
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="button" @click="submitExtRequest()" :disabled="extBusy" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold disabled:opacity-50"><i class="fa-solid fa-paper-plane mr-1"></i>Gửi đề nghị</button>
+                            </div>
+                        </div>
+                    </template>
+
+                    <template x-if="(getExt(extTask).requests || []).filter(r => r.state !== 'pending').length">
+                        <div>
+                            <div class="font-bold text-slate-600 mb-1">Lịch sử đề nghị</div>
+                            <div class="space-y-1">
+                                <template x-for="r in (getExt(extTask).requests || []).filter(r => r.state !== 'pending').slice().reverse()" :key="r.id">
+                                    <div class="rounded-lg border border-slate-200 p-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="font-semibold text-slate-700" x-text="formatDateDisplay(r.oldDeadline) + ' → ' + formatDateDisplay(r.newDeadline)"></span>
+                                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded" :class="r.state === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-700'" x-text="r.state === 'approved' ? 'Đã duyệt' : 'Không duyệt'"></span>
+                                        </div>
+                                        <div class="text-[10px] text-slate-500 mt-0.5" x-text="r.by + ' · ' + r.at + ' — ' + r.reason"></div>
+                                        <div class="text-[10px] text-slate-500" x-show="r.decidedBy" x-text="r.decidedBy + ' · ' + r.decidedAt + (r.note ? ' — ' + r.note : '')"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </template>
+        </div>
+    </div>
+
+    <!-- C3: DANH SÁCH ĐỀ NGHỊ GIA HẠN CHỜ DUYỆT -->
+    <div x-show="showExtPendingList" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4" @click.self="showExtPendingList = false">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
+            <div class="flex items-center justify-between px-5 py-3 border-b">
+                <h3 class="font-bold text-slate-800 text-sm"><i class="fa-regular fa-clock text-amber-600 mr-1.5"></i>Đề nghị gia hạn chờ duyệt (<span x-text="pendingExtForMe.length"></span>)</h3>
+                <button @click="showExtPendingList = false" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-3 overflow-y-auto space-y-1.5 text-xs">
+                <template x-for="t in pendingExtForMe" :key="'pe_' + t.id">
+                    <button type="button" @click="openExtModal(t)" class="w-full text-left rounded-lg border border-slate-200 hover:bg-amber-50 p-2">
+                        <div class="font-bold text-slate-800 line-clamp-2" x-text="t.title"></div>
+                        <div class="text-[10px] text-slate-500 mt-0.5" x-text="getPendingExt(t).by + ': ' + formatDateDisplay(t.deadline) + ' → ' + formatDateDisplay(getPendingExt(t).newDeadline)"></div>
+                    </button>
+                </template>
+                <div x-show="pendingExtForMe.length === 0" class="text-center text-slate-400 py-6">Không có đề nghị nào.</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- C4: MODAL SỬA HÀNG LOẠT -->
+    <div x-show="showBulkModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col" @click.stop>
+            <div class="flex items-center justify-between px-5 py-3 border-b">
+                <h3 class="font-bold text-slate-800 text-sm"><i class="fa-solid fa-pen-to-square text-indigo-600 mr-1.5"></i>Sửa hàng loạt <span class="text-indigo-600" x-text="bulkSelectedCount + ' nhiệm vụ'"></span></h3>
+                <button @click="showBulkModal = false" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-5 space-y-3 overflow-y-auto text-xs">
+                <p class="text-slate-500">Mục nào để trống thì giữ nguyên.</p>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Trạng thái</label>
+                        <select x-model="bulkForm.status" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                            <option value="">-- Giữ nguyên --</option>
+                            <template x-for="st in ['Chưa bắt đầu','Đang thực hiện','Tạm dừng','Đã hoàn thành','Hủy']" :key="'bst_' + st"><option :value="st" x-text="st"></option></template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Hạn hoàn thành</label>
+                        <input type="date" x-model="bulkForm.deadline" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Chủ trì</label>
+                        <select x-model="bulkForm.lead" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                            <option value="">-- Giữ nguyên --</option>
+                            <template x-for="p in bulkLeadOptions" :key="'bld_' + p.id"><option :value="p.name" x-text="p.name + (p.role ? ' - ' + p.role : '')"></option></template>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">Độ ưu tiên</label>
+                        <select x-model="bulkForm.priority" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                            <option value="">-- Giữ nguyên --</option>
+                            <option value="Cao">Cao</option><option value="Trung bình">Trung bình</option><option value="Thấp">Thấp</option>
+                        </select>
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block font-bold text-slate-700 mb-1">Nhóm nhiệm vụ <span class="font-normal text-slate-400">(chỉ áp dụng cho Cấp 1)</span></label>
+                        <select x-model="bulkForm.groupId" class="w-full border border-slate-300 rounded-lg p-2 text-xs">
+                            <option value="__keep__">-- Giữ nguyên --</option>
+                            <option value="">Bỏ khỏi nhóm (Chưa phân nhóm)</option>
+                            <template x-for="g in (config.taskGroups || []).filter(x => x.active !== false)" :key="'bgr_' + g.id"><option :value="g.id" x-text="getTaskGroupLabel(g)"></option></template>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 px-5 py-3 border-t bg-slate-50 rounded-b-2xl">
+                <button @click="showBulkModal = false" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-white">Hủy</button>
+                <button @click="submitBulkUpdate()" :disabled="bulkBusy" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-60"><i class="fa-solid" :class="bulkBusy ? 'fa-spinner fa-spin' : 'fa-check'"></i> Áp dụng</button>
+            </div>
+        </div>
+    </div>
+
     <div x-show="showEditModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col" @click.away="showEditModal = false">
             <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
@@ -918,11 +1082,14 @@
                     <div>
                         <div class="flex items-center justify-between mb-1">
                             <label class="block text-xs font-bold text-slate-700">Hạn hoàn thành</label>
-                            <button type="button" @click="editForm.deadline = ''" class="text-[10px] text-rose-600 hover:text-rose-700 hover:underline font-semibold" title="Xóa hạn để đặt thành nhiệm vụ không có hạn">
+                            <button type="button" x-show="canChangeDeadlineInForm()" @click="editForm.deadline = ''" class="text-[10px] text-rose-600 hover:text-rose-700 hover:underline font-semibold" title="Xóa hạn để đặt thành nhiệm vụ không có hạn">
                                 <i class="fa-solid fa-xmark"></i> Không hạn
                             </button>
                         </div>
-                        <input type="date" x-model="editForm.deadline" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold">
+                        <input type="date" x-model="editForm.deadline" :disabled="!canChangeDeadlineInForm()" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-semibold disabled:bg-slate-100 disabled:text-slate-500">
+                        <template x-if="!canChangeDeadlineInForm()">
+                            <button type="button" @click="openExtModal((workTasks || []).find(x => String(x.id) === String(editForm.id)))" class="mt-1 w-full text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-md px-2 py-1 hover:bg-amber-100"><i class="fa-regular fa-clock mr-1"></i>Đổi hạn cần duyệt: Đề nghị gia hạn</button>
+                        </template>
                         <div class="mt-1 text-[10px] font-semibold flex items-center gap-1" :class="editForm.deadline ? 'text-indigo-700' : 'text-slate-400 italic'">
                             <i class="fa-regular fa-calendar-check"></i>
                             <span x-text="editForm.deadline ? ('Ngày/Tháng/Năm: ' + formatDateDisplay(editForm.deadline)) : 'Để trống = Không có hạn'"></span>
@@ -971,11 +1138,31 @@
                         <textarea x-model="editForm.product" rows="4" class="w-full border border-emerald-300 rounded-lg p-2.5 text-xs text-emerald-900 leading-relaxed resize-y" placeholder="Sản phẩm, báo cáo, tài liệu..."></textarea>
                     </div>
 
+
                     <div>
                         <label class="block text-xs font-bold text-rose-700 mb-1">Khó khăn vướng mắc</label>
                         <textarea x-model="editForm.issues" rows="4" class="w-full border border-rose-300 rounded-lg p-2.5 text-xs text-rose-700 leading-relaxed resize-y" placeholder="Khó khăn vướng mắc..."></textarea>
                     </div>
                 </div>
+
+                    <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                        <label class="block text-xs font-bold text-slate-700 mb-1.5"><i class="fa-solid fa-paperclip mr-1 text-slate-500"></i>Tài liệu đính kèm (đường dẫn) <span class="font-normal text-slate-400" x-text="'(' + (editForm.attachments?.length || 0) + ')'"></span></label>
+                        <div class="space-y-1 mb-2" x-show="editForm.attachments && editForm.attachments.length">
+                            <template x-for="(a, ai) in (editForm.attachments || [])" :key="'att_' + ai + a.url">
+                                <div class="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs">
+                                    <i class="fa-solid" :class="attachmentIcon(a)"></i>
+                                    <input type="text" x-model="a.name" placeholder="Tên tài liệu" class="w-40 sm:w-56 border-0 border-b border-transparent focus:border-slate-300 p-0.5 text-xs font-semibold text-slate-700 bg-transparent">
+                                    <a :href="a.url" target="_blank" rel="noopener" class="flex-1 min-w-0 truncate text-blue-600 hover:underline" x-text="a.url"></a>
+                                    <button type="button" @click="removeAttachmentFromForm(ai)" class="text-slate-400 hover:text-rose-600 px-1" title="Bỏ đường dẫn"><i class="fa-solid fa-xmark"></i></button>
+                                </div>
+                            </template>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-1.5">
+                            <input type="text" x-model="attachDraft.name" placeholder="Tên tài liệu (không bắt buộc)" class="sm:w-56 border border-slate-300 rounded-lg p-2 text-xs">
+                            <input type="text" x-model="attachDraft.url" @keydown.enter.prevent="addAttachmentToForm()" placeholder="Dán đường dẫn Google Drive, Docs, Sheets..." class="flex-1 min-w-0 border border-slate-300 rounded-lg p-2 text-xs">
+                            <button type="button" @click="addAttachmentToForm()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap"><i class="fa-solid fa-plus mr-1"></i>Thêm</button>
+                        </div>
+                    </div>
             </div>
 
             <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5 rounded-b-2xl">
