@@ -1257,15 +1257,23 @@ login() {
                     const targetLookupId = parentId ? String(parentId) : tId;
                     const workIdx = this.filteredWorkTasks.findIndex(t => String(t.id) === targetLookupId);
                     if (workIdx !== -1) {
-                        const targetPage = Math.floor(workIdx / this.workPagination.pageSize) + 1;
+                        const targetPage = this.groupView.work ? 1 : Math.floor(workIdx / this.workPagination.pageSize) + 1;
                         this.workPagination.currentPage = targetPage;
+                        if (this.groupView.work) {
+                            const gk = this.taskGroupKeyOf(this.filteredWorkTasks[workIdx]);
+                            if (this.isGroupCollapsed('work', gk)) this.toggleGroupCollapsed('work', gk);
+                        }
                     }
 
                     // 3. Chuyển trang phù hợp ở Tab 2 (Việc của tôi)
                     const personalIdx = this.filteredPersonalTasks.findIndex(t => String(t.id) === tId);
                     if (personalIdx !== -1) {
-                        const targetPage = Math.floor(personalIdx / this.personalPagination.pageSize) + 1;
+                        const targetPage = this.groupView.personal ? 1 : Math.floor(personalIdx / this.personalPagination.pageSize) + 1;
                         this.personalPagination.currentPage = targetPage;
+                        if (this.groupView.personal) {
+                            const gk = this.taskGroupKeyOf(this.filteredPersonalTasks[personalIdx]);
+                            if (this.isGroupCollapsed('personal', gk)) this.toggleGroupCollapsed('personal', gk);
+                        }
                     }
 
                     // 4. Cuộn màn hình tới dòng vừa cập nhật
@@ -1438,6 +1446,134 @@ login() {
                     if (short) return g.code || g.name;
                     return (g.code ? g.code + '. ' : '') + g.name;
                 },
+                // ==================== XEM DANH SÁCH THEO NHÓM NHIỆM VỤ ====================
+                // kind: 'work' (Kế hoạch & Tiến độ) hoặc 'personal' (Việc của tôi). Chỉ đổi cách hiển thị, không đổi dữ liệu.
+                saveGroupViewPrefs() {
+                    const uId = String(this.currentUserId || 'guest');
+                    try { localStorage.setItem('WK_GROUPVIEW_' + uId, JSON.stringify({ view: this.groupView, collapsed: this.groupCollapsed })); } catch (e) {}
+                },
+                toggleGroupView(kind) {
+                    this.groupView = { ...this.groupView, [kind]: !this.groupView[kind] };
+                    if (kind === 'work') this.workPagination.currentPage = 1; else this.personalPagination.currentPage = 1;
+                    this.saveGroupViewPrefs();
+                },
+                isGroupCollapsed(kind, key) {
+                    return !!((this.groupCollapsed && this.groupCollapsed[kind]) || {})[key];
+                },
+                toggleGroupCollapsed(kind, key) {
+                    const m = { ...((this.groupCollapsed && this.groupCollapsed[kind]) || {}) };
+                    if (m[key]) delete m[key]; else m[key] = true;
+                    this.groupCollapsed = { ...this.groupCollapsed, [kind]: m };
+                    this.saveGroupViewPrefs();
+                },
+                setAllGroupsCollapsed(kind, collapsed) {
+                    const m = {};
+                    if (collapsed) {
+                        const secs = kind === 'work' ? this.workTaskSections : this.personalTaskSections;
+                        secs.forEach(sec => { if (sec.header) m[sec.key] = true; });
+                    }
+                    this.groupCollapsed = { ...this.groupCollapsed, [kind]: m };
+                    this.saveGroupViewPrefs();
+                },
+                anyGroupOpen(kind) {
+                    const secs = kind === 'work' ? this.workTaskSections : this.personalTaskSections;
+                    return secs.some(sec => sec.header && !sec.collapsed);
+                },
+                _taskByIdMap() {
+                    const m = {};
+                    (this.workTasks || []).forEach(t => { m[String(t.id)] = t; });
+                    return m;
+                },
+                // Nhóm của một việc: nhóm của chính nó; Cấp 2 chưa gán nhóm thì theo nhóm của việc Cấp 1 cha
+                taskGroupKeyOf(t, byId) {
+                    let gid = t && t.groupId;
+                    if (!gid && t && t.parentId) {
+                        const p = (byId || this._taskByIdMap())[String(t.parentId)];
+                        gid = p && p.groupId;
+                    }
+                    return (gid && this.getTaskGroup(gid)) ? String(gid) : '__none__';
+                },
+                // Sắp theo thứ tự nhóm trong danh mục -> Mã mục QĐ -> (Cấp 1 trước Cấp 2) -> thứ tự sắp hiện tại
+                orderTasksByGroup(list) {
+                    const byId = this._taskByIdMap();
+                    const pos = {};
+                    this.taskGroupsAll.forEach((g, i) => { pos[String(g.id)] = i; });
+                    const rows = (list || []).map((t, i) => {
+                        const k = this.taskGroupKeyOf(t, byId);
+                        return { t, i, o: k === '__none__' ? 1e9 : (pos[k] ?? 1e8), r: String(t.refCode || '').trim() };
+                    });
+                    rows.sort((a, b) => {
+                        if (a.o !== b.o) return a.o - b.o;
+                        if (a.r && !b.r) return -1;
+                        if (!a.r && b.r) return 1;
+                        if (a.r && b.r) {
+                            const c = a.r.localeCompare(b.r, 'vi', { numeric: true });
+                            if (c) return c;
+                        }
+                        const la = a.t.parentId ? 1 : 0, lb = b.t.parentId ? 1 : 0;
+                        if (la !== lb) return la - lb;
+                        return a.i - b.i;
+                    });
+                    return rows.map(x => x.t);
+                },
+                // Việc dùng để tính "Hoàn thành x/y": mọi việc cùng cấp trong phạm vi được xem, không phụ thuộc bộ lọc
+                _groupScopeTasks(kind) {
+                    if (kind === 'personal') {
+                        const lv = this.personalFilter && this.personalFilter.levelFilter;
+                        return (this.currentUserTasks || []).filter(t => lv === '1' ? !t.parentId : (lv === '2' ? !!t.parentId : true));
+                    }
+                    const lv = this.workFilter && this.workFilter.levelFilter;
+                    return (this.visibleWorkTasks || []).filter(t => lv === '2' ? !!t.parentId : !t.parentId);
+                },
+                // Chia danh sách (đã sắp theo nhóm) thành các khối nhóm, kèm số liệu cho dòng tiêu đề nhóm
+                _buildGroupSections(kind, ordered) {
+                    const byId = this._taskByIdMap();
+                    const secs = [];
+                    let cur = null, lastSection = null;
+                    ordered.forEach((t, i) => {
+                        const k = this.taskGroupKeyOf(t, byId);
+                        if (!cur || cur.key !== k) {
+                            const g = k === '__none__' ? null : this.getTaskGroup(k);
+                            const secName = g ? (g.section || '') : '';
+                            cur = {
+                                key: k, header: true, group: g,
+                                title: g ? this.getTaskGroupLabel(g) : 'Chưa phân nhóm',
+                                inactive: !!(g && g.active === false),
+                                sectionLabel: (g && secName && secName !== lastSection) ? secName : '',
+                                tasks: [], start: i
+                            };
+                            if (g) lastSection = secName;
+                            secs.push(cur);
+                        }
+                        cur.tasks.push(t);
+                    });
+                    const scope = this._groupScopeTasks(kind).filter(t => t.status !== 'Hủy');
+                    const scopeKeys = scope.map(t => this.taskGroupKeyOf(t, byId));
+                    secs.forEach(sec => {
+                        sec.count = sec.tasks.length;
+                        sec.overdue = sec.tasks.filter(t => this.isTaskOverdue(t)).length;
+                        let total = 0, done = 0;
+                        scope.forEach((t, i) => { if (scopeKeys[i] === sec.key) { total++; if (t.status === 'Đã hoàn thành') done++; } });
+                        sec.total = total; sec.done = done;
+                        sec.pct = total ? Math.round(done * 100 / total) : 0;
+                        sec.collapsed = this.isGroupCollapsed(kind, sec.key);
+                    });
+                    return secs;
+                },
+                // Khối hiển thị bảng Tab 1: không bật nhóm = 1 khối không tiêu đề (giữ nguyên như cũ)
+                get workTaskSections() {
+                    if (!this.groupView.work) return [{ key: '__all__', header: false, rows: this._buildWorkRows(this.paginatedWorkTasks, (this.workPagination.currentPage - 1) * this.workPagination.pageSize) }];
+                    const secs = this._buildGroupSections('work', this.paginatedWorkTasks);
+                    secs.forEach(sec => { sec.rows = sec.collapsed ? [] : this._buildWorkRows(sec.tasks, sec.start); });
+                    return secs;
+                },
+                get personalTaskSections() {
+                    if (!this.groupView.personal) return [{ key: '__all__', header: false, tasks: this.paginatedPersonalTasks, start: (this.personalPagination.currentPage - 1) * this.personalPagination.pageSize }];
+                    const secs = this._buildGroupSections('personal', this.paginatedPersonalTasks);
+                    secs.forEach(sec => { if (sec.collapsed) sec.tasks = []; });
+                    return secs;
+                },
+
                 // MÃ MỤC QĐ: số thứ tự mục trong Quyết định giao nhiệm vụ (VD I.3.2 = mục 2 của nhóm I.3)
                 suggestRefCode(groupId, parentId, excludeId) {
                     if (parentId) {
@@ -2159,20 +2295,26 @@ login() {
                 },
 
                 get totalPersonalPages() {
+                    if (this.groupView.personal) return 1;
                     return Math.max(1, Math.ceil(this.filteredPersonalTasks.length / this.personalPagination.pageSize));
                 },
 
-                get totalWorkPages() { return Math.max(1, Math.ceil(this.filteredWorkTasks.length / this.workPagination.pageSize)); },
+                get totalWorkPages() { return this.groupView.work ? 1 : Math.max(1, Math.ceil(this.filteredWorkTasks.length / this.workPagination.pageSize)); },
                 get paginatedWorkTasks() {
+                    // Xem theo nhóm: không phân trang để một nhóm không bị cắt sang trang khác
+                    if (this.groupView.work) return this.orderTasksByGroup(this.filteredWorkTasks);
                     const s = (this.workPagination.currentPage - 1) * this.workPagination.pageSize;
                     return this.filteredWorkTasks.slice(s, s + this.workPagination.pageSize);
                 },
 
                 // DANH SÁCH DÒNG HIỂN THỊ PHẲNG TRÊN BẢNG (KHÔNG LỒNG TBODY, KHỚP 100% CỘT VỚI THEAD)
                 get displayWorkRows() {
+                    const out = [];
+                    this.workTaskSections.forEach(sec => { (sec.rows || []).forEach(r => out.push(r)); });
+                    return out;
+                },
+                _buildWorkRows(baseTasks, startIndex) {
                     const rows = [];
-                    const baseTasks = this.paginatedWorkTasks;
-                    const startIndex = (this.workPagination.currentPage - 1) * this.workPagination.pageSize;
 
                     baseTasks.forEach((task, index) => {
                         const isChild = !!task.parentId;
@@ -2206,6 +2348,7 @@ login() {
                 },
 
                 get paginatedPersonalTasks() {
+                    if (this.groupView.personal) return this.orderTasksByGroup(this.filteredPersonalTasks);
                     const s = (this.personalPagination.currentPage - 1) * this.personalPagination.pageSize;
                     return this.filteredPersonalTasks.slice(s, s + this.personalPagination.pageSize);
                 },
