@@ -1098,7 +1098,7 @@
 
     <!-- ======================= MODAL CẤU HÌNH (ADMIN) ======================= -->
     <div x-show="showConfigModal && currentUser.role === 'Admin'" x-cloak class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col" @click.away="showConfigModal = false">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col" @click.away="requestCloseConfig(true)">
             <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
                 <div>
                     <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
@@ -1107,7 +1107,7 @@
                     </h3>
                     <p class="text-xs text-slate-500 mt-0.5">Quản lý nhân sự, chức danh, phòng ban, loại nhiệm vụ, nhóm nhiệm vụ và lưu cấu hình lên Google Sheets</p>
                 </div>
-                <button @click="showConfigModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                <button @click="requestCloseConfig()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
             <!-- TABS ĐIỀU HƯỚNG CẤU HÌNH -->
@@ -1986,13 +1986,14 @@
 
             <!-- FOOTER MODAL CẤU HÌNH -->
             <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2 rounded-b-2xl">
-                <span class="text-xs text-slate-500">Mẹo: Mọi thay đổi danh mục và nhân sự cần bấm nút bên cạnh để đồng bộ lưu vào Google Sheets.</span>
+                <span x-show="!configDirty" class="text-xs text-slate-500">Mọi thay đổi danh mục và nhân sự cần bấm nút bên cạnh để lưu vào Google Sheets.</span>
+                <span x-show="configDirty" x-cloak class="text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1 flex items-center gap-1.5"><i class="fa-solid fa-circle-exclamation"></i>Có thay đổi chưa lưu lên Google Sheets</span>
                 <div class="flex items-center gap-2">
                     <button @click="saveSystemConfig()" :disabled="isLoading" class="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-5 py-2 rounded-lg text-xs font-bold shadow-sm transition flex items-center gap-2">
                         <i class="fa-solid fa-cloud-arrow-up"></i>
                         <span>Lưu Cấu Hình (Lên Sheets)</span>
                     </button>
-                    <button @click="showConfigModal = false" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-semibold">Đóng Cấu Hình</button>
+                    <button @click="requestCloseConfig()" class="bg-slate-700 hover:bg-slate-800 text-white px-4 py-2 rounded-lg text-xs font-semibold">Đóng Cấu Hình</button>
                 </div>
             </div>
         </div>

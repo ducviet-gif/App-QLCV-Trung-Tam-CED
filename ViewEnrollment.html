@@ -25,10 +25,18 @@
                             </div>
                         </div>
 
-                        <!-- Nút chức năng Thêm trường, Cấu hình đơn giá & Xuất Excel -->
+                        <!-- Nút chức năng Thêm trường, Cấu hình đơn giá & Xuất Excel (điện thoại: nút ít dùng gom vào "...") -->
                         <div class="flex items-center gap-2 flex-wrap">
+                            <div class="relative sm:hidden" x-data="{ openTsMore: false }">
+                                <button type="button" @click="openTsMore = !openTsMore" class="px-3 py-2 bg-slate-100 border border-slate-300 rounded-xl text-xs font-bold text-slate-700" title="Chức năng khác"><i class="fa-solid fa-ellipsis"></i></button>
+                                <div x-show="openTsMore" @click.away="openTsMore = false" x-cloak class="absolute left-0 mt-1 w-56 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-50 text-xs">
+                                    <button type="button" class="w-full text-left px-3 py-2 hover:bg-slate-50 font-semibold" @click="openTsMore = false; showTsImportModal = true"><i class="fa-solid fa-file-import text-indigo-600 mr-1.5"></i>Nhập Excel năm <span x-text="tsActiveYear"></span></button>
+                                    <button type="button" class="w-full text-left px-3 py-2 hover:bg-slate-50 font-semibold" @click="openTsMore = false; showTsConfigModal = true"><i class="fa-solid fa-sliders text-amber-600 mr-1.5"></i>Cấu hình đơn giá</button>
+                                    <button type="button" class="w-full text-left px-3 py-2 hover:bg-slate-50 font-semibold" @click="openTsMore = false; tsSubTab = 'diff'"><i class="fa-solid fa-code-compare text-purple-600 mr-1.5"></i>So sánh file Word</button>
+                                </div>
+                            </div>
                             <button @click="showTsImportModal = true" 
-                                    class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition" title="Nhập danh sách trường & nguyện vọng từ file Excel">
+                                    class="hidden sm:flex px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition" title="Nhập danh sách trường & nguyện vọng từ file Excel">
                                 <i class="fa-solid fa-file-import"></i>
                                 <span>Nhập Excel Năm <span x-text="tsActiveYear"></span></span>
                             </button>
@@ -40,7 +48,7 @@
                             </button>
 
                             <button @click="showTsConfigModal = true" 
-                                    class="px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition" title="Cấu hình đơn giá nguyện vọng Trung tâm & Viettel">
+                                    class="hidden sm:flex px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition" title="Cấu hình đơn giá nguyện vọng Trung tâm & Viettel">
                                 <i class="fa-solid fa-sliders text-amber-600"></i>
                                 <span>Cấu Hình Đơn Giá (<span x-text="formatNumber(tsRateTT) + 'đ / ' + formatNumber(tsRateVT) + 'đ'"></span>)</span>
                             </button>
@@ -52,7 +60,7 @@
                             </button>
 
                             <button @click="tsSubTab = 'diff'"
-                                    class="px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                                    class="hidden sm:flex px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                                     title="Mở công cụ so sánh đối chiếu 2 file Word hợp đồng / biên bản nghiệm thu">
                                 <i class="fa-solid fa-code-compare"></i>
                                 <span>So Sánh File Word</span>
@@ -61,7 +69,7 @@
                     </div>
 
                     <!-- THANH CHỌN SUB-TAB (5 PHÂN HỆ) -->
-                    <div class="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 rounded-xl border flex-wrap">
+                    <div class="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-1.5 rounded-xl border flex-nowrap overflow-x-auto whitespace-nowrap sm:flex-wrap sm:whitespace-normal custom-scroll">
                         <button @click="tsSubTab = 'progress'"
                                 :class="tsSubTab === 'progress' ? 'bg-emerald-50 text-emerald-700 font-bold border-emerald-400' : 'text-slate-600 hover:text-slate-900 border-transparent'"
                                 class="px-3.5 py-2 rounded-lg text-xs flex items-center gap-2 border transition">
@@ -143,7 +151,7 @@
                             <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
                                 <div>
                                     <div class="text-[10px] font-bold text-slate-500 uppercase">Tiền Nghiệm Thu TT</div>
-                                    <div class="text-xl font-black text-indigo-700 mt-0.5" x-text="formatCurrency(getTsTotalAmountTT())"></div>
+                                    <div class="text-xl font-black text-indigo-700 mt-0.5 whitespace-nowrap cursor-help" x-text="formatMoneyShort(getTsTotalAmountTT())" :title="formatCurrency(getTsTotalAmountTT())"></div>
                                     <div class="text-[11px] text-slate-500 mt-0.5" x-text="formatNumber(tsRateTT) + ' đ/NV'"></div>
                                 </div>
                                 <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center text-base">
@@ -154,7 +162,7 @@
                             <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
                                 <div>
                                     <div class="text-[10px] font-bold text-slate-500 uppercase">Tiền Nghiệm Thu Viettel</div>
-                                    <div class="text-xl font-black text-amber-700 mt-0.5" x-text="formatCurrency(getTsTotalAmountVT())"></div>
+                                    <div class="text-xl font-black text-amber-700 mt-0.5 whitespace-nowrap cursor-help" x-text="formatMoneyShort(getTsTotalAmountVT())" :title="formatCurrency(getTsTotalAmountVT())"></div>
                                     <div class="text-[11px] text-slate-500 mt-0.5" x-text="formatNumber(tsRateVT) + ' đ/NV'"></div>
                                 </div>
                                 <div class="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-base">
@@ -1568,7 +1576,7 @@
                             <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
                                 <div>
                                     <div class="text-[10px] font-bold text-slate-500 uppercase">Tổng Tiền Nghiệm Thu VT</div>
-                                    <div class="text-base font-black text-amber-700 mt-0.5" x-text="formatCurrency(getTsTotalAmountVT())"></div>
+                                    <div class="text-base font-black text-amber-700 mt-0.5 whitespace-nowrap cursor-help" x-text="formatMoneyShort(getTsTotalAmountVT())" :title="formatCurrency(getTsTotalAmountVT())"></div>
                                     <div class="text-[11px] text-slate-500 mt-0.5" x-text="'Đơn giá ' + formatNumber(tsRateVT) + ' đ/NV'"></div>
                                 </div>
                                 <div class="w-9 h-9 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-base">
