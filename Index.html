@@ -197,10 +197,10 @@
                                         <i class="fa-solid fa-list-check w-4 text-center shrink-0"></i>
                                         <span x-show="!sidebarCollapsed" class="truncate">Danh sách công việc</span>
                                     </span>
-                                    <span x-show="!sidebarCollapsed"
-                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
-                                          x-text="runningWorkTasksCount"
-                                          title="Số nhiệm vụ đang thực hiện"></span>
+                                    <span x-show="!sidebarCollapsed && quickStats.overdue > 0"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white shrink-0 leading-none"
+                                          x-text="quickStats.overdue"
+                                          :title="quickStats.overdue + ' nhiệm vụ Cấp 1 đã quá hạn, cần xử lý'"></span>
                                 </button>
                             </template>
 
@@ -213,10 +213,10 @@
                                         <i class="fa-solid fa-user-check w-4 text-center shrink-0"></i>
                                         <span x-show="!sidebarCollapsed" class="truncate">Việc của tôi</span>
                                     </span>
-                                    <span x-show="!sidebarCollapsed"
-                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
-                                          x-text="runningPersonalTasksCount"
-                                          title="Số việc của tôi đang thực hiện"></span>
+                                    <span x-show="!sidebarCollapsed && currentUserStats.overdue > 0"
+                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white shrink-0 leading-none"
+                                          x-text="currentUserStats.overdue"
+                                          :title="currentUserStats.overdue + ' việc của tôi đã quá hạn, cần xử lý'"></span>
                                 </button>
                             </template>
                         </div>
@@ -245,9 +245,7 @@
                                         <i class="fa-solid fa-graduation-cap w-4 text-center shrink-0"></i>
                                         <span x-show="!sidebarCollapsed" class="truncate">HĐ tuyển sinh</span>
                                     </span>
-                                    <span x-show="!sidebarCollapsed"
-                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
-                                          x-text="activeTsContracts.length || 244"></span>
+
                                 </button>
                             </template>
 
@@ -260,9 +258,7 @@
                                         <i class="fa-solid fa-diagram-project w-4 text-center shrink-0"></i>
                                         <span x-show="!sidebarCollapsed" class="truncate">Dự án CNTT</span>
                                     </span>
-                                    <span x-show="!sidebarCollapsed"
-                                          class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-sky-500/80 text-white shrink-0 leading-none"
-                                          x-text="(projectList || []).length || 6"></span>
+
                                 </button>
                             </template>
                         </div>

@@ -86,7 +86,7 @@
             <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
                 <div>
                     <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Tổng Ngân Sách Dự Án</span>
-                    <div class="text-2xl font-black text-emerald-700 mt-0.5" x-text="formatCurrency(totalProjectsBudget)"></div>
+                    <div class="text-2xl font-black text-emerald-700 mt-0.5 whitespace-nowrap cursor-help" x-text="formatMoneyShort(totalProjectsBudget)" :title="formatCurrency(totalProjectsBudget)"></div>
                     <div class="text-[11px] text-slate-500 font-medium mt-1">
                         Căn cứ QĐ giao nhiệm vụ & KH vốn
                     </div>
@@ -171,31 +171,31 @@
                 <table class="w-full text-left text-xs border-collapse">
                     <thead class="bg-slate-100/75 text-slate-600 uppercase text-[11px] font-bold border-b border-slate-200">
                         <tr>
-                            <th class="p-3 text-center w-12">Số hiệu</th>
+                            <th class="p-3 text-center w-12 hidden 2xl:table-cell">Số hiệu</th>
                             <th class="p-3">Mã DA</th>
-                            <th class="p-3">Tên Dự Án / Nhiệm Vụ</th>
+                            <th class="p-3 min-w-[220px]">Tên Dự Án / Nhiệm Vụ</th>
                             <th class="p-3 text-center">Loại Hình</th>
                             <th class="p-3">Đơn Vị Chủ Trì</th>
                             <th class="p-3 text-center">Số Gói</th>
                             <th class="p-3 text-right">Tổng Ngân Sách</th>
                             <th class="p-3 text-center min-w-[110px]">Hạn Chót DA</th>
-                            <th class="p-3 text-center w-40">Tiến Độ Thực Hiện</th>
-                            <th class="p-3 text-center">Giai Đoạn Hiện Tại</th>
-                            <th class="p-3 text-center w-28">Thao Tác</th>
+                            <th class="p-3 text-center w-36">Tiến Độ</th>
+                            <th class="p-3 text-center min-w-[120px]">Giai Đoạn</th>
+                            <th class="p-3 text-center w-20 whitespace-nowrap">Thao Tác</th>
                         </tr>
                     </thead>
                     <template x-for="prj in getFilteredProjects()" :key="prj.code">
                         <tbody class="divide-y divide-slate-100">
                             <tr class="hover:bg-indigo-50/40 transition cursor-pointer" @click="selectProject(prj.code)">
                                 <!-- Số hiệu -->
-                                <td class="p-3 text-center font-black text-indigo-700 bg-slate-50/50">
+                                <td class="p-3 text-center font-black text-indigo-700 bg-slate-50/50 hidden 2xl:table-cell">
                                     <span class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-800 flex items-center justify-center font-bold text-xs mx-auto" x-text="prj.num || prj.code.replace('DA', '')"></span>
                                 </td>
                                 <!-- Mã DA -->
                                 <td class="p-3 font-mono font-bold text-slate-700 whitespace-nowrap" x-text="prj.code"></td>
                                 <!-- Tên DA -->
-                                <td class="p-3">
-                                    <div class="font-bold text-slate-900 line-clamp-2" x-text="prj.name"></div>
+                                <td class="p-3 min-w-[220px]">
+                                    <div class="font-bold text-slate-900 line-clamp-2" x-text="prj.name" :title="prj.name"></div>
                                     <div class="text-[11px] text-slate-500 mt-0.5 line-clamp-1 italic" x-text="prj.note"></div>
                                 </td>
                                 <!-- Loại hình -->
@@ -205,12 +205,12 @@
                                           x-text="prj.typeCode"></span>
                                 </td>
                                 <!-- Đơn vị -->
-                                <td class="p-3 whitespace-nowrap font-medium text-slate-700" x-text="prj.investor"></td>
+                                <td class="p-3 font-medium text-slate-700 max-w-[100px]" x-text="prj.investor"></td>
                                 <!-- Số gói thầu -->
                                 <td class="p-3 text-center" @click.stop>
                                     <button @click="toggleOverviewProjectExpand(prj.code)"
                                             :class="expandedOverviewProjectCode === prj.code ? 'bg-indigo-600 text-white shadow-xs' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'"
-                                            class="font-bold px-2.5 py-1 rounded-lg text-xs transition inline-flex items-center gap-1 cursor-pointer"
+                                            class="font-bold px-2 py-1 rounded-lg text-xs transition inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                                             :title="'Bấm để ' + (expandedOverviewProjectCode === prj.code ? 'thu gọn' : 'xem danh sách ' + getProjectPackageCount(prj.code) + ' gói thầu')">
                                         <i class="fa-solid fa-boxes-stacked text-[10px]"></i>
                                         <span x-text="getProjectPackageCount(prj.code) + ' gói'"></span>
@@ -218,11 +218,10 @@
                                     </button>
                                 </td>
                                 <!-- Ngân sách -->
-                                <td class="p-3 text-right font-bold text-emerald-700 whitespace-nowrap" x-text="formatCurrency(prj.budgetTotal)"></td>
+                                <td class="p-3 text-right font-bold text-emerald-700 whitespace-nowrap cursor-help" x-text="formatMoneyShort(prj.budgetTotal)" :title="formatCurrency(prj.budgetTotal)"></td>
                                 <!-- Hạn chót hoàn thành DA -->
                                 <td class="p-3 text-center whitespace-nowrap">
                                     <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-mono font-black text-xs shadow-2xs">
-                                        <i class="fa-solid fa-flag-checkered text-[10px] text-rose-500"></i>
                                         <span x-text="formatDateDisplay(prj.deadlineDate || '2026-12-31')"></span>
                                     </span>
                                 </td>
@@ -239,8 +238,8 @@
                                     </div>
                                 </td>
                                 <!-- Giai đoạn -->
-                                <td class="p-3 text-center whitespace-nowrap">
-                                    <span class="px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700" x-text="prj.currentStage"></span>
+                                <td class="p-3 text-center min-w-[120px]">
+                                    <span class="inline-block px-2 py-1 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700 leading-snug" x-text="prj.currentStage"></span>
                                 </td>
                                 <!-- Thao tác -->
                                 <td class="p-3 text-center" @click.stop>
@@ -250,9 +249,8 @@
                                                 class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-amber-100 text-slate-600 hover:text-amber-800 flex items-center justify-center transition cursor-pointer">
                                             <i class="fa-solid fa-pen-to-square text-xs"></i>
                                         </button>
-                                        <button @click="selectProject(prj.code)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer">
-                                            <span>Tiến độ</span>
-                                            <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                                        <button @click="selectProject(prj.code)" title="Xem tiến độ từng bước & gói thầu" class="w-7 h-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 flex items-center justify-center transition cursor-pointer">
+                                            <i class="fa-solid fa-arrow-right text-xs"></i>
                                         </button>
                                     </div>
                                 </td>

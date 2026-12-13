@@ -797,4 +797,18 @@
             header, nav, .no-print { display: none !important; }
             .print-full { width: 100% !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
         }
-    </style>
+    
+    /* ===== CHẾ ĐỘ XEM GỌN BẢNG CÔNG VIỆC (mỗi việc 1 dòng) ===== */
+    table.ced-compact > tbody > tr > td { padding-top: 0.3rem !important; padding-bottom: 0.3rem !important; vertical-align: middle !important; }
+    table.ced-compact .cell-text-wrap { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden !important; max-height: 1.5em !important; }
+    table.ced-compact td .space-y-1\.5 { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.3rem; }
+    table.ced-compact td .space-y-1\.5 > * { margin-top: 0 !important; flex-shrink: 0; }
+    table.ced-compact td .space-y-1\.5 > .cell-text-wrap { flex: 1 1 auto; min-width: 110px; flex-shrink: 1; order: 0; }
+    table.ced-compact td .space-y-1\.5 > .ced-compact-lead { order: 2; }
+    table.ced-compact td .space-y-1\.5 > div:not(.cell-text-wrap) { order: 3; }
+    .ced-subtoggle-short { display: none; }
+    table.ced-compact .ced-subtoggle-full { display: none; }
+    table.ced-compact .ced-subtoggle-short { display: inline; }
+    table.ced-compact .badge-fixed { padding-top: 0.1rem !important; padding-bottom: 0.1rem !important; }
+    table.ced-compact td button { padding-top: 0.15rem; padding-bottom: 0.15rem; }
+</style>

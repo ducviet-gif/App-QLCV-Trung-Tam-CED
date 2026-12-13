@@ -53,10 +53,17 @@ isLoggedIn: false,
                 loginForm: { username: '', password: '', remember: true },
                 loginBusy: false,
                 mustChangePassword: false,
+                _configSnapshot: '',
+                _savedFiltersTick: 0,
+                showMoreWorkFilters: false,
+                dashMobileFilterOpen: false,
+                showMorePersonalFilters: false,
+                tableDensity: (function(){ try { return localStorage.getItem('ced_table_density') === 'compact' ? 'compact' : 'full'; } catch(e) { return 'full'; } })(),
                 loginError: '',
                 currentUserId: 1,
-                boxAutoScrollEnabled: true,
-                focusBoxesCollapsed: (function(){ try { return localStorage.getItem('ced_focus_collapsed') === '1'; } catch(e) { return false; } })(),
+                // Tiêu điểm: mặc định KHÔNG tự cuộn; điện thoại mặc định thu gọn thành 4 ô số
+                boxAutoScrollEnabled: (function(){ try { return localStorage.getItem('ced_focus_autoscroll') === '1'; } catch(e) { return false; } })(),
+                focusBoxesCollapsed: (function(){ try { const v = localStorage.getItem('ced_focus_collapsed'); if (v === '1') return true; if (v === '0') return false; return window.innerWidth < 768; } catch(e) { return false; } })(),
 
                 // Định vị và highlight nhiệm vụ vừa chỉnh sửa
                 lastEditedTaskId: null,
@@ -688,6 +695,22 @@ isLoggedIn: false,
                     return 'Phạm vi: ' + (this.currentUser?.dept || 'Phòng ban');
                 },
 
+                toggleTableDensity() {
+                    this.tableDensity = this.tableDensity === 'compact' ? 'full' : 'compact';
+                    try { localStorage.setItem('ced_table_density', this.tableDensity); } catch(e) {}
+                    this.$nextTick(() => { if (typeof this.updateTopScrollWidths === 'function') this.updateTopScrollWidths(); });
+                },
+
+                // Số tiền lớn hiển thị gọn trên ô tổng (11,15 tỷ đ); số đầy đủ xem khi rê chuột
+                formatMoneyShort(val) {
+                    const n = Number(val) || 0;
+                    const abs = Math.abs(n);
+                    const fmt = (x) => x.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+                    if (abs >= 1e9) return fmt(n / 1e9) + ' tỷ đ';
+                    if (abs >= 1e6) return fmt(n / 1e6) + ' triệu đ';
+                    return n.toLocaleString('vi-VN') + ' đ';
+                },
+
                 get runningWorkTasksCount() {
                     return (this.visibleWorkTasks || []).filter(t => t.status === 'Đang thực hiện').length;
                 },
@@ -1032,6 +1055,7 @@ isLoggedIn: false,
                             this.ensureProjectsLoaded();
                         }
                     });
+                    this.$watch('showConfigModal', (v) => { if (v) this.$nextTick(() => this.takeConfigSnapshot()); else this._configSnapshot = ''; });
                     this.$watch('workCols', () => { setTimeout(() => this.updateTopScrollWidths(), 50); }, { deep: true });
                     this.$watch('personalCols', () => { setTimeout(() => this.updateTopScrollWidths(), 50); }, { deep: true });
                     this.$watch('statsSelectedYear', () => {

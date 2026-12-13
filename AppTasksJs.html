@@ -1958,6 +1958,96 @@ login() {
                     this.personalPagination.currentPage = 1;
                 },
 
+                // ===== BỘ LỌC: NHÃN ĐANG ÁP DỤNG & BỘ LỌC ĐÃ LƯU =====
+                filterChipLabel(key, v) {
+                    const dl = { 'overdue': 'Quá hạn', 'due-soon': 'Sắp đến hạn', 'this-week': 'Hạn trong tuần này', 'next-week': 'Hạn tuần tới', 'this-month': 'Hạn trong tháng này' };
+                    const coord = { host_dept: 'Phòng tôi chủ trì', collab_dept: 'Phòng phối hợp', inter_dept: 'Việc liên phòng', bgd_assigned: 'BGĐ giao', managed_depts: 'Các phòng tôi phụ trách' };
+                    switch (key) {
+                        case 'search': return 'Tìm: "' + v + '"';
+                        case 'deadlineFilter': return dl[v] || v;
+                        case 'coordRole': return coord[v] || v;
+                        case 'levelFilter': return v === '1' ? 'Chỉ Cấp 1' : 'Chỉ Cấp 2';
+                        case 'roleFilter': return v === 'lead' ? 'Tôi chủ trì' : (v === 'collab' ? 'Tôi phối hợp' : v);
+                        case 'groupId': return v === '__none__' ? 'Chưa phân nhóm' : ('Nhóm ' + (this.getTaskGroupLabel ? this.getTaskGroupLabel(v, true) : v));
+                        case 'weightFilter': return 'Trọng số ' + v;
+                        case 'year': return 'Năm ' + v;
+                        case 'month': return 'Tháng ' + v;
+                        case 'week': return 'Tuần ' + v;
+                        case 'onlyWatched': return 'Đang theo dõi';
+                        case 'quickBox': return this.getQuickBoxLabel ? this.getQuickBoxLabel(v) : v;
+                        default: return String(v);
+                    }
+                },
+
+                buildFilterChips(f, keys) {
+                    const chips = [];
+                    keys.forEach(k => {
+                        const v = f[k];
+                        if (k === 'search') { if (String(v || '').trim()) chips.push({ key: k, label: this.filterChipLabel(k, String(v).trim()) }); return; }
+                        if (k === 'onlyWatched') { if (v) chips.push({ key: k, label: this.filterChipLabel(k, v) }); return; }
+                        if (v !== undefined && v !== null && v !== '' && String(v) !== 'all') chips.push({ key: k, label: this.filterChipLabel(k, v) });
+                    });
+                    return chips;
+                },
+
+                get workFilterChips() {
+                    return this.buildFilterChips(this.workFilter || {}, ['search', 'quickBox', 'department', 'person', 'status', 'deadlineFilter', 'coordRole', 'levelFilter', 'groupId', 'workType', 'weightFilter', 'year', 'month', 'week', 'onlyWatched']);
+                },
+
+                get personalFilterChips() {
+                    return this.buildFilterChips(this.personalFilter || {}, ['search', 'roleFilter', 'department', 'status', 'deadlineFilter', 'levelFilter', 'workType', 'weightFilter', 'year', 'month', 'week', 'onlyWatched']);
+                },
+
+                clearWorkFilterKey(k) {
+                    if (k === 'search') this.workFilter.search = '';
+                    else if (k === 'onlyWatched') this.workFilter.onlyWatched = false;
+                    else this.workFilter[k] = 'all';
+                    this.workPagination.currentPage = 1;
+                },
+
+                clearPersonalFilterKey(k) {
+                    if (k === 'search') this.personalFilter.search = '';
+                    else if (k === 'onlyWatched') this.personalFilter.onlyWatched = false;
+                    else this.personalFilter[k] = 'all';
+                    this.personalPagination.currentPage = 1;
+                },
+
+                savedFiltersKey(kind) {
+                    return 'ced_saved_filters_' + kind + '_' + String(this.currentUserId || '');
+                },
+
+                getSavedFilters(kind) {
+                    void this._savedFiltersTick;
+                    try { const arr = JSON.parse(localStorage.getItem(this.savedFiltersKey(kind)) || '[]'); return Array.isArray(arr) ? arr : []; } catch (e) { return []; }
+                },
+
+                saveCurrentFilter(kind) {
+                    const f = kind === 'work' ? this.workFilter : this.personalFilter;
+                    const chips = kind === 'work' ? this.workFilterChips : this.personalFilterChips;
+                    if (chips.length === 0) { this.showToast('Chưa chọn điều kiện lọc nào để lưu.'); return; }
+                    const name = (prompt('Đặt tên cho bộ lọc này:', chips.map(c => c.label).join(', ')) || '').trim();
+                    if (!name) return;
+                    const list = this.getSavedFilters(kind).filter(x => x.name !== name);
+                    list.push({ name: name, f: JSON.parse(JSON.stringify(f)) });
+                    try { localStorage.setItem(this.savedFiltersKey(kind), JSON.stringify(list.slice(-12))); } catch (e) {}
+                    this._savedFiltersTick = (this._savedFiltersTick || 0) + 1;
+                    this.showToast('Đã lưu bộ lọc "' + name + '"');
+                },
+
+                applySavedFilter(kind, idx) {
+                    const item = this.getSavedFilters(kind)[idx];
+                    if (!item) return;
+                    if (kind === 'work') { this.resetWorkFilter(); Object.assign(this.workFilter, item.f || {}); this.workPagination.currentPage = 1; }
+                    else { this.resetPersonalFilter(); Object.assign(this.personalFilter, item.f || {}); this.personalPagination.currentPage = 1; }
+                },
+
+                deleteSavedFilter(kind, idx) {
+                    const list = this.getSavedFilters(kind);
+                    list.splice(idx, 1);
+                    try { localStorage.setItem(this.savedFiltersKey(kind), JSON.stringify(list)); } catch (e) {}
+                    this._savedFiltersTick = (this._savedFiltersTick || 0) + 1;
+                },
+
                 resetPersonalFilter() {
                     this.personalFilter = {
                         search: '',
@@ -4050,6 +4140,31 @@ Bấm Hủy để không xóa.`)) return;
                     this.config.contractTypes = this.config.contractTypes.filter(t => t !== ct);
                 },
 
+                // Theo dõi thay đổi chưa lưu trong Cấu hình hệ thống
+                configSnapshotText() {
+                    const c = this.config || {};
+                    try {
+                        return JSON.stringify([c.staff, c.departments, c.roles, c.workTypes, c.contractPartners, c.contractForms, c.contractTypes]);
+                    } catch (e) { return ''; }
+                },
+
+                takeConfigSnapshot() {
+                    this._configSnapshot = this.configSnapshotText();
+                },
+
+                get configDirty() {
+                    if (!this.showConfigModal || !this._configSnapshot) return false;
+                    return this.configSnapshotText() !== this._configSnapshot;
+                },
+
+                requestCloseConfig(fromOutside) {
+                    if (this.configDirty) {
+                        if (fromOutside) return;
+                        if (!confirm('Có thay đổi trong Cấu hình chưa lưu lên Google Sheets. Đóng mà không lưu?')) return;
+                    }
+                    this.showConfigModal = false;
+                },
+
                 // 6. Lưu cấu hình lên Google Sheets
                 saveSystemConfig() {
                     const self = this;
@@ -4059,8 +4174,9 @@ Bấm Hủy để không xóa.`)) return;
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && res.success) {
+                                    self.takeConfigSnapshot();
                                     alert('Đã lưu cấu hình danh mục và nhân sự lên Google Sheets thành công!');
-                                    self.loadDataFromSheets();
+                                    self.loadDataFromSheets(() => self.takeConfigSnapshot());
                                 } else {
                                     alert('Lưu cấu hình thất bại: ' + (res?.message || 'Có lỗi xảy ra'));
                                 }
