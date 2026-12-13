@@ -2820,8 +2820,10 @@ login() {
                         product: '',
                         issues: '',
                         watchers: [],
-                        checklist: []
+                        checklist: [],
+                        attachments: []
                     };
+                    this.attachDraft = { name: '', url: '' };
                     this.refCodeAutoValue = '';
                     this.autoFillRefCode(false);
                     this.showEditModal = true;
@@ -2835,6 +2837,8 @@ login() {
                     if (this.editForm.assignedBy === undefined) this.editForm.assignedBy = '';
                     if (this.editForm.groupId === undefined) this.editForm.groupId = '';
                     if (this.editForm.refCode === undefined) this.editForm.refCode = '';
+                    if (!Array.isArray(this.editForm.attachments)) this.editForm.attachments = [];
+                    this.attachDraft = { name: '', url: '' };
                     this.refCodeAutoValue = '';
                     if (!Array.isArray(this.editForm.collabDepartments)) this.editForm.collabDepartments = [];
                     this.showEditModal = true;
@@ -2878,7 +2882,133 @@ login() {
                     }
                 },
 
+                // C4: Chọn nhiều & sửa hàng loạt
+                toggleBulkMode() {
+                    this.bulkMode = !this.bulkMode;
+                    this.bulkSelected = {};
+                },
+                isBulkSelected(task) { return !!(task && this.bulkSelected[String(task.id)]); },
+                toggleBulkSelect(task) {
+                    if (!task || !this.canEditTask(task)) return;
+                    const k = String(task.id);
+                    const next = { ...this.bulkSelected };
+                    if (next[k]) delete next[k]; else next[k] = true;
+                    this.bulkSelected = next;
+                },
+                get bulkSelectedTasks() {
+                    const ids = this.bulkSelected || {};
+                    return (this.workTasks || []).filter(t => ids[String(t.id)]);
+                },
+                get bulkSelectedCount() { return Object.keys(this.bulkSelected || {}).length; },
+                get bulkPageEditableRows() {
+                    return (this.displayWorkRows || []).filter(r => this.canEditTask(r.task));
+                },
+                get bulkPageAllSelected() {
+                    const rows = this.bulkPageEditableRows;
+                    return rows.length > 0 && rows.every(r => this.bulkSelected[String(r.task.id)]);
+                },
+                toggleBulkSelectPage() {
+                    const rows = this.bulkPageEditableRows;
+                    const next = { ...this.bulkSelected };
+                    if (this.bulkPageAllSelected) rows.forEach(r => { delete next[String(r.task.id)]; });
+                    else rows.forEach(r => { next[String(r.task.id)] = true; });
+                    this.bulkSelected = next;
+                },
+                selectAllFilteredForBulk() {
+                    const next = {};
+                    (this.filteredWorkTasks || []).forEach(t => { if (this.canEditTask(t)) next[String(t.id)] = true; });
+                    this.bulkSelected = next;
+                },
+                get bulkLeadOptions() {
+                    const depts = Array.from(new Set(this.bulkSelectedTasks.map(t => String(t.department || ''))));
+                    if (depts.length === 1 && typeof this.getSortedLeadOptionsForDept === 'function') return this.getSortedLeadOptionsForDept(depts[0]);
+                    return (this.config.staff || []).filter(p => p && p.name).map(p => ({ id: p.id || p.name, name: p.name, role: p.role || '', dept: p.dept || '' }));
+                },
+                openBulkModal() {
+                    if (this.bulkSelectedCount === 0) return this.showToast('Chưa chọn nhiệm vụ nào');
+                    this.bulkForm = { status: '', deadline: '', lead: '', groupId: '__keep__', priority: '' };
+                    this.showBulkModal = true;
+                },
+                submitBulkUpdate() {
+                    const f = this.bulkForm || {};
+                    const changes = {};
+                    if (f.status) changes.status = f.status;
+                    if (f.deadline) changes.deadline = f.deadline;
+                    if (f.lead) changes.lead = f.lead;
+                    if (f.groupId !== '__keep__') changes.groupId = f.groupId;
+                    if (f.priority) changes.priority = f.priority;
+                    if (Object.keys(changes).length === 0) return alert('Chọn ít nhất một nội dung cần thay đổi.');
+                    const ids = Object.keys(this.bulkSelected || {});
+                    if (!confirm('Áp dụng thay đổi cho ' + ids.length + ' nhiệm vụ đã chọn?')) return;
+                    const self = this;
+                    self.bulkBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.bulkBusy = false;
+                            if (!res || !res.success) return alert((res && res.message) || 'Không thể cập nhật!');
+                            const map = new Map((res.updated || []).map(u => [String(u.id), u]));
+                            const logs = [];
+                            const list = (self.workTasks || []).map(t => {
+                                const u = map.get(String(t.id));
+                                if (!u) return t;
+                                logs.push(u.logEntry);
+                                const { logEntry, ...fields } = u;
+                                return { ...t, ...fields, history: [logEntry, ...(Array.isArray(t.history) ? t.history : [])] };
+                            });
+                            self.workTasks = self._sortWorkTasksDefault(list);
+                            if (!Array.isArray(self.systemActionLogs)) self.systemActionLogs = [];
+                            logs.forEach(l => self.systemActionLogs.unshift(l));
+                            if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                            self.showBulkModal = false;
+                            self.bulkSelected = {};
+                            const skipped = (res.skipped || []).length;
+                            self.showToast('Đã cập nhật ' + (res.updated || []).length + ' nhiệm vụ' + (skipped ? ', bỏ qua ' + skipped + ' việc không có quyền sửa' : ''));
+                        })
+                        .withFailureHandler(function(err) {
+                            self.bulkBusy = false;
+                            alert('Lỗi khi sửa hàng loạt: ' + (err?.message || err));
+                        })
+                        .bulkUpdateTasksInSheet(ids, changes, self.currentUser);
+                },
+
+                // C2: Tài liệu đính kèm dạng đường dẫn (Google Drive, Docs, ...)
+                addAttachmentToForm() {
+                    const d = this.attachDraft || {};
+                    let url = String(d.url || '').trim();
+                    if (!url) return;
+                    if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+                    if (/\s/.test(url)) return alert('Đường dẫn không hợp lệ!');
+                    if (!Array.isArray(this.editForm.attachments)) this.editForm.attachments = [];
+                    if (this.editForm.attachments.length >= 20) return alert('Mỗi nhiệm vụ đính kèm tối đa 20 đường dẫn.');
+                    if (this.editForm.attachments.some(a => a.url === url)) return alert('Đường dẫn này đã có trong danh sách.');
+                    this.editForm.attachments.push({ name: String(d.name || '').trim(), url: url });
+                    this.attachDraft = { name: '', url: '' };
+                },
+                removeAttachmentFromForm(idx) {
+                    if (Array.isArray(this.editForm.attachments)) this.editForm.attachments.splice(idx, 1);
+                },
+                attachmentLabel(a) {
+                    if (!a) return '';
+                    if (a.name) return a.name;
+                    const u = String(a.url || '');
+                    if (/docs\.google\.com\/document/i.test(u)) return 'Google Docs';
+                    if (/docs\.google\.com\/spreadsheets/i.test(u)) return 'Google Sheets';
+                    if (/docs\.google\.com\/presentation/i.test(u)) return 'Google Slides';
+                    if (/drive\.google\.com/i.test(u)) return 'Google Drive';
+                    return u.replace(/^https?:\/\//i, '').slice(0, 40);
+                },
+                attachmentIcon(a) {
+                    const u = String((a && a.url) || '');
+                    if (/document|\.docx?(\?|$)/i.test(u)) return 'fa-file-word text-blue-600';
+                    if (/spreadsheets|\.xlsx?(\?|$)/i.test(u)) return 'fa-file-excel text-emerald-600';
+                    if (/presentation|\.pptx?(\?|$)/i.test(u)) return 'fa-file-powerpoint text-orange-600';
+                    if (/\.pdf(\?|$)/i.test(u)) return 'fa-file-pdf text-rose-600';
+                    if (/drive\.google\.com/i.test(u)) return 'fa-brands fa-google-drive text-amber-500';
+                    return 'fa-link text-slate-500';
+                },
+
                 saveEditTask() {
+                    if (this.attachDraft && String(this.attachDraft.url || '').trim()) this.addAttachmentToForm();
                     if (!this.editForm.title || !this.editForm.title.trim()) return alert('Vui lòng nhập tên công việc / nhiệm vụ!');
                     if (this.editForm.isSubtask && !this.editForm.parentId) {
                         return alert('Vui lòng chọn nhiệm vụ Cấp 1 trực thuộc cho nhiệm vụ Cấp 2 này!');
@@ -4524,6 +4654,14 @@ Bấm Hủy để không xóa.`)) return;
                         return rows;
                     }
 
+                    if (mode === 'selected') {
+                        const sel = this.bulkSelected || {};
+                        return this.sortTasksByPriorityAndDeadline(allTasks.filter(t => sel[String(t.id)])).map((t, idx) => {
+                            const parent = t.parentId ? taskMap.get(String(t.parentId)) : null;
+                            return { stt: String(idx + 1), parentTitle: parent ? (parent.title || '') : '', task: t };
+                        });
+                    }
+
                     // mode === 'filtered': xuất đủ tất cả các trang đang lọc, kèm đầy đủ Cấp 2 khi đang xem tất cả cấp
                     const filteredList = this.filteredWorkTasks || [];
                     const levelMode = this.workFilter?.levelFilter || 'all';
@@ -4637,6 +4775,7 @@ Bấm Hủy để không xóa.`)) return;
                                 "Tiến độ Checklist": this.formatTaskChecklistSummary(t),
                                 "Kết quả, tiến độ": t.result || '',
                                 "Sản phẩm": t.product || '',
+                                "Tài liệu đính kèm": Array.isArray(t.attachments) ? t.attachments.map(a => (a.name ? a.name + ': ' : '') + a.url).join('\n') : '',
                                 "Khó khăn vướng mắc": t.issues || '',
                                 "Ý kiến chỉ đạo": (this.getVisibleDirectionsForTask(t).length > 0) ? this.getVisibleDirectionsForTask(t).map(d => d.author + ': ' + d.text).join('; ') : ''
                             };

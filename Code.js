@@ -386,6 +386,10 @@ function fetchCoreAppData(forceRefresh) {
         // Nhóm nhiệm vụ (Cột Z - 26) & Mã mục QĐ (Cột AA - 27)
         obj.groupId = String(row[25] !== undefined && row[25] !== null ? row[25] : (obj.group_id || '')).trim();
         obj.refCode = String(row[26] !== undefined && row[26] !== null ? row[26] : (obj.ref_code || '')).trim();
+        // Tài liệu đính kèm dạng đường dẫn (Cột AB - 28)
+        obj.attachments = parseTaskAttachments_(row[27]);
+        // Gia hạn: hạn gốc, số lần gia hạn, các đề nghị (Cột AC - 29)
+        obj.deadlineExt = extParse_(row[28]);
 
         obj.history = [];
         tasks.push(obj);
