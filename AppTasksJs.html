@@ -2882,6 +2882,106 @@ login() {
                     }
                 },
 
+                // C3: Gia hạn nhiệm vụ (Trưởng phòng chủ trì duyệt; việc BGĐ giao thì BGĐ duyệt)
+                getExt(task) {
+                    const e = task && task.deadlineExt;
+                    return (e && typeof e === 'object') ? e : { original: '', count: 0, requests: [] };
+                },
+                getPendingExt(task) {
+                    return (this.getExt(task).requests || []).find(r => r.state === 'pending') || null;
+                },
+                isTaskAssignedByBgd(task) {
+                    return !!(task && !task.parentId && task.assignedBy && this.isDirectionRoleBgd(this.getStaffRoleByName(task.assignedBy)));
+                },
+                canApproveExtension(task) {
+                    if (!task || !this.currentUser) return false;
+                    if (this.isAdmin() || this.isDirectorate()) return true;
+                    if (this.isTaskAssignedByBgd(task)) return false;
+                    const role = String(this.currentUser.role || '').trim();
+                    return (role === 'Trưởng phòng' || role === 'Chánh Văn phòng') && this.isHostDeptForTask(task);
+                },
+                canRequestExtension(task) {
+                    return !!task && this.canEditTask(task) && !['Đã hoàn thành', 'Hủy'].includes(task.status) && !this.getPendingExt(task);
+                },
+                extApproverLabel(task) {
+                    return this.isTaskAssignedByBgd(task) ? 'Ban Giám đốc' : 'Trưởng phòng chủ trì';
+                },
+                canChangeDeadlineInForm() {
+                    if (!this.editForm || !this.editForm.id) return true;
+                    const orig = (this.workTasks || []).find(t => String(t.id) === String(this.editForm.id));
+                    return !orig || this.canApproveExtension(orig);
+                },
+                get extTask() {
+                    return (this.workTasks || []).find(t => String(t.id) === String(this.extTaskId)) || null;
+                },
+                get pendingExtForMe() {
+                    return (this.visibleWorkTasks || this.workTasks || []).filter(t => this.getPendingExt(t) && this.canApproveExtension(t));
+                },
+                extDelayDays(task) {
+                    const e = this.getExt(task);
+                    if (!e.original) return 0;
+                    const end = (task.status === 'Đã hoàn thành' && task.actualDate) ? task.actualDate : (task.deadline || '');
+                    const a = Date.parse(e.original), b = Date.parse(end);
+                    if (isNaN(a) || isNaN(b)) return 0;
+                    return Math.max(0, Math.round((b - a) / 86400000));
+                },
+                openExtModal(task) {
+                    if (!task) return;
+                    this.extTaskId = String(task.id);
+                    const cur = String(task.deadline || '');
+                    let sug = '';
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(cur)) { const d = new Date(cur); d.setDate(d.getDate() + 7); sug = d.toISOString().slice(0, 10); }
+                    this.extForm = { newDeadline: sug, reason: '', note: '' };
+                    this.showExtPendingList = false;
+                    this.showExtModal = true;
+                },
+                _applyExtResult(res) {
+                    const list = (this.workTasks || []).map(t => {
+                        if (String(t.id) !== String(res.taskId)) return t;
+                        const upd = { ...t, deadlineExt: res.deadlineExt };
+                        if (res.deadline !== undefined) upd.deadline = res.deadline;
+                        if (res.logEntry) upd.history = [res.logEntry, ...(Array.isArray(t.history) ? t.history : [])];
+                        return upd;
+                    });
+                    this.workTasks = this._sortWorkTasksDefault(list);
+                    if (res.logEntry) { if (!Array.isArray(this.systemActionLogs)) this.systemActionLogs = []; this.systemActionLogs.unshift(res.logEntry); }
+                    if (typeof this.persistCoreCacheToLocal === 'function') this.persistCoreCacheToLocal();
+                },
+                submitExtRequest() {
+                    const t = this.extTask; if (!t) return;
+                    const f = this.extForm;
+                    if (!f.newDeadline) return alert('Chọn hạn mới!');
+                    if (t.deadline && f.newDeadline <= t.deadline) return alert('Hạn mới phải sau hạn hiện tại.');
+                    if (!String(f.reason || '').trim()) return alert('Vui lòng nêu lý do gia hạn!');
+                    const self = this; self.extBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.extBusy = false;
+                            if (!res || !res.success) return alert((res && res.message) || 'Không gửi được đề nghị!');
+                            self._applyExtResult(res);
+                            self.showExtModal = false;
+                            self.showToast('Đã gửi đề nghị gia hạn, chờ ' + self.extApproverLabel(t) + ' duyệt');
+                        })
+                        .withFailureHandler(function(err) { self.extBusy = false; alert('Lỗi: ' + (err?.message || err)); })
+                        .requestDeadlineExtension(t.id, f.newDeadline, f.reason, self.currentUser);
+                },
+                decideExt(approve) {
+                    const t = this.extTask; const req = t && this.getPendingExt(t);
+                    if (!req) return;
+                    if (!approve && !String(this.extForm.note || '').trim()) return alert('Vui lòng ghi ý kiến khi không duyệt.');
+                    const self = this; self.extBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.extBusy = false;
+                            if (!res || !res.success) return alert((res && res.message) || 'Không thực hiện được!');
+                            self._applyExtResult(res);
+                            self.showExtModal = false;
+                            self.showToast(approve ? 'Đã duyệt gia hạn' : 'Đã từ chối gia hạn');
+                        })
+                        .withFailureHandler(function(err) { self.extBusy = false; alert('Lỗi: ' + (err?.message || err)); })
+                        .decideDeadlineExtension(t.id, req.id, !!approve, self.extForm.note || '', self.currentUser);
+                },
+
                 // C4: Chọn nhiều & sửa hàng loạt
                 toggleBulkMode() {
                     this.bulkMode = !this.bulkMode;
@@ -4771,6 +4871,9 @@ Bấm Hủy để không xóa.`)) return;
                                 "Trọng số": this.formatExportNumber(t.weight || 3),
                                 "Hạn hoàn thành": this.formatDateDisplay(t.deadline) || 'Không có hạn',
                                 "Ngày hoàn thành thực tế": this.formatDateDisplay(t.actualDate) || '',
+                                "Hạn gốc": this.formatDateDisplay(this.getExt(t).original) || '',
+                                "Số lần gia hạn": this.getExt(t).count || 0,
+                                "Trễ so với hạn gốc (ngày)": this.extDelayDays(t) || '',
                                 "Trạng thái": t.status || '',
                                 "Tiến độ Checklist": this.formatTaskChecklistSummary(t),
                                 "Kết quả, tiến độ": t.result || '',

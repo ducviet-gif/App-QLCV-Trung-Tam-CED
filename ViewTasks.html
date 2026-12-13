@@ -809,6 +809,9 @@
                         </div>
 
 
+                        <button type="button" x-show="pendingExtForMe.length > 0" x-cloak @click="showExtPendingList = true" class="w-full mb-2 flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-bold text-left">
+                            <i class="fa-regular fa-clock"></i><span x-text="'Có ' + pendingExtForMe.length + ' đề nghị gia hạn chờ bạn duyệt'"></span><i class="fa-solid fa-chevron-right ml-auto text-[10px]"></i>
+                        </button>
                         <div x-show="bulkMode" x-cloak class="sticky top-0 z-40 flex flex-wrap items-center gap-2 px-3 py-2 bg-indigo-600 text-white text-xs rounded-lg shadow-md mb-2">
                             <span class="font-bold"><i class="fa-solid fa-list-check mr-1"></i>Đã chọn <span x-text="bulkSelectedCount"></span> việc</span>
                             <button type="button" @click="selectAllFilteredForBulk()" class="px-2 py-1 rounded bg-white/15 hover:bg-white/25 font-semibold" title="Chọn mọi việc đang lọc mà bạn được sửa">Chọn tất cả đang lọc</button>
@@ -899,7 +902,12 @@
                                             </td>
 
                                             <!-- 4. HẠN HOÀN THÀNH -->
-                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="getDeadlineClass(row.task)" :title="isDeadlinePassed(row.task) ? 'Đã quá hạn' : ''" x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></td>
+                                            <td x-show="workCols.deadline" class="p-2.5 border-r border-slate-200 text-center align-top font-semibold" :class="getDeadlineClass(row.task)" :title="isDeadlinePassed(row.task) ? 'Đã quá hạn' : ''">
+                                                <div x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></div>
+                                                <template x-if="getPendingExt(row.task)"><button type="button" @click.stop="openExtModal(row.task)" class="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-800 px-1 py-0.5 text-[9px] font-bold" title="Có đề nghị gia hạn chờ duyệt"><i class="fa-regular fa-clock"></i>Chờ duyệt</button></template>
+                                                <template x-if="!getPendingExt(row.task) && getExt(row.task).count > 0"><button type="button" @click.stop="openExtModal(row.task)" class="mt-1 block mx-auto text-[9px] font-semibold text-slate-500 hover:underline" :title="'Hạn gốc ' + formatDateDisplay(getExt(row.task).original)" x-text="'Gia hạn ' + getExt(row.task).count + ' lần'"></button></template>
+                                                <template x-if="!getPendingExt(row.task) && !getExt(row.task).count && canRequestExtension(row.task) && !canApproveExtension(row.task)"><button type="button" @click.stop="openExtModal(row.task)" class="mt-1 hidden group-hover:block mx-auto text-[9px] font-semibold text-amber-700 hover:underline">Xin gia hạn</button></template>
+                                            </td>
 
                                             <!-- 5. TRẠNG THÁI -->
                                             <td x-show="workCols.status" class="p-2.5 border-r border-slate-200 text-center align-top">
@@ -1445,7 +1453,12 @@
                                                 :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100' : 'bg-white group-hover:bg-teal-50'">
                                                 <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold leading-snug cell-text-wrap" :class="task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="task.title"></div>
                                             </td>
-                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center align-top font-semibold" :class="getDeadlineClass(task)" :title="isDeadlinePassed(task) ? 'Đã quá hạn' : ''" x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></td>
+                                            <td x-show="personalCols.deadline" class="p-2.5 border-r text-center align-top font-semibold" :class="getDeadlineClass(task)" :title="isDeadlinePassed(task) ? 'Đã quá hạn' : ''">
+                                                <div x-text="formatDateDisplay(task.deadline) || 'Không có hạn'"></div>
+                                                <template x-if="getPendingExt(task)"><button type="button" @click.stop="openExtModal(task)" class="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 border border-amber-300 text-amber-800 px-1 py-0.5 text-[9px] font-bold"><i class="fa-regular fa-clock"></i>Chờ duyệt</button></template>
+                                                <template x-if="!getPendingExt(task) && getExt(task).count > 0"><button type="button" @click.stop="openExtModal(task)" class="mt-1 block mx-auto text-[9px] font-semibold text-slate-500 hover:underline" x-text="'Gia hạn ' + getExt(task).count + ' lần'"></button></template>
+                                                <template x-if="!getPendingExt(task) && !getExt(task).count && canRequestExtension(task) && !canApproveExtension(task) && (isTaskOverdue(task) || isTaskDueSoon(task))"><button type="button" @click.stop="openExtModal(task)" class="mt-1 block mx-auto text-[9px] font-semibold text-amber-700 hover:underline">Xin gia hạn</button></template>
+                                            </td>
                                             <td x-show="personalCols.status" class="p-2.5 border-r text-center align-top">
                                                 <span class="badge-fixed min-w-[90px] px-2 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
                                             </td>
