@@ -1,0 +1,538 @@
+<!-- =====================================================================
+     BỘ CHỌN NGÀY CED (CED Date Picker)
+     - Tự thay mọi <input type="date"> trong ứng dụng bằng ô hiển thị dd/mm/yyyy
+       + bảng lịch bật lên (lùi/tới tháng, năm; lưới chọn tháng, lưới chọn năm;
+       nút nhanh Hôm nay / +7 ngày / Cuối tháng / Xóa).
+     - Ô gốc vẫn giữ nguyên (ẩn đi) nên x-model / :value / @change của Alpine
+       chạy như cũ và dữ liệu lưu vẫn là yyyy-mm-dd.
+     - Màu nhấn theo chủ đề màu đang chọn, tự đổi theo chế độ tối,
+       trên điện thoại hiện dạng tấm trượt từ dưới lên.
+     ===================================================================== -->
+<style>
+    .ced-dp-src { display: none !important; }
+    .ced-dp-wrap { position: relative; display: inline-block; vertical-align: middle; }
+    .ced-dp-wrap.ced-dp-block { display: block; width: 100%; }
+    .ced-dp-wrap > .ced-dp-input { padding-right: 2rem !important; cursor: pointer; }
+    .ced-dp-wrap:not(.ced-dp-block) > .ced-dp-input { width: 8.6em; }
+    .ced-dp-wrap > .ced-dp-input.ced-dp-invalid {
+        border-color: #e11d48 !important;
+        box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.25) !important;
+        color: #e11d48 !important;
+    }
+    .ced-dp-icon {
+        position: absolute; right: 0.55rem; top: 50%; transform: translateY(-50%);
+        font-size: 0.8rem; color: #94a3b8; pointer-events: none; transition: color .15s;
+    }
+    .ced-dp-wrap:hover .ced-dp-icon, .ced-dp-wrap.ced-dp-active .ced-dp-icon { color: var(--dp-accent, #4f46e5); }
+
+    /* ---------- Bảng lịch ---------- */
+    .ced-dp-backdrop {
+        position: fixed; inset: 0; z-index: 9998; background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(2px); opacity: 0; transition: opacity .18s ease;
+    }
+    .ced-dp-backdrop.ced-dp-show { opacity: 1; }
+    .ced-dp-pop {
+        --dp-accent: #4f46e5;
+        --dp-accent-soft: rgba(79, 70, 229, 0.12);
+        position: fixed; z-index: 9999; width: 292px;
+        background: #ffffff; color: #1e293b;
+        border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 18px;
+        box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35), 0 8px 16px -8px rgba(15, 23, 42, 0.18);
+        padding: 12px; font-family: inherit; font-size: 13px; user-select: none;
+        opacity: 0; transform: translateY(-6px) scale(0.98); transform-origin: top center;
+        transition: opacity .16s ease, transform .16s ease;
+    }
+    .ced-dp-pop.ced-dp-show { opacity: 1; transform: none; }
+    .ced-dp-pop.ced-dp-sheet {
+        left: 0 !important; right: 0; bottom: 0; top: auto !important; width: auto;
+        border-radius: 22px 22px 0 0; padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        transform: translateY(100%); font-size: 15px;
+    }
+    .ced-dp-pop.ced-dp-sheet.ced-dp-show { transform: none; }
+    .ced-dp-grabber { display: none; width: 42px; height: 5px; border-radius: 99px; background: #cbd5e1; margin: 2px auto 10px; }
+    .ced-dp-sheet .ced-dp-grabber { display: block; }
+
+    .ced-dp-head {
+        display: flex; align-items: center; gap: 2px; margin: -2px -2px 8px;
+        padding: 6px; border-radius: 13px;
+        background: linear-gradient(135deg, var(--dp-accent) 0%, var(--dp-accent-2, var(--dp-accent)) 100%);
+        color: #fff; box-shadow: 0 6px 14px -6px var(--dp-accent);
+    }
+    .ced-dp-nav {
+        width: 30px; height: 30px; border-radius: 9px; border: 0; background: transparent; color: rgba(255,255,255,.92);
+        display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px;
+        transition: background .12s;
+    }
+    .ced-dp-nav:hover { background: rgba(255,255,255,.18); }
+    .ced-dp-title {
+        flex: 1; border: 0; background: transparent; color: #fff; font-weight: 800; font-size: 14px;
+        cursor: pointer; border-radius: 9px; height: 30px; letter-spacing: .01em;
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .ced-dp-title:hover { background: rgba(255,255,255,.18); }
+    .ced-dp-title i { font-size: 10px; opacity: .8; }
+    .ced-dp-sheet .ced-dp-nav, .ced-dp-sheet .ced-dp-title { height: 38px; }
+    .ced-dp-sheet .ced-dp-nav { width: 38px; font-size: 14px; }
+    .ced-dp-sheet .ced-dp-title { font-size: 16px; }
+
+    .ced-dp-grid { display: grid; gap: 2px; }
+    .ced-dp-days { grid-template-columns: repeat(7, 1fr); }
+    .ced-dp-wd { text-align: center; font-size: 10.5px; font-weight: 800; color: #94a3b8; padding: 4px 0 6px; text-transform: uppercase; }
+    .ced-dp-wd.ced-dp-we { color: #f43f5e; opacity: .75; }
+    .ced-dp-cell {
+        border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 10px;
+        height: 34px; font-weight: 600; font-size: 12.5px; position: relative;
+        transition: background .12s, color .12s, transform .08s;
+    }
+    .ced-dp-sheet .ced-dp-cell { height: 44px; font-size: 15px; }
+    .ced-dp-cell:hover { background: var(--dp-accent-soft); color: var(--dp-accent); }
+    .ced-dp-cell:active { transform: scale(0.94); }
+    .ced-dp-cell.ced-dp-out { color: #cbd5e1; font-weight: 500; }
+    .ced-dp-cell.ced-dp-we:not(.ced-dp-out):not(.ced-dp-sel) { color: #e11d48; }
+    .ced-dp-cell.ced-dp-today:not(.ced-dp-sel) { box-shadow: inset 0 0 0 1.5px var(--dp-accent); color: var(--dp-accent); font-weight: 800; }
+    .ced-dp-cell.ced-dp-focus:not(.ced-dp-sel) { background: var(--dp-accent-soft); }
+    .ced-dp-cell.ced-dp-sel {
+        background: linear-gradient(135deg, var(--dp-accent) 0%, var(--dp-accent-2, var(--dp-accent)) 100%);
+        color: #fff; font-weight: 800; box-shadow: 0 6px 12px -5px var(--dp-accent);
+    }
+    .ced-dp-months, .ced-dp-years { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 0; }
+    .ced-dp-months .ced-dp-cell, .ced-dp-years .ced-dp-cell { height: 46px; font-size: 13px; }
+    .ced-dp-sheet .ced-dp-months .ced-dp-cell, .ced-dp-sheet .ced-dp-years .ced-dp-cell { height: 54px; font-size: 15px; }
+
+    .ced-dp-foot { display: flex; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(148,163,184,.4); }
+    .ced-dp-quick {
+        flex: 1; border: 1px solid rgba(148,163,184,.35); background: #f8fafc; color: #334155; cursor: pointer;
+        border-radius: 9px; font-size: 11px; font-weight: 700; padding: 6px 2px; white-space: nowrap;
+        transition: background .12s, color .12s, border-color .12s;
+    }
+    .ced-dp-sheet .ced-dp-quick { font-size: 13px; padding: 10px 2px; }
+    .ced-dp-quick:hover { border-color: var(--dp-accent); color: var(--dp-accent); background: var(--dp-accent-soft); }
+    .ced-dp-quick.ced-dp-clear { color: #e11d48; flex: 0.8; }
+    .ced-dp-quick.ced-dp-clear:hover { border-color: #e11d48; background: rgba(225,29,72,.08); }
+
+    /* ---------- Chế độ tối ---------- */
+    body.dark-mode .ced-dp-pop {
+        background: linear-gradient(180deg, #172238 0%, #111a2c 100%); color: #e2e8f0;
+        border-color: #2c3a52; box-shadow: 0 24px 48px -12px rgba(0,0,0,.75), 0 0 0 1px rgba(51,65,85,.5);
+    }
+    body.dark-mode .ced-dp-cell.ced-dp-out { color: #475569; }
+    body.dark-mode .ced-dp-cell.ced-dp-we:not(.ced-dp-out):not(.ced-dp-sel) { color: #fb7185; }
+    body.dark-mode .ced-dp-cell:hover, body.dark-mode .ced-dp-cell.ced-dp-focus:not(.ced-dp-sel) { background: rgba(148,163,184,.14); color: #fff; }
+    body.dark-mode .ced-dp-cell.ced-dp-today:not(.ced-dp-sel) { color: #c7d2fe; box-shadow: inset 0 0 0 1.5px #a5b4fc; }
+    body.dark-mode .ced-dp-quick { background: #1c2940; border-color: #33425c; color: #cbd5e1; }
+    body.dark-mode .ced-dp-quick:hover { color: #fff; background: rgba(148,163,184,.16); border-color: #64748b; }
+    body.dark-mode .ced-dp-quick.ced-dp-clear { color: #fb7185; }
+    body.dark-mode .ced-dp-grabber { background: #475569; }
+    body.dark-mode .ced-dp-foot { border-top-color: #33425c; }
+</style>
+
+<script>
+(function () {
+    'use strict';
+    if (window.CedDatePicker) return;
+
+    var MONTHS = ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6',
+                  'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'];
+    var WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    // Màu nhấn theo chủ đề màu của ứng dụng (khóa = themes trong AppCommonJs)
+    var THEME_ACCENT = {
+        indigo:   ['#4f46e5', '#6366f1'], emerald: ['#059669', '#10b981'], burgundy: ['#be123c', '#e11d48'],
+        slate:    ['#334155', '#475569'], ocean:   ['#0284c7', '#0ea5e9'], purple:   ['#9333ea', '#a855f7'],
+        teal:     ['#0d9488', '#14b8a6'], amber:   ['#d97706', '#f59e0b'], forest:   ['#15803d', '#22c55e'],
+        rose:     ['#c026d3', '#d946ef']
+    };
+    var valueDesc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function toIso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+    function fromIso(s) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').trim());
+        if (!m) return null;
+        var d = new Date(+m[1], +m[2] - 1, +m[3]);
+        return (d.getMonth() === +m[2] - 1) ? d : null;
+    }
+    function toDisplay(iso) {
+        var d = fromIso(iso);
+        return d ? pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() : '';
+    }
+    // Nhận: 25/12/2026, 25-12-2026, 25.12.26, 25122026, 2026-12-25
+    function parseTyped(text) {
+        var s = String(text || '').trim();
+        if (!s) return '';
+        var iso = fromIso(s);
+        if (iso) return toIso(iso);
+        var m = /^(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2}|\d{4})$/.exec(s) || /^(\d{2})(\d{2})(\d{4}|\d{2})$/.exec(s);
+        if (!m) return null;
+        var y = +m[3]; if (m[3].length === 2) y += 2000;
+        var d = new Date(y, +m[2] - 1, +m[1]);
+        if (d.getFullYear() !== y || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[1]) return null;
+        return toIso(d);
+    }
+    function today() { var t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); }
+    function sameDay(a, b) { return a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+    function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+    function addMonths(d, n) {
+        var last = new Date(d.getFullYear(), d.getMonth() + n + 1, 0).getDate();
+        return new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), last));
+    }
+    function clampDate(y, m, d) { return new Date(y, m, Math.min(d, new Date(y, m + 1, 0).getDate())); }
+    function isSheetMode() { return window.matchMedia && window.matchMedia('(max-width: 639px)').matches; }
+    function isTouch() { return window.matchMedia && window.matchMedia('(pointer: coarse)').matches; }
+
+    function currentAccent() {
+        var key = 'indigo';
+        try {
+            if (window.Alpine && typeof window.Alpine.$data === 'function') {
+                var data = window.Alpine.$data(document.body);
+                if (data && data.currentTheme) key = data.currentTheme;
+            }
+        } catch (e) {}
+        return THEME_ACCENT[key] || THEME_ACCENT.indigo;
+    }
+    function hexToRgba(hex, a) {
+        var h = hex.replace('#', '');
+        return 'rgba(' + parseInt(h.substr(0, 2), 16) + ',' + parseInt(h.substr(2, 2), 16) + ',' + parseInt(h.substr(4, 2), 16) + ',' + a + ')';
+    }
+
+    // ==================== GẮN VÀO TỪNG Ô NGÀY ====================
+    function enhance(src) {
+        if (src._cedDp) return;
+        var wrap = document.createElement('span');
+        var vis = document.createElement('input');
+        var icon = document.createElement('i');
+        var full = /(^|\s)w-full(\s|$)/.test(src.className);
+
+        wrap.className = 'ced-dp-wrap' + (full ? ' ced-dp-block' : '');
+        vis.type = 'text';
+        vis.className = (src.className || '') + ' ced-dp-input';
+        vis.placeholder = 'dd/mm/yyyy';
+        vis.autocomplete = 'off';
+        vis.setAttribute('inputmode', 'numeric');
+        vis.title = src.title || 'Bấm để chọn ngày (hoặc gõ dd/mm/yyyy)';
+        if (isTouch()) vis.readOnly = true; // điện thoại: chạm là mở lịch, không bật bàn phím
+        icon.className = 'fa-regular fa-calendar ced-dp-icon';
+        wrap.appendChild(vis);
+        wrap.appendChild(icon);
+
+        var state = { src: src, vis: vis, wrap: wrap };
+        src._cedDp = state;
+        src.classList.add('ced-dp-src');
+        src.setAttribute('tabindex', '-1');
+        src.parentNode.insertBefore(wrap, src.nextSibling);
+
+        // Khi Alpine (x-model / :value) gán giá trị -> cập nhật ô hiển thị
+        Object.defineProperty(src, 'value', {
+            configurable: true,
+            get: function () { return valueDesc.get.call(this); },
+            set: function (v) { valueDesc.set.call(this, v); syncDisplay(state); }
+        });
+        syncDisplay(state);
+
+        vis.addEventListener('click', function () { if (!src.disabled) Picker.open(state); });
+        vis.addEventListener('focus', function () { if (!src.disabled && !isTouch()) Picker.open(state); });
+        vis.addEventListener('input', function () {
+            var iso = parseTyped(vis.value);
+            vis.classList.toggle('ced-dp-invalid', iso === null);
+            if (iso !== null && iso !== '' && Picker.state === state) Picker.jumpTo(fromIso(iso));
+        });
+        vis.addEventListener('keydown', function (e) { Picker.onKey(e, state); });
+        vis.addEventListener('blur', function () {
+            setTimeout(function () {
+                if (Picker.state === state && Picker.pop && Picker.pop.contains(document.activeElement)) return;
+                commitTyped(state);
+            }, 120);
+        });
+    }
+
+    function syncDisplay(state) {
+        var iso = valueDesc.get.call(state.src);
+        if (document.activeElement !== state.vis || !state.vis.classList.contains('ced-dp-invalid')) {
+            state.vis.value = toDisplay(iso);
+            state.vis.classList.remove('ced-dp-invalid');
+        }
+        state.vis.disabled = !!state.src.disabled;
+    }
+
+    function commitTyped(state) {
+        var iso = parseTyped(state.vis.value);
+        if (iso === null) { // gõ sai -> giữ đỏ 1 lúc rồi trả lại giá trị cũ
+            setTimeout(function () {
+                state.vis.classList.remove('ced-dp-invalid');
+                state.vis.value = toDisplay(valueDesc.get.call(state.src));
+            }, 900);
+            return;
+        }
+        setValue(state, iso);
+    }
+
+    function setValue(state, iso) {
+        var old = valueDesc.get.call(state.src);
+        state.vis.classList.remove('ced-dp-invalid');
+        if (old === iso) { state.vis.value = toDisplay(iso); return; }
+        state.src.value = iso; // gọi setter -> cập nhật hiển thị
+        state.src.dispatchEvent(new Event('input', { bubbles: true }));
+        state.src.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    // ==================== BẢNG LỊCH DÙNG CHUNG ====================
+    var Picker = {
+        pop: null, backdrop: null, state: null, view: 'days', cursor: null, yearBase: 0,
+
+        build: function () {
+            var pop = document.createElement('div');
+            pop.className = 'ced-dp-pop';
+            pop.setAttribute('role', 'dialog');
+            pop.addEventListener('mousedown', function (e) { e.preventDefault(); }); // giữ focus ở ô nhập
+            // Chặn click lan ra ngoài để các modal (@click.away) không tự đóng khi chọn ngày
+            pop.addEventListener('click', function (e) { e.stopPropagation(); Picker.onClick(e); });
+            this.pop = pop;
+        },
+
+        open: function (state) {
+            if (!this.pop) this.build();
+            if (this.state === state && this.pop.isConnected) return;
+            if (this.state) this.close(true);
+            this.state = state;
+            var sel = fromIso(valueDesc.get.call(state.src));
+            this.cursor = sel || today();
+            this.view = 'days';
+            var acc = currentAccent();
+            this.pop.style.setProperty('--dp-accent', acc[0]);
+            this.pop.style.setProperty('--dp-accent-2', acc[1]);
+            this.pop.style.setProperty('--dp-accent-soft', hexToRgba(acc[0], 0.12));
+            state.wrap.style.setProperty('--dp-accent', acc[0]);
+            state.wrap.classList.add('ced-dp-active');
+
+            var sheet = isSheetMode();
+            this.pop.classList.toggle('ced-dp-sheet', sheet);
+            this.pop.classList.remove('ced-dp-show');
+            if (sheet) {
+                if (!this.backdrop) {
+                    this.backdrop = document.createElement('div');
+                    this.backdrop.className = 'ced-dp-backdrop';
+                    this.backdrop.addEventListener('click', function (e) { e.stopPropagation(); Picker.close(); });
+                }
+                document.body.appendChild(this.backdrop);
+            }
+            document.body.appendChild(this.pop);
+            this.render();
+            this.position();
+            var self = this;
+            requestAnimationFrame(function () {
+                self.pop.classList.add('ced-dp-show');
+                if (self.backdrop && sheet) self.backdrop.classList.add('ced-dp-show');
+            });
+            document.addEventListener('mousedown', this._outside, true);
+            document.addEventListener('touchstart', this._outside, true);
+            window.addEventListener('resize', this._reposition);
+            window.addEventListener('scroll', this._reposition, true);
+        },
+
+        close: function (instant) {
+            var st = this.state;
+            if (!st) return;
+            this.state = null;
+            st.wrap.classList.remove('ced-dp-active');
+            document.removeEventListener('mousedown', this._outside, true);
+            document.removeEventListener('touchstart', this._outside, true);
+            window.removeEventListener('resize', this._reposition);
+            window.removeEventListener('scroll', this._reposition, true);
+            var pop = this.pop, bd = this.backdrop;
+            pop.classList.remove('ced-dp-show');
+            if (bd) bd.classList.remove('ced-dp-show');
+            var remove = function () {
+                if (Picker.state) return; // đã mở lại cho ô khác
+                if (pop.parentNode) pop.parentNode.removeChild(pop);
+                if (bd && bd.parentNode) bd.parentNode.removeChild(bd);
+            };
+            if (instant) { if (pop.parentNode) pop.parentNode.removeChild(pop); if (bd && bd.parentNode) bd.parentNode.removeChild(bd); }
+            else setTimeout(remove, 180);
+        },
+
+        _outside: function (e) {
+            var st = Picker.state;
+            if (!st) return;
+            if (Picker.pop.contains(e.target) || st.wrap.contains(e.target)) return;
+            if (Picker.backdrop && e.target === Picker.backdrop) return; // backdrop tự đóng khi click
+            Picker.close();
+        },
+
+        _reposition: function (e) {
+            if (!Picker.state) return;
+            if (e && e.type === 'scroll' && Picker.pop.contains(e.target)) return;
+            if (!Picker.state.wrap.isConnected) { Picker.close(true); return; }
+            Picker.position();
+        },
+
+        position: function () {
+            if (this.pop.classList.contains('ced-dp-sheet')) return;
+            var r = this.state.vis.getBoundingClientRect();
+            var w = this.pop.offsetWidth || 292, h = this.pop.offsetHeight || 340;
+            var vw = window.innerWidth, vh = window.innerHeight;
+            var left = Math.min(Math.max(8, r.left), vw - w - 8);
+            var top = r.bottom + 6;
+            if (top + h > vh - 8 && r.top - h - 6 > 8) {
+                top = r.top - h - 6;
+                this.pop.style.transformOrigin = 'bottom center';
+            } else {
+                this.pop.style.transformOrigin = 'top center';
+            }
+            this.pop.style.left = left + 'px';
+            this.pop.style.top = Math.max(8, top) + 'px';
+        },
+
+        jumpTo: function (d) { if (!d) return; this.cursor = d; this.view = 'days'; this.render(); },
+
+        render: function () {
+            var c = this.cursor, y = c.getFullYear(), m = c.getMonth();
+            var sel = fromIso(valueDesc.get.call(this.state.src)), t = today();
+            var h = '<div class="ced-dp-grabber"></div><div class="ced-dp-head">';
+            var title, body = '';
+            if (this.view === 'days') {
+                h += '<button type="button" class="ced-dp-nav" data-act="py" title="Năm trước"><i class="fa-solid fa-angles-left"></i></button>' +
+                     '<button type="button" class="ced-dp-nav" data-act="pm" title="Tháng trước"><i class="fa-solid fa-chevron-left"></i></button>';
+                title = MONTHS[m] + ', ' + y;
+                h += '<button type="button" class="ced-dp-title" data-act="vm" title="Chọn tháng/năm">' + title + ' <i class="fa-solid fa-caret-down"></i></button>';
+                h += '<button type="button" class="ced-dp-nav" data-act="nm" title="Tháng tới"><i class="fa-solid fa-chevron-right"></i></button>' +
+                     '<button type="button" class="ced-dp-nav" data-act="ny" title="Năm tới"><i class="fa-solid fa-angles-right"></i></button>';
+                body += '<div class="ced-dp-grid ced-dp-days">';
+                for (var i = 0; i < 7; i++) body += '<div class="ced-dp-wd' + (i >= 5 ? ' ced-dp-we' : '') + '">' + WEEKDAYS[i] + '</div>';
+                var first = new Date(y, m, 1), offset = (first.getDay() + 6) % 7;
+                var start = addDays(first, -offset);
+                for (var k = 0; k < 42; k++) {
+                    var d = addDays(start, k), dow = (d.getDay() + 6) % 7;
+                    var cls = 'ced-dp-cell';
+                    if (d.getMonth() !== m) cls += ' ced-dp-out';
+                    if (dow >= 5) cls += ' ced-dp-we';
+                    if (sameDay(d, t)) cls += ' ced-dp-today';
+                    if (sameDay(d, sel)) cls += ' ced-dp-sel';
+                    if (sameDay(d, c)) cls += ' ced-dp-focus';
+                    body += '<button type="button" class="' + cls + '" data-act="d" data-v="' + toIso(d) + '">' + d.getDate() + '</button>';
+                }
+                body += '</div>';
+            } else if (this.view === 'months') {
+                h += '<button type="button" class="ced-dp-nav" data-act="py" title="Năm trước"><i class="fa-solid fa-chevron-left"></i></button>';
+                h += '<button type="button" class="ced-dp-title" data-act="vy" title="Chọn năm">Năm ' + y + ' <i class="fa-solid fa-caret-down"></i></button>';
+                h += '<button type="button" class="ced-dp-nav" data-act="ny" title="Năm tới"><i class="fa-solid fa-chevron-right"></i></button>';
+                body += '<div class="ced-dp-grid ced-dp-months">';
+                for (var mi = 0; mi < 12; mi++) {
+                    var mc = 'ced-dp-cell';
+                    if (sel && sel.getFullYear() === y && sel.getMonth() === mi) mc += ' ced-dp-sel';
+                    else if (t.getFullYear() === y && t.getMonth() === mi) mc += ' ced-dp-today';
+                    body += '<button type="button" class="' + mc + '" data-act="m" data-v="' + mi + '">' + MONTHS[mi] + '</button>';
+                }
+                body += '</div>';
+            } else {
+                var y0 = this.yearBase;
+                h += '<button type="button" class="ced-dp-nav" data-act="pd" title="12 năm trước"><i class="fa-solid fa-chevron-left"></i></button>';
+                h += '<button type="button" class="ced-dp-title" data-act="vd">' + y0 + ' – ' + (y0 + 11) + '</button>';
+                h += '<button type="button" class="ced-dp-nav" data-act="nd" title="12 năm sau"><i class="fa-solid fa-chevron-right"></i></button>';
+                body += '<div class="ced-dp-grid ced-dp-years">';
+                for (var yi = y0; yi < y0 + 12; yi++) {
+                    var yc = 'ced-dp-cell';
+                    if (sel && sel.getFullYear() === yi) yc += ' ced-dp-sel';
+                    else if (t.getFullYear() === yi) yc += ' ced-dp-today';
+                    body += '<button type="button" class="' + yc + '" data-act="y" data-v="' + yi + '">' + yi + '</button>';
+                }
+                body += '</div>';
+            }
+            h += '</div>' + body;
+            h += '<div class="ced-dp-foot">' +
+                 '<button type="button" class="ced-dp-quick" data-act="today">Hôm nay</button>' +
+                 '<button type="button" class="ced-dp-quick" data-act="plus7">+7 ngày</button>' +
+                 '<button type="button" class="ced-dp-quick" data-act="eom">Cuối tháng</button>' +
+                 '<button type="button" class="ced-dp-quick ced-dp-clear" data-act="clear"><i class="fa-solid fa-xmark"></i> Xóa</button>' +
+                 '</div>';
+            this.pop.innerHTML = h;
+            if (this.pop.isConnected) this.position();
+        },
+
+        pick: function (iso) {
+            var st = this.state;
+            setValue(st, iso);
+            this.close();
+            if (!isTouch()) { try { st.vis.focus({ preventScroll: true }); } catch (e) {} }
+        },
+
+        onClick: function (e) {
+            var btn = e.target.closest('[data-act]');
+            if (!btn || !this.state) return;
+            var a = btn.getAttribute('data-act'), v = btn.getAttribute('data-v'), c = this.cursor;
+            switch (a) {
+                case 'pm': this.cursor = addMonths(c, -1); break;
+                case 'nm': this.cursor = addMonths(c, 1); break;
+                case 'py': this.cursor = addMonths(c, -12); break;
+                case 'ny': this.cursor = addMonths(c, 12); break;
+                case 'pd': this.yearBase -= 12; break;
+                case 'nd': this.yearBase += 12; break;
+                case 'vm': this.view = 'months'; break;
+                case 'vy': this.view = 'years'; this.yearBase = c.getFullYear() - 5; break;
+                case 'vd': this.view = 'days'; break;
+                case 'm': this.cursor = clampDate(c.getFullYear(), +v, c.getDate()); this.view = 'days'; break;
+                case 'y': this.cursor = clampDate(+v, c.getMonth(), c.getDate()); this.view = 'months'; break;
+                case 'd': this.pick(v); return;
+                case 'today': this.pick(toIso(today())); return;
+                case 'plus7': this.pick(toIso(addDays(today(), 7))); return;
+                case 'eom': this.pick(toIso(new Date(c.getFullYear(), c.getMonth() + 1, 0))); return;
+                case 'clear': this.pick(''); return;
+            }
+            this.render();
+        },
+
+        onKey: function (e, state) {
+            if (e.key === 'Enter') {
+                if (this.state === state && this.view === 'days' && parseTyped(state.vis.value) === valueDesc.get.call(state.src)) {
+                    e.preventDefault(); this.pick(toIso(this.cursor)); return;
+                }
+                e.preventDefault(); commitTyped(state); this.close(); return;
+            }
+            if (e.key === 'Escape') { if (this.state === state) { e.preventDefault(); e.stopPropagation(); this.close(); } return; }
+            if (e.key === 'Tab') { this.close(); commitTyped(state); return; }
+            if (this.state !== state) {
+                if (e.key === 'ArrowDown' && e.altKey) { e.preventDefault(); this.open(state); }
+                return;
+            }
+            if (this.view !== 'days') return;
+            var map = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+            if (map[e.key] !== undefined) { e.preventDefault(); this.cursor = addDays(this.cursor, map[e.key]); this.render(); return; }
+            if (e.key === 'PageUp' || e.key === 'PageDown') {
+                e.preventDefault();
+                this.cursor = addMonths(this.cursor, (e.key === 'PageUp' ? -1 : 1) * (e.shiftKey ? 12 : 1));
+                this.render();
+            }
+        }
+    };
+
+    // ==================== TỰ ĐỘNG NHẬN Ô NGÀY MỚI (x-if, modal...) ====================
+    function scan(root) {
+        if (!root || !root.querySelectorAll) return;
+        if (root.matches && root.matches('input[type="date"]')) enhance(root);
+        var list = root.querySelectorAll('input[type="date"]');
+        for (var i = 0; i < list.length; i++) enhance(list[i]);
+    }
+    function start() {
+        scan(document.body);
+        var pending = false;
+        new MutationObserver(function (muts) {
+            for (var i = 0; i < muts.length; i++) {
+                var added = muts[i].addedNodes;
+                for (var j = 0; j < added.length; j++) if (added[j].nodeType === 1) { pending = true; break; }
+                if (pending) break;
+            }
+            if (pending) {
+                pending = false;
+                scan(document.body);
+            }
+            if (Picker.state && !Picker.state.wrap.isConnected) Picker.close(true);
+        }).observe(document.body, { childList: true, subtree: true });
+        // Đồng bộ trạng thái khóa (disabled) theo ô gốc
+        new MutationObserver(function (muts) {
+            muts.forEach(function (m) { if (m.target._cedDp) syncDisplay(m.target._cedDp); });
+        }).observe(document.body, { attributes: true, attributeFilter: ['disabled'], subtree: true });
+    }
+
+    window.CedDatePicker = { enhance: enhance, parse: parseTyped, toDisplay: toDisplay, picker: Picker };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+})();
+</script>

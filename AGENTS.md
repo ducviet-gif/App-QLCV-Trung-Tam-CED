@@ -55,6 +55,7 @@
 
 - **Frontend (14 tệp `.html`):**
   - Khung & dùng chung: `Index.html`, `styles.html`, `AppCommonJs.html` (`window.AppCommonModule`).
+  - Bộ chọn ngày dùng chung: `DatePickerJs.html` (`window.CedDatePicker`) tự thay mọi `<input type="date">` bằng ô dd/mm/yyyy + bảng lịch; ô gốc vẫn giữ (ẩn) nên `x-model`/`@change` và định dạng lưu `yyyy-mm-dd` không đổi. Ô ngày mới chỉ cần viết `<input type="date">` như bình thường.
   - Phân hệ Nhiệm vụ + Báo cáo + Hợp đồng/Hóa đơn (Tab 1–4): `ViewTasks.html`, `ModalsTasks.html`, `AppTasksJs.html` (`window.AppTasksModule`).
   - Phân hệ HĐ Tuyển sinh (Tab 5): `ViewEnrollment.html`, `ModalsEnrollment.html`, `AppEnrollmentJs.html` (`window.AppEnrollmentModule`).
   - Phân hệ Dự án CNTT (Tab 6): `ViewProjects.html`, `ModalsProjects.html`, `AppProjectsJs.html` (`window.AppProjectsModule`), `ProjectSeedDataJs.html`.
