@@ -3,6 +3,7 @@
  */
 
 function saveTsContractToSheet(contractData, currentUser) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const s = getTsContractsSheet(ss);
@@ -146,6 +147,7 @@ function saveTsContractToSheet(contractData, currentUser) {
  * Lưu hoặc cập nhật một dòng số liệu gốc nguyện vọng
  */
 function saveTsWishToSheet(wishData, currentUser) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const s = getTsWishesSheet(ss);
@@ -193,6 +195,7 @@ function saveTsWishToSheet(wishData, currentUser) {
  * Cập nhật trạng thái hàng loạt hợp đồng (Bàn giao Bách Khoa, ...)
  */
 function batchUpdateTsContractsInSheet(contractsList, currentUser) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const s = getTsContractsSheet(ss);
@@ -230,6 +233,7 @@ function batchUpdateTsContractsInSheet(contractsList, currentUser) {
  * Xóa một trường khỏi danh mục hợp đồng tuyển sinh
  */
 function deleteTsContractFromSheet(contractId, currentUser) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const s = getTsContractsSheet(ss);
@@ -440,6 +444,7 @@ function readTsEnrollmentData_(ss) {
  * Luôn trả về { success: true, ... } vì client chỉ nhận dữ liệu khi có success.
  */
 function fetchEnrollmentData(forceRefresh) {
+  assertApiCall_();
   try {
     if (!forceRefresh) {
       const cached = getAppCacheChunked('TS_ENROLLMENT_DATA');
@@ -474,6 +479,7 @@ function invalidateEnrollmentCache_() {
  * Nhap du lieu dong loat cho mot nam tu Excel (Contracts & Wishes)
  */
 function batchImportTsYearData(year, contractsList, wishesList, currentUser) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     year = Number(year) || 2026;
@@ -552,6 +558,7 @@ function batchImportTsYearData(year, contractsList, wishesList, currentUser) {
  * Lưu cập nhật trạng thái hàng loạt cho nhiều hợp đồng tuyển sinh
  */
 function batchSaveTsContractsToSheet(contractsList, currentUser) {
+  assertApiCall_();
   try {
     if (!contractsList || !Array.isArray(contractsList) || contractsList.length === 0) {
       return { success: true, count: 0 };

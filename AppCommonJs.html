@@ -1,8 +1,58 @@
 <script>
+// ===== CỔNG GỌI MÁY CHỦ CÓ PHIÊN ĐĂNG NHẬP =====
+// Mọi lời gọi máy chủ đi qua callApi(token, tên hàm, đối số); máy chủ tự xác định người dùng từ phiên.
+(function () {
+    if (typeof google === 'undefined' || !google.script || !google.script.run) return;
+    var real = google.script.run;
+    var DIRECT = { loginUser: true };
+    window.cedGetSession = function () {
+        try {
+            var raw = sessionStorage.getItem('CED_SESSION') || localStorage.getItem('CED_SESSION');
+            if (!raw) return null;
+            var s = JSON.parse(raw);
+            if (!s || !s.token || !s.userId || Number(s.exp || 0) < Date.now()) return null;
+            return s;
+        } catch (e) { return null; }
+    };
+    function isSessionError(err) {
+        var m = String((err && err.message) || err || '');
+        return m.indexOf('SESSION_EXPIRED') !== -1;
+    }
+    function make(ok, fail) {
+        return new Proxy({}, {
+            get: function (_, name) {
+                if (name === 'withSuccessHandler') return function (h) { return make(h, fail); };
+                if (name === 'withFailureHandler') return function (h) { return make(ok, h); };
+                if (name === 'withUserObject') return function () { return make(ok, fail); };
+                return function () {
+                    var args = Array.prototype.slice.call(arguments);
+                    var r = real;
+                    if (ok) r = r.withSuccessHandler(ok);
+                    r = r.withFailureHandler(function (err) {
+                        if (isSessionError(err)) {
+                            if (window.__cedApp && typeof window.__cedApp.handleSessionExpired === 'function') window.__cedApp.handleSessionExpired();
+                            if (fail) fail(new Error('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.'));
+                            return;
+                        }
+                        if (fail) fail(err); else console.warn('Lỗi máy chủ (' + String(name) + '):', err);
+                    });
+                    if (DIRECT[name]) return r[name].apply(r, args);
+                    var sess = window.cedGetSession();
+                    return r.callApi(sess ? sess.token : '', String(name), args);
+                };
+            }
+        });
+    }
+    Object.defineProperty(window, 'cedRun', { get: function () { return make(null, null); }, configurable: true });
+})();
+</script>
+<script>
 window.AppCommonModule = {
 isLoggedIn: false,
                 isLoading: false,
                 loginForm: { username: '', password: '', remember: true },
+                loginBusy: false,
+                mustChangePassword: false,
                 loginError: '',
                 currentUserId: 1,
                 boxAutoScrollEnabled: true,
@@ -108,14 +158,14 @@ isLoggedIn: false,
                     contractTypes: ['Xây dựng phần mềm', 'Tư vấn kỹ thuật số', 'Nâng cấp CSDL', 'Bảo trì hệ thống'],
                     taskGroups: [],
                     staff: [
-                        { id: '1', name: 'Quản Trị Viên', role: 'Admin', dept: 'Ban Quản Trị', username: 'admin', password: 'admin@123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'admin@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '2', name: 'Nguyễn Đức Việt', role: 'Trưởng phòng', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'vietnd', password: 'admin@123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'vietnd@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '3', name: 'Lê Phương Thảo', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'lepth', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'lepth@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '4', name: 'Nguyễn Mai Trang', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'trangnm', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'trangnm@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '5', name: 'Nguyễn Anh Kinh', role: 'Chuyên viên', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'kinhna', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'kinhna@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '6', name: 'Nguyễn Hoàng My', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'mynh', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'mynh@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính', username: 'huongnt', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
-                        { id: '8', name: 'Nguyễn Quốc Tuấn', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'tuannq', password: '123', status: 'Active', theme: 'indigo', readNotifs: [], email: 'tuannq@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] }
+                        { id: '1', name: 'Quản Trị Viên', role: 'Admin', dept: 'Ban Quản Trị', username: 'admin', status: 'Active', theme: 'indigo', readNotifs: [], email: 'admin@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '2', name: 'Nguyễn Đức Việt', role: 'Trưởng phòng', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'vietnd', status: 'Active', theme: 'indigo', readNotifs: [], email: 'vietnd@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '3', name: 'Lê Phương Thảo', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'lepth', status: 'Active', theme: 'indigo', readNotifs: [], email: 'lepth@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '4', name: 'Nguyễn Mai Trang', role: 'Chuyên viên', dept: 'Phòng Kế hoạch - Tài chính', username: 'trangnm', status: 'Active', theme: 'indigo', readNotifs: [], email: 'trangnm@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '5', name: 'Nguyễn Anh Kinh', role: 'Chuyên viên', dept: 'Phòng Tư vấn & Chuyển giao công nghệ', username: 'kinhna', status: 'Active', theme: 'indigo', readNotifs: [], email: 'kinhna@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '6', name: 'Nguyễn Hoàng My', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'mynh', status: 'Active', theme: 'indigo', readNotifs: [], email: 'mynh@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '7', name: 'Nguyễn Thị Hướng', role: 'Chuyên viên', dept: 'Phòng Hành chính', username: 'huongnt', status: 'Active', theme: 'indigo', readNotifs: [], email: 'huongnt@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] },
+                        { id: '8', name: 'Nguyễn Quốc Tuấn', role: 'Chuyên viên', dept: 'Phòng Cơ sở dữ liệu & Chuyển đổi số', username: 'tuannq', status: 'Active', theme: 'indigo', readNotifs: [], email: 'tuannq@moet.edu.vn', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'] }
                     ]
                 },
 
@@ -245,7 +295,7 @@ isLoggedIn: false,
 
                 configSubTab: 'staff',
                 showStaffEditModal: false,
-                staffEditForm: { isEdit: false, id: '', name: '', role: 'Chuyên viên', dept: '', username: '', password: '123', status: 'Active', email: '', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'], managedDepts: [], viewAllCenter: false },
+                staffEditForm: { isEdit: false, id: '', name: '', role: 'Chuyên viên', dept: '', username: '', newPassword: '', status: 'Active', email: '', allowedMenus: ['work', 'personal', 'stats', 'contracts', 'enrollment', 'projects'], managedDepts: [], viewAllCenter: false },
                 newDeptName: '',
                 newRoleName: '',
                 newWorkTypeName: '',
@@ -815,8 +865,8 @@ isLoggedIn: false,
                     try {
                         localStorage.setItem('WK_THEME_' + String(this.currentUserId || 'guest'), themeKey);
                     } catch(e) {}
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.updateUserThemeInSheet(this.currentUserId, themeKey);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.updateUserThemeInSheet(this.currentUserId, themeKey);
                     }
                 },
 
@@ -903,57 +953,34 @@ isLoggedIn: false,
                 },
 
                 initApp() {
-                    // 0. Phục hồi tức thì dữ liệu lõi từ bộ nhớ đệm trình duyệt (< 50ms) để không phải chờ trống màn hình
-                    let hasLocalCache = false;
+                    window.__cedApp = this;
+                    // 0. Dọn dữ liệu đăng nhập kiểu cũ (từng lưu mật khẩu trong trình duyệt)
                     try {
-                        const rawCache = localStorage.getItem('CED_CORE_CACHE_V3');
-                        if (rawCache) {
-                            const cachedData = JSON.parse(rawCache);
-                            if (cachedData && cachedData.success) {
-                                this.applyCoreDataPayload(cachedData, true);
-                                hasLocalCache = true;
-                            }
-                        }
+                        const oldAuth = JSON.parse(localStorage.getItem('WK_SAVED_AUTH') || 'null');
+                        if (oldAuth && oldAuth.username) localStorage.setItem('WK_LAST_USERNAME', String(oldAuth.username));
                     } catch (e) {}
+                    ['WK_SAVED_AUTH', 'WK_REMEMBER_USER_ID', 'CED_CORE_CACHE_V3'].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+                    try { sessionStorage.removeItem('WK_LOGGED_USER_ID'); } catch (e) {}
+                    this.loginForm.username = localStorage.getItem('WK_LAST_USERNAME') || '';
 
-                    // 1. Kiểm tra thông tin lưu mật khẩu & tự động đăng nhập từ localStorage
-                    let autoLogged = false;
-                    const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
-                    if (savedAuthStr) {
+                    // 1. Còn phiên đăng nhập hợp lệ thì vào thẳng, hiện ngay dữ liệu đệm của chính người đó (< 50ms)
+                    let hasLocalCache = false;
+                    const sess = (typeof window.cedGetSession === 'function') ? window.cedGetSession() : null;
+                    if (sess) {
                         try {
-                            const saved = JSON.parse(savedAuthStr);
-                            if (saved && saved.username) {
-                                this.loginForm.username = saved.username;
-                                this.loginForm.password = saved.password || '';
-                                this.loginForm.remember = !!saved.remember;
-                                if (saved.remember && saved.password) {
-                                    const u = String(saved.username).trim().toLowerCase();
-                                    const p = String(saved.password).trim();
-                                    const found = this.config.staff.find(s => 
-                                        String(s.username || '').trim().toLowerCase() === u && 
-                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p &&
-                                        s.status !== 'Inactive'
-                                    );
-                                    if (found) {
-                                        this.currentUserId = found.id;
-                                        this.isLoggedIn = true;
-                                        autoLogged = true;
-                                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
-                                    }
+                            const rawCache = localStorage.getItem('CED_CORE_CACHE_V4');
+                            if (rawCache) {
+                                const cachedData = JSON.parse(rawCache);
+                                if (cachedData && cachedData.success && String(cachedData.userId) === String(sess.userId)) {
+                                    this.applyCoreDataPayload(cachedData, true);
+                                    hasLocalCache = true;
                                 }
                             }
-                        } catch(e) {}
-                    }
-
-                    if (!autoLogged) {
-                        const loggedId = sessionStorage.getItem('WK_LOGGED_USER_ID') || localStorage.getItem('WK_REMEMBER_USER_ID');
-                        if (loggedId) {
-                            const exists = this.config.staff.some(s => String(s.id) === String(loggedId));
-                            if (exists) {
-                                this.currentUserId = loggedId;
-                                this.isLoggedIn = true;
-                            }
-                        }
+                        } catch (e) {}
+                        this.currentUserId = String(sess.userId);
+                        this.isLoggedIn = true;
+                    } else {
+                        try { localStorage.removeItem('CED_CORE_CACHE_V4'); } catch (e) {}
                     }
 
                     this.loadColPreferences();
@@ -985,8 +1012,8 @@ isLoggedIn: false,
                         }
                     }
 
-                    // 2. Tải đồng bộ dữ liệu lõi mới nhất từ máy chủ (chỉ 1 RPC nhẹ, không tải dồn Tab 5/6)
-                    this.loadDataFromSheets(() => {
+                    // 2. Tải đồng bộ dữ liệu lõi mới nhất từ máy chủ (chỉ khi đã đăng nhập)
+                    if (this.isLoggedIn) this.loadDataFromSheets(() => {
                         setTimeout(() => this.updateTopScrollWidths(), 120);
                         if (this.mainTab === 'enrollment') this.ensureEnrollmentLoaded();
                         if (this.mainTab === 'projects') this.ensureProjectsLoaded();
@@ -1092,8 +1119,8 @@ isLoggedIn: false,
                     if (!this.currentUser.readNotifs) this.currentUser.readNotifs = [];
                     if (!this.currentUser.readNotifs.includes(notif.id)) {
                         this.currentUser.readNotifs.push(notif.id);
-                        if (typeof google !== 'undefined' && google.script && google.script.run) {
-                            google.script.run.updateReadNotificationsInSheet(this.currentUserId, this.currentUser.readNotifs);
+                        if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                            window.cedRun.updateReadNotificationsInSheet(this.currentUserId, this.currentUser.readNotifs);
                         }
                     }
                     const task = this.workTasks.find(t => String(t.id) === String(notif.taskId));
@@ -1102,8 +1129,8 @@ isLoggedIn: false,
 
                 markAllNotificationsAsRead() {
                     this.currentUser.readNotifs = this.recentNotifications.map(n => n.id);
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.updateReadNotificationsInSheet(this.currentUserId, this.currentUser.readNotifs);
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
+                        window.cedRun.updateReadNotificationsInSheet(this.currentUserId, this.currentUser.readNotifs);
                     }
                 },
 
@@ -1115,9 +1142,10 @@ isLoggedIn: false,
                             contracts: this.contractsList || [],
                             invoices: this.invoicesList || [],
                             systemActionLogs: (this.systemActionLogs || []).slice(0, 300),
-                            config: this.config
+                            config: this.config,
+                            userId: String(this.currentUserId || '')
                         };
-                        localStorage.setItem('CED_CORE_CACHE_V3', JSON.stringify(payload));
+                        localStorage.setItem('CED_CORE_CACHE_V4', JSON.stringify(payload));
                     } catch (e) {}
                 },
 
@@ -1158,32 +1186,6 @@ isLoggedIn: false,
                         });
                     }
 
-                    // Nếu chưa đăng nhập nhưng có lưu tài khoản trong thiết bị, tự động đăng nhập khi data mới về
-                    if (!this.isLoggedIn) {
-                        const savedAuthStr = localStorage.getItem('WK_SAVED_AUTH');
-                        if (savedAuthStr) {
-                            try {
-                                const saved = JSON.parse(savedAuthStr);
-                                if (saved && saved.remember && saved.username && saved.password) {
-                                    const u = String(saved.username).trim().toLowerCase();
-                                    const p = String(saved.password).trim();
-                                    const found = this.config.staff.find(s => 
-                                        String(s.username || '').trim().toLowerCase() === u && 
-                                        String(s.password !== undefined && s.password !== null ? s.password : '').trim() === p &&
-                                        s.status !== 'Inactive'
-                                    );
-                                    if (found) {
-                                        this.currentUserId = found.id;
-                                        this.isLoggedIn = true;
-                                        sessionStorage.setItem('WK_LOGGED_USER_ID', String(found.id));
-                                        this.loadColPreferences();
-                                        this.applySavedTheme();
-                                    }
-                                }
-                            } catch(e) {}
-                        }
-                    }
-
                     // Tự mở Dashboard Điều hành cho BGĐ / Chánh Văn phòng khi mới nạp lần đầu
                     if (this.isLoggedIn && !this._initialTabResolved) {
                         this._initialTabResolved = true;
@@ -1209,10 +1211,10 @@ isLoggedIn: false,
                     if (this._enrollmentLoading) return;
                     if (!force && this._enrollmentLoaded && this.tsContracts && this.tsContracts.length > 0) return;
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         self._enrollmentLoading = true;
                         self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self._enrollmentLoading = false;
                                 self.isLoading = false;
@@ -1250,9 +1252,9 @@ isLoggedIn: false,
 
                 loadDataFromSheets(callback, forceRefresh, silentMode) {
                     const self = this;
-                    if (typeof google !== 'undefined' && google.script && google.script.run) {
+                    if (typeof google !== 'undefined' && google.script && window.cedRun) {
                         if (!silentMode) self.isLoading = true;
-                        google.script.run
+                        window.cedRun
                             .withSuccessHandler(function(res) {
                                 self.isLoading = false;
                                 if (res && res.success) {

@@ -102,6 +102,7 @@ function tgWebhookStatus_() {
 
 /** Admin: tạo (hoặc tạo lại) mã bí mật dùng chung giữa Telegram, Worker và app */
 function telegramGenerateWebhookSecret(currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình Telegram!');
   const secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 48);
   PropertiesService.getScriptProperties().setProperty(TG_PROP_WEBHOOK_SECRET, secret);
@@ -110,6 +111,7 @@ function telegramGenerateWebhookSecret(currentUser) {
 
 /** Admin: bật nhận lệnh tức thì qua Worker */
 function telegramActivateWebhook(workerUrl, currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình Telegram!');
   const url = String(workerUrl || '').trim().replace(/\/+$/, '');
   if (!/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(url)) throw new Error('Địa chỉ Worker không hợp lệ (dạng https://ten.taikhoan.workers.dev).');
@@ -136,6 +138,7 @@ function telegramActivateWebhook(workerUrl, currentUser) {
 
 /** Admin: tắt nhận lệnh */
 function telegramDeactivateWebhook(currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình Telegram!');
   const token = tgGetToken_();
   if (token) tgCallApi_(token, 'deleteWebhook', { drop_pending_updates: true });

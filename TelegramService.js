@@ -113,6 +113,7 @@ function tgMaskToken_(token) {
 
 /** Admin: lấy cấu hình Telegram (không bao giờ trả mã bot đầy đủ) */
 function getTelegramSettings(currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình thông báo Telegram!');
   const cfg = tgReadConfig_();
   const token = tgGetToken_();
@@ -129,6 +130,7 @@ function getTelegramSettings(currentUser) {
 
 /** Admin: lưu cấu hình Telegram. payload.token chỉ ghi khi có nhập mới; payload.clearToken để xóa. */
 function saveTelegramSettings(payload, currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình thông báo Telegram!');
   payload = payload || {};
   const props = PropertiesService.getScriptProperties();
@@ -170,6 +172,7 @@ function saveTelegramSettings(payload, currentUser) {
 
 /** Admin: dò các nhóm mà bot đã được thêm vào (qua getUpdates) */
 function detectTelegramChats(currentUser, tokenOverride) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình thông báo Telegram!');
   const token = String(tokenOverride || '').trim() || tgGetToken_();
   if (!token) throw new Error('Chưa có mã bot. Hãy nhập mã bot trước.');
@@ -196,6 +199,7 @@ function detectTelegramChats(currentUser, tokenOverride) {
 
 /** Admin: gửi tin thử vào một nhóm (dùng thông tin đang nhập, chưa cần lưu) */
 function sendTelegramTest(group, currentUser, tokenOverride) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được cấu hình thông báo Telegram!');
   const token = String(tokenOverride || '').trim() || tgGetToken_();
   if (!token) throw new Error('Chưa có mã bot. Hãy nhập mã bot trước.');

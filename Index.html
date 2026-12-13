@@ -91,7 +91,7 @@
                 <div class="flex items-center justify-between pt-1">
                     <label class="flex items-center gap-2 cursor-pointer select-none text-xs font-medium text-slate-700 hover:text-indigo-700 transition">
                         <input type="checkbox" x-model="loginForm.remember" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300">
-                        <span class="font-semibold text-indigo-900">Lưu mật khẩu & tự động đăng nhập lần sau</span>
+                        <span class="font-semibold text-indigo-900">Ghi nhớ đăng nhập trên máy này (30 ngày)</span>
                     </label>
                 </div>
 
@@ -100,8 +100,8 @@
                     <span x-text="loginError"></span>
                 </div>
 
-                <button type="submit" class="w-full bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-700 hover:to-indigo-900 text-white font-bold py-3 rounded-xl text-xs tracking-wider transition shadow-lg shadow-indigo-300 active:scale-[0.98]">
-                    <i class="fa-solid fa-right-to-bracket mr-1.5"></i> ĐĂNG NHẬP HỆ THỐNG
+                <button type="submit" :disabled="loginBusy" class="w-full bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 hover:from-indigo-700 hover:to-indigo-900 text-white font-bold py-3 rounded-xl text-xs tracking-wider transition shadow-lg shadow-indigo-300 active:scale-[0.98] disabled:opacity-70">
+                    <i class="fa-solid mr-1.5" :class="loginBusy ? 'fa-spinner animate-spin' : 'fa-right-to-bracket'"></i> <span x-text="loginBusy ? 'ĐANG KIỂM TRA...' : 'ĐĂNG NHẬP HỆ THỐNG'"></span>
                 </button>
             </form>
         </div>

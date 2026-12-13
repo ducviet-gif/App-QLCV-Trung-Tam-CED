@@ -45,6 +45,7 @@ function formatSheetHeader(sheet, colCount) {
  * Khởi tạo toàn bộ CSDL 4 Sheet vật lý trên Google Spreadsheet từ Seed Data
  */
 function setupProjectDatabaseSheets(forceRecreate) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (!ss) return { success: false, message: 'Không tìm thấy Spreadsheet đang hoạt động' };
@@ -214,6 +215,7 @@ function setupProjectDatabaseSheets(forceRecreate) {
  * Lấy toàn bộ dữ liệu dự án, gói thầu, checklist và quy trình mẫu
  */
 function fetchProjectsData() {
+  assertApiCall_();
   try {
     // 1. Kiểm tra Cache trước (nếu có cache hợp lệ)
     const cached = getAppCacheChunked('PROJECTS_DATA');
@@ -497,6 +499,7 @@ function fetchProjectsData() {
  * Cập nhật trạng thái và ghi chú chung của một bước công việc
  */
 function updateChecklistStepStatus(stepId, newStatus, generalNote, currentUser) {
+  assertApiCall_();
   try {
     if (!stepId) return { success: false, message: 'Thiếu ID bước công việc' };
 
@@ -560,6 +563,7 @@ function updateChecklistStepStatus(stepId, newStatus, generalNote, currentUser) 
  * Cập nhật thuộc tính dự án vào Spreadsheet và Cache
  */
 function saveProjectProperties(projectData) {
+  assertApiCall_();
   try {
     if (!projectData || !projectData.code) {
       return { success: false, message: 'Thiếu thông tin mã dự án' };
@@ -659,6 +663,7 @@ function saveProjectProperties(projectData) {
  * Cập nhật thông tin chi tiết một bước công việc
  */
 function saveChecklistStepToSheet(stepData, afterStepId, currentUser) {
+  assertApiCall_();
   try {
     // Nếu currentUser truyền vào tham số thứ 2
     if (typeof afterStepId === 'object' && afterStepId !== null && !currentUser) {
@@ -770,6 +775,7 @@ function saveChecklistStepToSheet(stepData, afterStepId, currentUser) {
  * Xóa một bước công việc khỏi dự án (BẢO TOÀN MẪU GỐC)
  */
 function deleteChecklistStepFromSheet(stepId, currentUser) {
+  assertApiCall_();
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let s = ss.getSheetByName(PROJECT_SHEETS.CHECKLIST) || ss.getSheetByName('CHECKLIST');
@@ -909,6 +915,7 @@ function saveOrAppendPackageRow(pkgSheet, pkgData, timeStr) {
  * Cập nhật thông tin gói thầu và danh sách checklist (nếu đổi hình thức áp dụng)
  */
 function savePackageWithChecklist(pkgData, newChecklist, currentUser) {
+  assertApiCall_();
   try {
     if (!pkgData || !pkgData.packageCode) {
       return { success: false, message: 'Thiếu thông tin mã gói thầu' };
@@ -1018,6 +1025,7 @@ function savePackageWithChecklist(pkgData, newChecklist, currentUser) {
  * Cập nhật hàng loạt ngày và trạng thái của các bước checklist (Auto-fill dates)
  */
 function batchUpdateChecklistDates(updates, currentUser) {
+  assertApiCall_();
   try {
     if (!updates || !Array.isArray(updates) || updates.length === 0) return { success: true };
 
@@ -1080,6 +1088,7 @@ function batchUpdateChecklistDates(updates, currentUser) {
  * Thêm gói thầu mới kèm checklist khởi tạo từ mẫu quy trình
  */
 function addPackageWithTemplate(pkgData, templateWfCode, currentUser) {
+  assertApiCall_();
   try {
     if (!pkgData || !pkgData.packageCode || !pkgData.projectCode) {
       return { success: false, message: 'Thiếu thông tin gói thầu hoặc dự án' };
@@ -1195,6 +1204,7 @@ function addPackageWithTemplate(pkgData, templateWfCode, currentUser) {
  * Sao chép 1 gói thầu và toàn bộ checklist sang một dự án khác
  */
 function copyPackageToProject(sourcePkgCode, targetProjectCode, newPkgCode, newPkgName, newBudget, newDuration, newBiddingDuration, resetStatus, currentUser) {
+  assertApiCall_();
   try {
     if (!sourcePkgCode || !targetProjectCode || !newPkgCode) {
       return { success: false, message: 'Thiếu thông tin sao chép gói thầu' };
@@ -1406,6 +1416,7 @@ function copyPackageToProject(sourcePkgCode, targetProjectCode, newPkgCode, newP
  * @param {Object} currentUser - Thông tin người thực hiện
  */
 function reorderPackageChecklist(projectCode, packageCode, orderedStepIds, currentUser) {
+  assertApiCall_();
   try {
     if (!orderedStepIds || !Array.isArray(orderedStepIds) || orderedStepIds.length === 0) {
       return { success: false, message: 'Danh sách thứ tự rỗng' };

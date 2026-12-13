@@ -60,6 +60,7 @@ function findTaskRowById_(taskSheet, taskId) {
 }
 
 function saveTaskToSheet(taskData, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const histSheet = getHistorySheet(ss);
@@ -357,6 +358,7 @@ function notifyTaskEmail(task, actor, actionTitle) {
  * 3. Thêm hoặc Chỉnh sửa ý kiến chỉ đạo (Tra cứu 1 dòng siêu nhanh + trả về delta)
  */
 function addOrUpdateDirection(taskId, directionId, directionText, currentUser, directionDeadline) {
+  assertApiCall_();
   const isAdmin = isAdminRoleServer(currentUser);
   const isDirectorate = isDirectorateRoleServer(currentUser);
   const isDeptLeadRole = isDeptLeadershipRoleServer(currentUser);
@@ -480,6 +482,7 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser, d
  * 3.1. Phòng chủ trì báo cáo phản hồi thực hiện Ý kiến chỉ đạo / Ban Giám đốc xác nhận hoàn thành
  */
 function respondToDirectionInSheet(taskId, directionId, payload, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const histSheet = getHistorySheet(ss);
@@ -595,6 +598,7 @@ function respondToDirectionInSheet(taskId, directionId, payload, currentUser) {
  * 3.2. Xóa Ý kiến chỉ đạo (Chỉ người tạo chỉ đạo hoặc Admin mới được phép xóa)
  */
 function deleteDirectionFromSheet(taskId, directionId, currentUser) {
+  assertApiCall_();
   if (!currentUser || !currentUser.name) {
     throw new Error('Không xác định được tài khoản thực hiện xóa chỉ đạo!');
   }
@@ -664,6 +668,7 @@ function deleteDirectionFromSheet(taskId, directionId, currentUser) {
  * 4. Bật / Tắt theo dõi nhiệm vụ
  */
 function toggleWatchTaskInSheet(taskId, userId, wantWatch) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const rowIdx = findTaskRowById_(taskSheet, taskId);
@@ -691,6 +696,7 @@ function toggleWatchTaskInSheet(taskId, userId, wantWatch) {
  * 5. Cập nhật Checklist công việc con
  */
 function updateChecklistInSheet(taskId, checklistItems, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const rowIdx = findTaskRowById_(taskSheet, taskId);
@@ -711,6 +717,7 @@ function updateChecklistInSheet(taskId, checklistItems, currentUser) {
  * 6. Lưu / Cập nhật Hợp đồng (Hỗ trợ phân quyền Cán bộ quản lý HĐ)
  */
 function saveContractToSheet(cData, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let contractSheet = getContractsSheet(ss);
 
@@ -799,6 +806,7 @@ function saveContractToSheet(cData, currentUser) {
  * 7. Xóa hợp đồng
  */
 function deleteContractFromSheet(cid, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const cSheet = getContractsSheet(ss);
   const rows = cSheet.getDataRange().getValues();
@@ -828,6 +836,7 @@ function deleteContractFromSheet(cid, currentUser) {
  * 7.0.1. Lưu / Cập nhật Hóa đơn & Kiểm soát điều kiện xuất hóa đơn đầu ra
  */
 function saveInvoiceToSheet(invData, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const contractSheet = getContractsSheet(ss);
   const invoiceSheet = getInvoicesSheet(ss);
@@ -960,6 +969,7 @@ function saveInvoiceToSheet(invData, currentUser) {
  * 7.0.2. Xóa Hóa đơn
  */
 function deleteInvoiceFromSheet(invId, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const invoiceSheet = getInvoicesSheet(ss);
   const contractSheet = getContractsSheet(ss);
@@ -1004,6 +1014,7 @@ function deleteInvoiceFromSheet(invId, currentUser) {
  * 7.1. Cập nhật Đơn vị ký kết (Đối tác) trực tiếp từ Module Hợp đồng
  */
 function saveContractPartnersInSheet(partnersList) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const cfgSheet = getConfigSheet(ss);
   if (!cfgSheet) throw new Error('Không tìm thấy bảng cấu hình!');
@@ -1040,6 +1051,7 @@ function saveContractPartnersInSheet(partnersList) {
  * 8. Đổi mật khẩu tài khoản (ĐẢM BẢO CHUẨN CỘT F)
  */
 function changePasswordInSheet(userId, newPassword) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const cfgSheet = getConfigSheet(ss);
   if (!cfgSheet) return { success: false, message: 'Không tìm thấy bảng cấu hình' };
@@ -1047,8 +1059,8 @@ function changePasswordInSheet(userId, newPassword) {
   const rows = cfgSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
     if (String(rows[i][0]) === String(userId)) {
-      // Cột F là cột số 6 (Password)
-      cfgSheet.getRange(i + 1, 6).setValue(newPassword);
+      // Cột F là cột số 6 (Password) - lưu dạng băm
+      cfgSheet.getRange(i + 1, 6).setValue(authPasswordForStorage_(newPassword));
       safeInvalidateConfigCacheServer();
       return { success: true };
     }
@@ -1060,6 +1072,7 @@ function changePasswordInSheet(userId, newPassword) {
  * 9. Các hàm đồng bộ hệ thống khác
  */
 function updateReadNotificationsInSheet(userId, readNotifsList) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const cfgSheet = getConfigSheet(ss);
   if (!cfgSheet) return { success: false };
@@ -1076,6 +1089,7 @@ function updateReadNotificationsInSheet(userId, readNotifsList) {
 }
 
 function updateUserThemeInSheet(userId, themeKey) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const cfgSheet = getConfigSheet(ss);
   if (!cfgSheet) return { success: false };
@@ -1092,11 +1106,27 @@ function updateUserThemeInSheet(userId, themeKey) {
 }
 
 function saveConfigToSheet(configData, currentUser) {
+  assertApiCall_();
   if (currentUser.role !== 'Admin') {
     throw new Error('Chỉ Admin mới có quyền cập nhật cấu hình hệ thống!');
   }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let cfgSheet = getConfigSheet(ss);
+
+  // Giữ mật khẩu hiện có (giao diện không còn nhận mật khẩu); chỉ ghi mới khi Admin nhập mật khẩu mới
+  const oldPasswords = {};
+  if (cfgSheet.getLastRow() > 1) {
+    cfgSheet.getRange(2, 1, cfgSheet.getLastRow() - 1, 6).getValues().forEach(r => {
+      if (r[0] !== '' && r[0] !== null) oldPasswords[String(r[0])] = r[5];
+    });
+  }
+  const passwordCell = function(s) {
+    const typed = String(s.newPassword !== undefined && s.newPassword !== null ? s.newPassword : '').trim();
+    if (typed) return authPasswordForStorage_(typed);
+    const old = oldPasswords[String(s.id)];
+    if (old !== undefined && old !== null && String(old).trim() !== '') return old;
+    return authPasswordForStorage_('123');
+  };
 
   cfgSheet.clear();
 
@@ -1122,7 +1152,7 @@ function saveConfigToSheet(configData, currentUser) {
       s.role,
       normDeptFn(s.dept || ''),
       s.username,
-      s.password,
+      passwordCell(s),
       s.status || 'Active',
       s.theme || 'indigo',
       JSON.stringify(s.readNotifs || [])
@@ -1190,6 +1220,7 @@ function saveConfigToSheet(configData, currentUser) {
 }
 
 function importTasksBatch(tasksList, currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser) && !isDirectorateRoleServer(currentUser) && !isDeptLeadershipRoleServer(currentUser)) {
     throw new Error('Chỉ Admin, Ban Giám đốc hoặc Trưởng/Phó phòng mới có quyền nhập dữ liệu từ Excel!');
   }
@@ -1278,6 +1309,7 @@ function importTasksBatch(tasksList, currentUser) {
  * Lưu hàng loạt dữ liệu mẫu đủ các phòng ban lên Google Sheets (Chỉ Admin)
  */
 function generateSampleTasksInSheet(tasksList, currentUser, replaceOldSamples) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) {
     throw new Error('Chỉ Admin mới có quyền tạo dữ liệu mẫu trên hệ thống!');
   }
@@ -1364,6 +1396,7 @@ function generateSampleTasksInSheet(tasksList, currentUser, replaceOldSamples) {
  * Xóa dữ liệu mẫu (mode='sample' chỉ xóa bản ghi SAMPLE_, mode='all' xóa toàn bộ nhiệm vụ để chạy thật) - Chỉ Admin
  */
 function clearSampleTasksInSheet(currentUser, mode) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) {
     throw new Error('Chỉ Admin mới có quyền xóa dữ liệu mẫu!');
   }
@@ -1391,6 +1424,7 @@ function clearSampleTasksInSheet(currentUser, mode) {
 }
 
 function deleteTaskFromSheet(taskId, currentUser) {
+  assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const targetRowIdx = findTaskRowById_(taskSheet, taskId);
@@ -1455,6 +1489,7 @@ function deleteTaskFromSheet(taskId, currentUser) {
  * ==================== NHÓM NHIỆM VỤ (chỉ Admin được thêm / sửa / xóa) ====================
  */
 function saveTaskGroupToSheet(groupData, currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được quản lý Nhóm nhiệm vụ!');
   const code = String((groupData && groupData.code) || '').trim();
   const name = String((groupData && groupData.name) || '').trim();
@@ -1489,6 +1524,7 @@ function saveTaskGroupToSheet(groupData, currentUser) {
 }
 
 function deleteTaskGroupFromSheet(groupId, currentUser) {
+  assertApiCall_();
   if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được quản lý Nhóm nhiệm vụ!');
   const id = String(groupId || '').trim();
   if (!id) throw new Error('Thiếu mã nhóm cần xóa!');
