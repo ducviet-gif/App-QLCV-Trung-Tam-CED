@@ -51,6 +51,7 @@
   - `EnrollmentService.js`: Nghiệp vụ Phân hệ **Hợp đồng Tuyển sinh 2026** (`TS_TienDoHopDong`, `TS_SoLieuGoc`), cập nhật hàng loạt, đồng bộ ĐH Vùng/phân hiệu.
   - `ProjectService.js`: Nghiệp vụ Phân hệ **Dự án CNTT & Gói thầu** (`DM_DU_AN`, `DM_GOI_THAU`, `CHECKLIST_DU_AN`, `QUY_TRINH_MAU`), sắp xếp/chèn bước checklist.
   - `AuthService.js`: **Đăng nhập & phân quyền phía máy chủ.** `loginUser` kiểm tra mật khẩu (lưu dạng băm `h1$salt$hex`, tự chuyển mật khẩu chữ cũ sang băm), cấp phiên ký HMAC (12 giờ / 30 ngày nếu ghi nhớ). Trình duyệt gọi mọi hàm qua `callApi(token, tên hàm, đối số)` (phía giao diện dùng `window.cedRun` thay cho `google.script.run`); máy chủ thay đối số "người dùng hiện tại" bằng bản ghi thật, kiểm tra quyền module và lọc nhiệm vụ theo phạm vi xem. **Hàm máy chủ mới gọi từ giao diện phải: (1) thêm vào `API_TABLE_`, (2) dòng đầu gọi `assertApiCall_()`.** Không bao giờ gửi cột mật khẩu xuống trình duyệt.
+  - `DigestService.js`: Bản tin sáng hằng ngày (C1) gửi nhóm Telegram và email cá nhân; chạy bằng lịch mỗi giờ `runDailyDigest`, mỗi ngày gửi một lần từ giờ cài đặt (cấu hình `TG_CONFIG.digest`).
   - `CacheService.js`: Bộ nhớ đệm chia mảnh (chunked cache) tăng tốc tải dữ liệu.
   - `SeedData.js`, `ProjectSeedData.js`: Dữ liệu mẫu/gốc tuyển sinh và quy trình mẫu dự án CNTT (căn cứ Luật Đấu thầu VBHN 74, NĐ 214/2025, NĐ 349/2026, TT 79/2025).
 
