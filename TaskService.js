@@ -663,7 +663,7 @@ function deleteDirectionFromSheet(taskId, directionId, currentUser) {
 /**
  * 4. Bật / Tắt theo dõi nhiệm vụ
  */
-function toggleWatchTaskInSheet(taskId, userId) {
+function toggleWatchTaskInSheet(taskId, userId, wantWatch) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const rowIdx = findTaskRowById_(taskSheet, taskId);
@@ -674,14 +674,14 @@ function toggleWatchTaskInSheet(taskId, userId) {
   if (rawWatchers && String(rawWatchers).trim() !== '') {
     try { watchers = JSON.parse(rawWatchers); } catch(e) {}
   }
-  const idx = watchers.indexOf(String(userId));
-  let isWatching = false;
-  if (idx !== -1) {
-    watchers.splice(idx, 1);
-  } else {
-    watchers.push(String(userId));
-    isWatching = true;
-  }
+  if (!Array.isArray(watchers)) watchers = [];
+  const uid = String(userId).trim();
+  watchers = watchers.map(w => String(w).trim());
+  const has = watchers.indexOf(uid) !== -1;
+  // wantWatch: trạng thái người dùng chọn (true/false); không truyền thì đảo trạng thái như cũ
+  const isWatching = (typeof wantWatch === 'boolean') ? wantWatch : !has;
+  if (isWatching === has) return { success: true, isWatching: isWatching, watchers: watchers };
+  watchers = isWatching ? watchers.concat([uid]) : watchers.filter(w => w !== uid);
   taskSheet.getRange(rowIdx, 20).setValue(JSON.stringify(watchers));
   safeInvalidateCoreCacheServer();
   return { success: true, isWatching: isWatching, watchers: watchers };

@@ -453,27 +453,29 @@ login() {
 
                 toggleWatchTask(task) {
                     if (!task) return;
-                    let watchers = task.watchers;
-                    if (typeof watchers === 'string') {
-                        try { watchers = JSON.parse(watchers); } catch(e) { watchers = watchers.split(',').map(s => s.trim()); }
-                    }
-                    if (!Array.isArray(watchers)) watchers = [];
+                    const parseWatchers = (w) => {
+                        if (typeof w === 'string') {
+                            try { w = JSON.parse(w); } catch(e) { w = w.split(',').map(s => s.trim()).filter(Boolean); }
+                        }
+                        return Array.isArray(w) ? w.map(x => String(x).trim()) : [];
+                    };
                     const uid = String(this.currentUserId).trim();
-                    const idx = watchers.findIndex(w => String(w).trim() === uid);
-                    if (idx !== -1) {
-                        watchers.splice(idx, 1);
-                    } else {
-                        watchers.push(uid);
-                    }
-                    task.watchers = [...watchers];
-                    
-                    // Kích hoạt tính phản ứng tức thì cho Alpine.js
-                    if (Array.isArray(this.workTasks)) {
-                        this.workTasks = [...this.workTasks];
-                    }
+                    const before = parseWatchers(task.watchers);
+                    const wantWatch = !before.includes(uid);
+                    // Chỉ cập nhật đúng nhiệm vụ này (không dựng lại toàn bộ danh sách) để phản hồi tức thì
+                    task.watchers = wantWatch ? [...before, uid] : before.filter(w => w !== uid);
 
                     if (typeof google !== 'undefined' && google.script && google.script.run) {
-                        google.script.run.toggleWatchTaskInSheet(task.id, this.currentUserId);
+                        const self = this;
+                        const rollback = () => {
+                            const cur = parseWatchers(task.watchers);
+                            task.watchers = wantWatch ? cur.filter(w => w !== uid) : (cur.includes(uid) ? cur : [...cur, uid]);
+                            self.triggerToast('Không lưu được theo dõi, vui lòng thử lại!');
+                        };
+                        google.script.run
+                            .withSuccessHandler(res => { if (!res || res.success === false) rollback(); })
+                            .withFailureHandler(rollback)
+                            .toggleWatchTaskInSheet(task.id, this.currentUserId, wantWatch);
                     }
                 },
 
