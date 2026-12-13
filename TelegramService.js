@@ -27,7 +27,8 @@ const TG_EVENT_TYPES = {
   task_new: 'Giao nhiệm vụ mới',
   task_status: 'Đổi trạng thái nhiệm vụ',
   task_change: 'Đổi người chủ trì / hạn hoàn thành',
-  task_import: 'Nhập nhiệm vụ hàng loạt'
+  task_import: 'Nhập nhiệm vụ hàng loạt',
+  daily_digest: 'Bản tin sáng (quá hạn, sắp đến hạn)'
 };
 
 function tgDefaultEventsForScope_(scope) {
@@ -78,7 +79,8 @@ function tgReadConfig_() {
   return {
     enabled: cfg.enabled === true,
     appUrl: String(cfg.appUrl || TG_DEFAULT_APP_URL).trim(),
-    groups: Array.isArray(cfg.groups) ? cfg.groups.map(tgCleanGroup_).filter(g => g.chatId) : []
+    groups: Array.isArray(cfg.groups) ? cfg.groups.map(tgCleanGroup_).filter(g => g.chatId) : [],
+    digest: (typeof digestClean_ === 'function') ? digestClean_(cfg.digest) : { enabled: false, hour: 7, workdaysOnly: true, email: false }
   };
 }
 
@@ -156,9 +158,11 @@ function saveTelegramSettings(payload, currentUser) {
   const cfg = {
     enabled: payload.enabled === true,
     appUrl: String(payload.appUrl || TG_DEFAULT_APP_URL).trim(),
-    groups: groups
+    groups: groups,
+    digest: digestClean_(payload.digest)
   };
   props.setProperty(TG_PROP_CONFIG, JSON.stringify(cfg));
+  digestEnsureTrigger_(cfg.digest.enabled);
 
   if (cfg.enabled) {
     tgEnsureRetryTrigger_();

@@ -1591,6 +1591,7 @@ login() {
                     this.tg.enabled = s.enabled === true;
                     this.tg.appUrl = s.appUrl || '';
                     this.tg.groups = (s.groups || []).map(g => ({ ...g, events: { ...(g.events || {}) } }));
+                    this.tg.digest = { enabled: false, hour: 7, workdaysOnly: true, email: false, ...(s.digest || {}) };
                     this.tg.hasToken = !!res.hasToken;
                     this.tg.tokenMasked = res.tokenMasked || '';
                     this.tg.tokenInput = '';
@@ -1631,7 +1632,8 @@ login() {
                     const payload = {
                         enabled: this.tg.enabled, appUrl: this.tg.appUrl,
                         token: String(this.tg.tokenInput || '').trim(),
-                        groups: this.tg.groups
+                        groups: this.tg.groups,
+                        digest: this.tg.digest
                     };
                     this._tgRun('saveTelegramSettings', [payload, this.currentUser], (res) => {
                         this._tgApply(res);
@@ -1640,10 +1642,16 @@ login() {
                 },
                 clearTelegramToken() {
                     if (!confirm('Xóa mã bot đã lưu? Thông báo Telegram sẽ ngừng gửi cho đến khi nhập mã mới.')) return;
-                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, clearToken: true }, this.currentUser], (res) => {
+                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, digest: this.tg.digest, clearToken: true }, this.currentUser], (res) => {
                         this._tgApply(res);
                         this.showToast('Đã xóa mã bot');
                     }, 'saving');
+                },
+                sendDigestNow() {
+                    if (!confirm('Gửi thử bản tin sáng ngay bây giờ theo cấu hình ĐÃ LƯU?')) return;
+                    this._tgRun('sendDigestNow', [this.currentUser], (res) => {
+                        this.showToast('Đã gửi bản tin: ' + (res.telegram || 0) + ' nhóm Telegram, ' + (res.email || 0) + ' email');
+                    }, 'digestBusy');
                 },
                 detectTelegramChats() {
                     this._tgRun('detectTelegramChats', [this.currentUser, String(this.tg.tokenInput || '').trim()], (res) => {
@@ -2880,6 +2888,199 @@ login() {
                     if (this.mainTab === 'dashboard' && typeof this.scheduleDashboardChartsRender === 'function') {
                         this.scheduleDashboardChartsRender();
                     }
+                },
+
+                // C6: Xem dạng Lịch / Kanban
+                setWorkViewMode(m) {
+                    this.workViewMode = m;
+                    try { localStorage.setItem('ced_work_view', m); } catch (e) {}
+                    if (m === 'table') this.$nextTick(() => this.updateTopScrollWidths && this.updateTopScrollWidths());
+                },
+                shiftCalMonth(delta) {
+                    const [y, m] = this.calMonth.split('-').map(Number);
+                    const d = new Date(y, m - 1 + delta, 1);
+                    this.calMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+                },
+                calGoToday() {
+                    const d = new Date();
+                    this.calMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+                },
+                get calMonthLabel() {
+                    const [y, m] = this.calMonth.split('-');
+                    return 'Tháng ' + Number(m) + '/' + y;
+                },
+                get calWeeks() {
+                    const [y, m] = this.calMonth.split('-').map(Number);
+                    const first = new Date(y, m - 1, 1);
+                    const start = new Date(y, m - 1, 1 - ((first.getDay() + 6) % 7));
+                    const byDay = {};
+                    (this.filteredWorkTasks || []).forEach(t => {
+                        const d = this._wkDate(t.deadline);
+                        if (!d) return;
+                        const k = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+                        (byDay[k] = byDay[k] || []).push(t);
+                    });
+                    const today = new Date(); today.setHours(0, 0, 0, 0);
+                    const weeks = [];
+                    for (let w = 0; w < 6; w++) {
+                        const days = [];
+                        for (let i = 0; i < 7; i++) {
+                            const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + w * 7 + i);
+                            const k = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+                            days.push({ key: k, day: d.getDate(), inMonth: d.getMonth() === m - 1, isToday: d.getTime() === today.getTime(), weekend: i >= 5, tasks: byDay[k] || [] });
+                        }
+                        if (w >= 4 && !days.some(x => x.inMonth)) break;
+                        weeks.push(days);
+                    }
+                    return weeks;
+                },
+                get calNoDeadlineCount() {
+                    return (this.filteredWorkTasks || []).filter(t => !this._wkDate(t.deadline)).length;
+                },
+                calChipClass(t) {
+                    if (t.status === 'Đã hoàn thành') return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+                    if (t.status === 'Hủy') return 'bg-slate-100 text-slate-400 border-slate-200 line-through';
+                    if (this.isTaskOverdue(t)) return 'bg-rose-50 text-rose-700 border-rose-200';
+                    if (t.status === 'Tạm dừng') return 'bg-amber-50 text-amber-800 border-amber-200';
+                    return t.parentId ? 'bg-purple-50 text-purple-800 border-purple-200' : 'bg-indigo-50 text-indigo-800 border-indigo-200';
+                },
+                get kanbanColumns() {
+                    const cols = [
+                        { status: 'Chưa bắt đầu', color: 'slate' },
+                        { status: 'Đang thực hiện', color: 'blue' },
+                        { status: 'Tạm dừng', color: 'amber' },
+                        { status: 'Đã hoàn thành', color: 'emerald' }
+                    ];
+                    const list = this.filteredWorkTasks || [];
+                    return cols.map(c => ({ ...c, tasks: list.filter(t => t.status === c.status || (c.status === 'Đang thực hiện' && !['Chưa bắt đầu', 'Tạm dừng', 'Đã hoàn thành', 'Hủy'].includes(t.status))) }));
+                },
+                kanbanDrop(status) {
+                    const id = this.kanbanDragId;
+                    this.kanbanDragId = '';
+                    const t = (this.workTasks || []).find(x => String(x.id) === String(id));
+                    if (!t || t.status === status) return;
+                    if (!this.canEditTask(t)) return this.showToast('Bạn không có quyền sửa nhiệm vụ này');
+                    const self = this;
+                    const old = t.status;
+                    const today = new Date();
+                    const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+                    self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: status, actualDate: (status === 'Đã hoàn thành' && !x.actualDate) ? iso : x.actualDate } : x);
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            const u = res && res.success && (res.updated || [])[0];
+                            if (!u) {
+                                self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: old } : x);
+                                return alert('Không đổi được trạng thái' + (res && res.skipped && res.skipped.length ? ': không có quyền sửa' : ''));
+                            }
+                            const { logEntry, ...fields } = u;
+                            self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, ...fields, history: [logEntry, ...(Array.isArray(x.history) ? x.history : [])] } : x);
+                            if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                            self.showToast('Đã chuyển sang "' + status + '"');
+                        })
+                        .withFailureHandler(function(err) {
+                            self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: old } : x);
+                            alert('Lỗi: ' + (err?.message || err));
+                        })
+                        .bulkUpdateTasksInSheet([id], { status: status }, self.currentUser);
+                },
+
+                // C5: Báo cáo giao ban tuần (xuất Word)
+                openWeeklyReportModal() {
+                    const d = new Date();
+                    const iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                    const myDept = String(this.currentUser?.dept || '');
+                    const canAll = typeof this.canViewAllCenterTasks === 'function' ? this.canViewAllCenterTasks() : this.isAdmin();
+                    this.weeklyReportForm = { date: iso, dept: canAll ? 'all' : (myDept || 'all'), onlyLevel1: true };
+                    this.showWeeklyReportModal = true;
+                },
+                get weeklyReportDeptOptions() {
+                    const set = new Set((this.visibleWorkTasks || []).map(t => String(t.department || '')).filter(Boolean));
+                    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+                },
+                _wkDate(str) {
+                    const s = String(str || '').trim();
+                    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                    if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+                    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+                    if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+                    return null;
+                },
+                _wkFmt(d) {
+                    return d ? (String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear()) : '';
+                },
+                exportWeeklyReportWord() {
+                    const f = this.weeklyReportForm;
+                    const base = this._wkDate(f.date) || new Date();
+                    const dow = (base.getDay() + 6) % 7; // 0 = Thứ 2
+                    const mon = new Date(base.getFullYear(), base.getMonth(), base.getDate() - dow);
+                    const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+                    const nextMon = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 7);
+                    const nextSun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 13);
+                    const inRange = (d, a, b) => d && d >= a && d <= b;
+                    const esc = (v) => String(v === null || v === undefined ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    let tasks = (this.visibleWorkTasks || []).filter(t => t.status !== 'Hủy');
+                    if (f.dept && f.dept !== 'all') tasks = tasks.filter(t => String(t.department || '') === f.dept);
+                    if (f.onlyLevel1) tasks = tasks.filter(t => !t.parentId);
+                    const open = tasks.filter(t => !['Đã hoàn thành', 'Hủy'].includes(t.status));
+                    const doneWeek = tasks.filter(t => t.status === 'Đã hoàn thành' && inRange(this._wkDate(t.actualDate), mon, sun));
+                    const overdue = open.filter(t => t.status !== 'Tạm dừng' && (() => { const d = this._wkDate(t.deadline); return d && d <= sun && d < new Date(new Date().setHours(0, 0, 0, 0)); })());
+                    const nextWeek = open.filter(t => inRange(this._wkDate(t.deadline), nextMon, nextSun));
+                    const issues = open.filter(t => String(t.issues || '').trim());
+                    const dirs = [];
+                    tasks.forEach(t => (this.getVisibleDirectionsForTask(t) || []).forEach(d => {
+                        if (!this.isDirectionRoleBgd(d.role)) return;
+                        const st = this.getDirectionEffectiveStatus ? this.getDirectionEffectiveStatus(d, t) : (d.execStatus || '');
+                        if (st !== 'Đã hoàn thành') dirs.push({ t, d, st });
+                    }));
+                    const byDept = (list) => {
+                        const g = {};
+                        list.forEach(t => { const k = t.department || 'Khác'; (g[k] = g[k] || []).push(t); });
+                        return Object.keys(g).sort((a, b) => a.localeCompare(b, 'vi')).map(k => [k, g[k]]);
+                    };
+                    const sortDl = (l) => l.slice().sort((a, b) => (this._wkDate(a.deadline) || 0) - (this._wkDate(b.deadline) || 0));
+                    const th = (cols) => '<tr>' + cols.map(c => '<th style="border:1px solid #000;padding:4px;background:#e7eef7">' + c + '</th>').join('') + '</tr>';
+                    const td = (v, center) => '<td style="border:1px solid #000;padding:4px;vertical-align:top' + (center ? ';text-align:center' : '') + '">' + v + '</td>';
+                    const table = (head, rows) => rows.length ? '<table style="border-collapse:collapse;width:100%;font-size:12pt">' + th(head) + rows.join('') + '</table>' : '<p><i>Không có.</i></p>';
+                    const deptLabel = f.dept && f.dept !== 'all' ? f.dept : 'Toàn Trung tâm';
+                    const today0 = new Date(new Date().setHours(0, 0, 0, 0));
+                    let html = '';
+                    html += '<p style="text-align:center;font-weight:bold;font-size:14pt;margin:0">BÁO CÁO GIAO BAN TUẦN</p>';
+                    html += '<p style="text-align:center;margin:0">Tuần từ ' + this._wkFmt(mon) + ' đến ' + this._wkFmt(sun) + ' · ' + esc(deptLabel) + (f.onlyLevel1 ? ' · Nhiệm vụ Cấp 1' : ' · Cấp 1 và Cấp 2') + '</p>';
+                    html += '<h3>I. TỔNG QUAN</h3><ul>'
+                        + '<li>Tổng số nhiệm vụ đang theo dõi: <b>' + tasks.length + '</b> (đang thực hiện ' + open.length + ').</li>'
+                        + '<li>Hoàn thành trong tuần: <b>' + doneWeek.length + '</b>.</li>'
+                        + '<li>Quá hạn: <b>' + overdue.length + '</b>.</li>'
+                        + '<li>Đến hạn tuần sau (' + this._wkFmt(nextMon) + ' – ' + this._wkFmt(nextSun) + '): <b>' + nextWeek.length + '</b>.</li>'
+                        + '<li>Chỉ đạo của Ban Giám đốc chưa hoàn thành: <b>' + dirs.length + '</b>.</li></ul>';
+                    html += '<h3>II. KẾT QUẢ HOÀN THÀNH TRONG TUẦN</h3>';
+                    if (!doneWeek.length) html += '<p><i>Không có.</i></p>';
+                    byDept(doneWeek).forEach(([dep, list]) => {
+                        html += '<p><b>' + esc(dep) + '</b></p><ul>' + list.map(t => '<li>' + esc(t.title) + (t.lead ? ' (' + esc(t.lead) + ')' : '') + (t.result ? ': ' + esc(t.result) : '') + (t.product ? '. Sản phẩm: ' + esc(t.product) : '') + '</li>').join('') + '</ul>';
+                    });
+                    html += '<h3>III. NHIỆM VỤ QUÁ HẠN</h3>';
+                    html += table(['TT', 'Nhiệm vụ', 'Phòng / Chủ trì', 'Hạn', 'Trễ (ngày)', 'Tiến độ'], sortDl(overdue).map((t, i) => {
+                        const d = this._wkDate(t.deadline); const late = d ? Math.round((today0 - d) / 86400000) : '';
+                        return '<tr>' + td(i + 1, true) + td(esc(t.title)) + td(esc(t.department) + '<br>' + esc(t.lead)) + td(this._wkFmt(d), true) + td(late, true) + td(esc(t.result || '')) + '</tr>';
+                    }));
+                    html += '<h3>IV. KẾ HOẠCH TUẦN SAU</h3>';
+                    html += table(['TT', 'Nhiệm vụ', 'Phòng / Chủ trì', 'Hạn', 'Trạng thái'], sortDl(nextWeek).map((t, i) => '<tr>' + td(i + 1, true) + td(esc(t.title)) + td(esc(t.department) + '<br>' + esc(t.lead)) + td(this._wkFmt(this._wkDate(t.deadline)), true) + td(esc(t.status), true) + '</tr>'));
+                    html += '<h3>V. KHÓ KHĂN, VƯỚNG MẮC VÀ ĐỀ XUẤT</h3>';
+                    html += table(['TT', 'Nhiệm vụ', 'Khó khăn, vướng mắc', 'Giải pháp / Đề xuất'], issues.map((t, i) => '<tr>' + td(i + 1, true) + td(esc(t.title) + '<br><i>' + esc(t.department) + '</i>') + td(esc(t.issues)) + td(esc(t.solution || '')) + '</tr>'));
+                    html += '<h3>VI. CHỈ ĐẠO CỦA BAN GIÁM ĐỐC CHƯA HOÀN THÀNH</h3>';
+                    html += table(['TT', 'Nội dung chỉ đạo', 'Nhiệm vụ', 'Hạn báo cáo', 'Tình trạng'], dirs.map((x, i) => '<tr>' + td(i + 1, true) + td(esc(x.d.text) + '<br><i>' + esc(x.d.author || '') + '</i>') + td(esc(x.t.title)) + td(this._wkFmt(this._wkDate(x.d.deadline)), true) + td(esc(x.st), true) + '</tr>'));
+                    html += '<p style="text-align:right;margin-top:16px"><i>Xuất ngày ' + this._wkFmt(new Date()) + ' từ Hệ thống Quản lý công việc</i></p>';
+                    const doc = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Báo cáo giao ban tuần</title>'
+                        + '<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View></w:WordDocument></xml><![endif]-->'
+                        + '<style>@page WordSection1{size:841.9pt 595.3pt;mso-page-orientation:landscape;margin:56pt 56pt 56pt 70pt}div.WordSection1{page:WordSection1}body{font-family:"Times New Roman";font-size:13pt}h3{font-size:13pt;margin:12pt 0 4pt}</style></head><body><div class="WordSection1">' + html + '</div></body></html>';
+                    const blob = new Blob(['﻿', doc], { type: 'application/msword' });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = 'Bao_cao_giao_ban_tuan_' + this._wkFmt(mon).replace(/\//g, '-') + '.doc';
+                    document.body.appendChild(a); a.click(); a.remove();
+                    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+                    this.showWeeklyReportModal = false;
+                    this.showToast('Đã tạo báo cáo giao ban tuần');
+                    return html;
                 },
 
                 // C3: Gia hạn nhiệm vụ (Trưởng phòng chủ trì duyệt; việc BGĐ giao thì BGĐ duyệt)

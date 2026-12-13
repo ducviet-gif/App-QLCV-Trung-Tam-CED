@@ -732,16 +732,22 @@
                         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
                             <span class="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                                 <i class="fa-solid fa-table text-indigo-600"></i>
-                                <span>Bảng Chi Tiết Công Việc & Tiến Độ (Sắp xếp mới nhất)</span>
+                                <span x-text="workViewMode === 'calendar' ? 'Lịch hạn hoàn thành' : (workViewMode === 'kanban' ? 'Kanban theo trạng thái' : 'Bảng Chi Tiết Công Việc & Tiến Độ (Sắp xếp mới nhất)')"></span>
                             </span>
-                            <div class="flex items-center gap-2 text-xs text-slate-500 font-medium">
-                                <span>Trang <strong class="text-indigo-600 font-bold" x-text="workPagination.currentPage"></strong> / <span x-text="totalWorkPages"></span> (Tổng <strong x-text="filteredWorkTasks.length"></strong> việc)</span>
+                            <div class="flex items-center gap-3 text-xs text-slate-500 font-medium">
+                                <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                                    <button type="button" @click="setWorkViewMode('table')" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="workViewMode === 'table' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"><i class="fa-solid fa-table"></i> Bảng</button>
+                                    <button type="button" @click="setWorkViewMode('calendar')" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="workViewMode === 'calendar' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"><i class="fa-regular fa-calendar"></i> Lịch</button>
+                                    <button type="button" @click="setWorkViewMode('kanban')" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="workViewMode === 'kanban' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"><i class="fa-solid fa-table-columns"></i> Kanban</button>
+                                </div>
+                                <span x-show="workViewMode === 'table'" class="hidden sm:inline">Trang <strong class="text-indigo-600 font-bold" x-text="workPagination.currentPage"></strong> / <span x-text="totalWorkPages"></span> (Tổng <strong x-text="filteredWorkTasks.length"></strong> việc)</span>
+                                <span x-show="workViewMode !== 'table'" class="hidden sm:inline">Tổng <strong x-text="filteredWorkTasks.length"></strong> việc</span>
                             </div>
                         </div>
 
 
                         <!-- DI ĐỘNG: CHỌN KIỂU HIỂN THỊ THẺ / BẢNG -->
-                        <div class="md:hidden px-3 py-1.5 border-b border-slate-200 bg-white flex items-center justify-end gap-2">
+                        <div x-show="workViewMode === 'table'" class="md:hidden px-3 py-1.5 border-b border-slate-200 bg-white flex items-center justify-end gap-2">
                             <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
                                 <button type="button" @click="mobileTaskView = 'cards'" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="mobileTaskView === 'cards' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'"><i class="fa-solid fa-grip-lines"></i> Thẻ</button>
                                 <button type="button" @click="mobileTaskView = 'table'; $nextTick(() => updateTopScrollWidths())" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="mobileTaskView === 'table' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'"><i class="fa-solid fa-table-columns"></i> Bảng</button>
@@ -749,7 +755,7 @@
                         </div>
 
                         <!-- DI ĐỘNG: DANH SÁCH THẺ NHIỆM VỤ (ẤN VÀO ĐỂ XEM CHI TIẾT) -->
-                        <div x-show="mobileTaskView === 'cards'" class="md:hidden divide-y divide-slate-200">
+                        <div x-show="workViewMode === 'table' && mobileTaskView === 'cards'" class="md:hidden divide-y divide-slate-200">
                             <template x-if="displayWorkRows.length === 0">
                                 <div class="p-6 text-center text-xs text-slate-400 italic">Không có nhiệm vụ phù hợp bộ lọc.</div>
                             </template>
@@ -822,7 +828,7 @@
                             <button type="button" @click="toggleBulkMode()" class="px-2 py-1 rounded hover:bg-white/20" title="Thoát chế độ chọn nhiều"><i class="fa-solid fa-xmark"></i></button>
                         </div>
 
-                        <div id="work-table-scroll" class="task-table-scroll overflow-x-auto custom-scroll w-full" :class="mobileTaskView === 'cards' ? 'hidden md:block' : ''" @scroll="syncHorizontalScroll('work', 'bottom', $event)">
+                        <div id="work-table-scroll" x-show="workViewMode === 'table'" class="task-table-scroll overflow-x-auto custom-scroll w-full" :class="mobileTaskView === 'cards' ? 'hidden md:block' : ''" @scroll="syncHorizontalScroll('work', 'bottom', $event)">
                             <table class="text-left border-collapse text-xs" :class="tableDensity === 'compact' ? 'ced-compact' : ''" style="min-width: 100%; width: max-content; table-layout: fixed;">
                                 <thead>
                                     <tr class="bg-slate-100 text-slate-700 border-b border-slate-300 font-semibold select-none">
@@ -1065,7 +1071,7 @@
                             </table>
                         </div>
                         <!-- THANH KÉO NGANG (ĐỒNG BỘ VỚI BẢNG, LUÔN NẰM SÁT ĐÁY MÀN HÌNH TRÊN MÁY TÍNH) -->
-                        <div id="work-table-top-scroll" class="top-scroll-bar task-table-top-scroll w-full border-t border-slate-200 bg-slate-50 lg:sticky lg:bottom-0 lg:z-20"
+                        <div id="work-table-top-scroll" x-show="workViewMode === 'table'" class="top-scroll-bar task-table-top-scroll w-full border-t border-slate-200 bg-slate-50 lg:sticky lg:bottom-0 lg:z-20"
                              :class="mobileTaskView === 'cards' ? 'hidden md:block' : ''"
                              @scroll="syncHorizontalScroll('work', 'top', $event)"
                              x-init="$nextTick(() => updateTopScrollWidths())"
@@ -1073,8 +1079,77 @@
                             <div id="work-table-top-scroll-inner" style="height: 1px;"></div>
                         </div>
 
+                        <!-- C6: LỊCH THEO HẠN HOÀN THÀNH -->
+                        <template x-if="workViewMode === 'calendar'">
+                            <div class="p-3 space-y-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <button type="button" @click="shiftCalMonth(-1)" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-xs"><i class="fa-solid fa-chevron-left"></i></button>
+                                    <span class="font-bold text-slate-800 text-sm min-w-[110px] text-center" x-text="calMonthLabel"></span>
+                                    <button type="button" @click="shiftCalMonth(1)" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-xs"><i class="fa-solid fa-chevron-right"></i></button>
+                                    <button type="button" @click="calGoToday()" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold">Hôm nay</button>
+                                    <span x-show="calNoDeadlineCount > 0" class="ml-auto text-[11px] text-slate-400" x-text="calNoDeadlineCount + ' việc không có hạn (không hiện trên lịch)'"></span>
+                                </div>
+                                <div class="overflow-x-auto custom-scroll">
+                                    <div class="min-w-[720px] grid grid-cols-7 border-l border-t border-slate-200 text-[11px]">
+                                        <template x-for="dn in ['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','CN']" :key="'cdn_' + dn">
+                                            <div class="px-2 py-1 bg-slate-100 border-r border-b border-slate-200 font-bold text-slate-600 text-center" x-text="dn"></div>
+                                        </template>
+                                        <template x-for="(wk, wi) in calWeeks" :key="'cw_' + wi">
+                                            <template x-for="d in wk" :key="'cd_' + d.key">
+                                                <div class="min-h-[96px] border-r border-b border-slate-200 p-1 space-y-0.5" :class="[!d.inMonth ? 'bg-slate-50/70 text-slate-300' : (d.weekend ? 'bg-slate-50/40' : 'bg-white'), d.isToday ? 'ring-2 ring-inset ring-indigo-400' : '']">
+                                                    <div class="text-right font-bold" :class="d.isToday ? 'text-indigo-600' : (d.inMonth ? 'text-slate-500' : 'text-slate-300')" x-text="d.day"></div>
+                                                    <template x-for="t in d.tasks.slice(0, 3)" :key="'ct_' + t.id">
+                                                        <button type="button" @click="openTaskDetail(t, 'work')" class="w-full text-left truncate rounded border px-1 py-0.5 font-semibold" :class="calChipClass(t)" :title="t.title + (t.lead ? ' – ' + t.lead : '')" x-text="t.title"></button>
+                                                    </template>
+                                                    <button type="button" x-show="d.tasks.length > 3" @click="openTaskDetail(d.tasks[3], 'work')" class="text-[10px] text-indigo-600 font-bold hover:underline" :title="d.tasks.slice(3).map(x => x.title).join('\n')" x-text="'+' + (d.tasks.length - 3) + ' việc'"></button>
+                                                </div>
+                                            </template>
+                                        </template>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- C6: KANBAN THEO TRẠNG THÁI -->
+                        <template x-if="workViewMode === 'kanban'">
+                            <div class="p-3 overflow-x-auto custom-scroll">
+                                <div class="grid grid-cols-4 gap-3 min-w-[880px]">
+                                    <template x-for="col in kanbanColumns" :key="'kb_' + col.status">
+                                        <div class="rounded-xl border bg-slate-50 flex flex-col max-h-[70vh]"
+                                             :class="kanbanDragId ? 'border-dashed border-indigo-300' : 'border-slate-200'"
+                                             @dragover.prevent @drop.prevent="kanbanDrop(col.status)">
+                                            <div class="px-3 py-2 border-b border-slate-200 flex items-center justify-between text-xs font-bold"
+                                                 :class="{ 'text-slate-700': col.color === 'slate', 'text-blue-700': col.color === 'blue', 'text-amber-700': col.color === 'amber', 'text-emerald-700': col.color === 'emerald' }">
+                                                <span x-text="col.status"></span>
+                                                <span class="px-1.5 rounded-full bg-white border border-slate-200 text-slate-600" x-text="col.tasks.length"></span>
+                                            </div>
+                                            <div class="p-2 space-y-1.5 overflow-y-auto custom-scroll flex-1">
+                                                <template x-for="t in col.tasks.slice(0, 60)" :key="'kbt_' + t.id">
+                                                    <div :draggable="canEditTask(t) ? 'true' : 'false'" @dragstart="kanbanDragId = String(t.id)" @dragend="kanbanDragId = ''" @click="openTaskDetail(t, 'work')"
+                                                         class="bg-white rounded-lg border border-slate-200 p-2 text-xs shadow-2xs hover:border-indigo-300 cursor-pointer" :class="canEditTask(t) ? 'active:cursor-grabbing' : ''">
+                                                        <div class="flex items-center gap-1 mb-0.5">
+                                                            <span class="text-[9px] font-bold px-1 rounded" :class="t.parentId ? 'bg-purple-100 text-purple-800' : 'bg-indigo-100 text-indigo-800'" x-text="t.parentId ? 'C2' : 'C1'"></span>
+                                                            <span x-show="t.priority === 'Cao'" class="text-[9px] font-bold px-1 rounded bg-rose-100 text-rose-700">Cao</span>
+                                                            <span x-show="getPendingExt(t)" class="text-[9px] font-bold px-1 rounded bg-amber-100 text-amber-800"><i class="fa-regular fa-clock"></i></span>
+                                                        </div>
+                                                        <div class="font-semibold text-slate-800 leading-snug line-clamp-2" x-text="t.title"></div>
+                                                        <div class="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                                                            <span class="truncate" x-text="t.lead || '-'"></span>
+                                                            <span class="shrink-0 font-semibold" :class="isTaskOverdue(t) ? 'text-rose-600' : ''" x-text="formatDateDisplay(t.deadline) || 'Không hạn'"></span>
+                                                        </div>
+                                                    </div>
+                                                </template>
+                                                <div x-show="col.tasks.length > 60" class="text-center text-[10px] text-slate-400" x-text="'… và ' + (col.tasks.length - 60) + ' việc (dùng bộ lọc để thu hẹp)'"></div>
+                                                <div x-show="col.tasks.length === 0" class="text-center text-[11px] text-slate-400 py-4" x-text="(col.status === 'Đã hoàn thành' && workFilter.hideCompleted) ? 'Đang ẩn việc đã xong (bỏ chọn Ẩn xong/Hủy để xem)' : 'Trống'"></div>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+
                         <!-- PHÂN TRANG -->
-                        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
+                        <div x-show="workViewMode === 'table'" class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap justify-between items-center gap-2">
                             <span class="text-xs text-slate-500">Hiển thị <strong x-text="filteredWorkTasks.length"></strong> dòng</span>
                             <div class="flex items-center gap-1.5">
                                 <button @click="workPagination.currentPage = 1" :disabled="workPagination.currentPage === 1" class="px-2.5 py-1 bg-white border rounded disabled:opacity-40">&laquo; Đầu</button>
@@ -1696,11 +1771,17 @@
                                 <i class="fa-solid fa-table-list text-indigo-600"></i>
                                 <span x-text="statsOnlyLevel1 ? 'Báo Cáo Tiến Độ Thực Hiện Nhiệm Vụ Các Phòng Ban (Chỉ Nhiệm vụ Cấp 1)' : 'Báo Cáo Tiến Độ Thực Hiện Nhiệm Vụ Các Phòng Ban (Gồm Cấp 1 & Cấp 2)'"></span>
                             </h3>
+                            <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" @click="openWeeklyReportModal()" class="btn-3d bg-blue-700 hover:bg-blue-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                                <i class="fa-solid fa-file-word"></i>
+                                <span>Báo cáo giao ban tuần</span>
+                            </button>
                             <button type="button" @click="exportDeptProgressReportExcel('stats')"
                                     class="btn-3d bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer">
                                 <i class="fa-solid fa-file-excel"></i>
                                 <span>Xuất Excel Bảng Tiến Độ</span>
                             </button>
+                            </div>
                         </div>
 
                         <div class="overflow-x-auto custom-scroll rounded-lg border border-slate-200">

@@ -34,7 +34,7 @@ const API_TABLE_ = {
   getTelegramSettings: { user: 0, admin: true }, saveTelegramSettings: { user: 1, admin: true },
   detectTelegramChats: { user: 0, admin: true }, sendTelegramTest: { user: 1, admin: true },
   telegramGenerateWebhookSecret: { user: 0, admin: true }, telegramActivateWebhook: { user: 1, admin: true },
-  telegramDeactivateWebhook: { user: 0, admin: true },
+  telegramDeactivateWebhook: { user: 0, admin: true }, sendDigestNow: { user: 0, admin: true },
   saveTaskToSheet: { user: 1 }, bulkUpdateTasksInSheet: { user: 2 },
   requestDeadlineExtension: { user: 3 }, decideDeadlineExtension: { user: 4 }, addOrUpdateDirection: { user: 3 }, respondToDirectionInSheet: { user: 3 },
   deleteDirectionFromSheet: { user: 2 }, updateChecklistInSheet: { user: 2 }, importTasksBatch: { user: 1 },
