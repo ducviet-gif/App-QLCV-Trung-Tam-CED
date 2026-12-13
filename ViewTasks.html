@@ -779,7 +779,7 @@
                                         <th x-show="workCols.weight" class="p-2.5 text-center border-r border-slate-200" style="width: 88px;">Trọng số KPI</th>
                                         <th x-show="workCols.checklist" class="p-2.5 text-center border-r border-slate-200" style="width: 100px;">Checklist</th>
                                         <th x-show="workCols.workType" class="p-2.5 text-center border-r border-slate-200" style="width: 125px;">Loại nhiệm vụ</th>
-                                        <th x-show="workCols.actions" class="p-2.5 text-center sticky right-0 z-30 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 145px;">Thao tác</th>
+                                        <th x-show="workCols.actions" class="p-2.5 text-center sticky right-0 z-30 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 185px;">Thao tác</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-200">
@@ -951,12 +951,12 @@
                                             </td>
 
                                             <!-- 18. THAO TÁC -->
-                                            <td x-show="workCols.actions" class="p-2.5 text-center sticky right-0 border-l border-slate-200 align-top"
+                                            <td x-show="workCols.actions" class="py-2.5 px-1.5 text-center sticky right-0 border-l border-slate-200 align-top"
                                                 :class="row.isSubtaskRow ? 'bg-purple-50/90' : 'bg-white group-hover:bg-indigo-50/90'">
-                                                <div class="flex items-center justify-center gap-1">
+                                                <div class="flex flex-nowrap items-center justify-center gap-1">
                                                     <!-- Nút tạo Cấp 2 CHỈ HIỂN THỊ TRONG NỘI BỘ PHÒNG CHỦ TRÌ -->
                                                     <template x-if="!row.isSubtaskRow && !row.task.parentId && canViewSubtasksAndChecklist(row.task)">
-                                                        <button @click="openCreateSubtaskModal(row.task)" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-2 py-1 rounded text-xs font-bold transition flex items-center gap-0.5" title="Tạo nhiệm vụ cấp 2 trực thuộc nhiệm vụ này">
+                                                        <button @click="openCreateSubtaskModal(row.task)" class="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-1.5 py-1 rounded text-xs font-bold transition flex items-center gap-0.5 whitespace-nowrap shrink-0" title="Tạo nhiệm vụ cấp 2 trực thuộc nhiệm vụ này">
                                                             <i class="fa-solid fa-plus text-[10px]"></i>
                                                             <span>Cấp 2</span>
                                                         </button>
@@ -964,10 +964,10 @@
 
                                                     <template x-if="canEditTask(row.task)">
                                                         <div class="flex items-center gap-1">
-                                                            <button @click="openEditTaskModal(row.task)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-2 py-1 rounded text-xs font-semibold transition" title="Sửa">
+                                                            <button @click="openEditTaskModal(row.task)" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-1.5 py-1 rounded text-xs font-semibold transition" title="Sửa">
                                                                 <i class="fa-solid fa-pen-to-square"></i>
                                                             </button>
-                                                            <button @click="deleteWorkTask(row.task.id)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-2 py-1 rounded text-xs font-semibold transition" title="Xóa">
+                                                            <button @click="deleteWorkTask(row.task.id)" class="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-1.5 py-1 rounded text-xs font-semibold transition" title="Xóa">
                                                                 <i class="fa-regular fa-trash-can"></i>
                                                             </button>
                                                         </div>
@@ -976,7 +976,7 @@
                                                         <span class="text-[10px] text-sky-700 font-semibold bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded">Theo dõi</span>
                                                     </template>
 
-                                                    <button @click="openDirectionModal(row.task)" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 rounded text-xs font-semibold transition" title="Ý kiến chỉ đạo">
+                                                    <button @click="openDirectionModal(row.task)" class="bg-amber-500 hover:bg-amber-600 text-white px-1.5 py-1 rounded text-xs font-semibold transition" title="Ý kiến chỉ đạo">
                                                         <i class="fa-solid fa-comment-dots"></i>
                                                     </button>
 
