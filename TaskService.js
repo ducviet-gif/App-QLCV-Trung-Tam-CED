@@ -132,7 +132,8 @@ function saveTaskToSheet(taskData, currentUser) {
     const newDl = String(taskData.deadline || '').trim();
     if (oldDl !== newDl) {
       if (!canApproveExtensionServer_(oldTask, currentUser)) {
-        throw new Error('Đổi hạn hoàn thành cần Trưởng phòng chủ trì duyệt. Vui lòng dùng nút "Đề nghị gia hạn".');
+        const bgd = String(oldTask[22] || '').trim() === '' && String(oldTask[23] || '').trim() && typeof tgDirectorateNames_ === 'function' && tgDirectorateNames_().includes(String(oldTask[23]).trim().toLowerCase());
+        throw new Error('Đổi hạn hoàn thành cần ' + (bgd ? 'Ban Giám đốc' : 'Trưởng phòng chủ trì') + ' duyệt. Vui lòng dùng nút "Đề nghị gia hạn".');
       }
       extObj = extRecordChange_(extObj, oldDl, newDl);
     }
@@ -541,7 +542,7 @@ function requestDeadlineExtension(taskId, newDeadline, reason, currentUser) {
     extNotify_(row, currentUser, 'Đề nghị gia hạn nhiệm vụ', [
       'Hạn hiện tại: ' + extFmtVN_(curDl) + ' → đề nghị <b>' + extFmtVN_(nd) + '</b>',
       'Lý do: ' + (typeof tgEsc_ === 'function' ? tgEsc_(why) : why),
-      '<i>Chờ Trưởng phòng chủ trì duyệt</i>'
+      '<i>Chờ ' + (canApproveExtensionServer_(row, { role: 'Trưởng phòng', dept: row[1] }) ? 'Trưởng phòng chủ trì' : 'Ban Giám đốc') + ' duyệt</i>'
     ]);
     return { success: true, taskId: String(taskId), deadlineExt: ext, logEntry: { id: logId, taskId: String(taskId), targetId: String(taskId), author: currentUser.name, role: currentUser.role, action: 'Đề nghị gia hạn', details: details, timestamp: nowStr, module: 'Quản lý nhiệm vụ' } };
   } finally {

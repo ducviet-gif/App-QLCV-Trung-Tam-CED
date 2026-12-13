@@ -1138,7 +1138,14 @@
                         <textarea x-model="editForm.product" rows="4" class="w-full border border-emerald-300 rounded-lg p-2.5 text-xs text-emerald-900 leading-relaxed resize-y" placeholder="Sản phẩm, báo cáo, tài liệu..."></textarea>
                     </div>
 
-                    <div class="md:col-span-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+
+                    <div>
+                        <label class="block text-xs font-bold text-rose-700 mb-1">Khó khăn vướng mắc</label>
+                        <textarea x-model="editForm.issues" rows="4" class="w-full border border-rose-300 rounded-lg p-2.5 text-xs text-rose-700 leading-relaxed resize-y" placeholder="Khó khăn vướng mắc..."></textarea>
+                    </div>
+                </div>
+
+                    <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
                         <label class="block text-xs font-bold text-slate-700 mb-1.5"><i class="fa-solid fa-paperclip mr-1 text-slate-500"></i>Tài liệu đính kèm (đường dẫn) <span class="font-normal text-slate-400" x-text="'(' + (editForm.attachments?.length || 0) + ')'"></span></label>
                         <div class="space-y-1 mb-2" x-show="editForm.attachments && editForm.attachments.length">
                             <template x-for="(a, ai) in (editForm.attachments || [])" :key="'att_' + ai + a.url">
@@ -1156,12 +1163,6 @@
                             <button type="button" @click="addAttachmentToForm()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap"><i class="fa-solid fa-plus mr-1"></i>Thêm</button>
                         </div>
                     </div>
-
-                    <div>
-                        <label class="block text-xs font-bold text-rose-700 mb-1">Khó khăn vướng mắc</label>
-                        <textarea x-model="editForm.issues" rows="4" class="w-full border border-rose-300 rounded-lg p-2.5 text-xs text-rose-700 leading-relaxed resize-y" placeholder="Khó khăn vướng mắc..."></textarea>
-                    </div>
-                </div>
             </div>
 
             <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2.5 rounded-b-2xl">
