@@ -419,8 +419,43 @@ isLoggedIn: false,
                     requestAnimationFrame(() => { this._syncingScroll = null; });
                 },
 
+                // CỐ ĐỊNH DÒNG TIÊU ĐỀ CỘT KHI CUỘN TRANG (dời thead theo vị trí cuộn, không tạo thanh cuộn lồng)
+                updateStickyTableHeads() {
+                    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+                    const topbar = document.querySelector('.ced-topbar');
+                    const topbarBottom = topbar ? Math.max(0, topbar.getBoundingClientRect().bottom) : 0;
+                    const isDesktop = window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
+                    ['work', 'personal'].forEach(key => {
+                        const wrap = document.getElementById(key + '-table-scroll');
+                        const tbl = wrap ? wrap.querySelector('table') : null;
+                        const thead = tbl ? tbl.tHead : null;
+                        if (!thead) return;
+                        if (window.__cedStickyHeadRO && !wrap._stickyObserved) {
+                            wrap._stickyObserved = true;
+                            window.__cedStickyHeadRO.observe(wrap);
+                            const barEl = document.getElementById(key + '-toolbar-card');
+                            if (barEl) window.__cedStickyHeadRO.observe(barEl);
+                        }
+                        if (!wrap.offsetParent) { if (thead.style.transform) { thead.style.transform = ''; thead.classList.remove('is-floating'); } return; }
+                        let dock = topbarBottom;
+                        if (isDesktop) {
+                            const bar = document.getElementById(key + '-toolbar-card');
+                            if (bar && bar.offsetParent) dock = Math.max(dock, bar.getBoundingClientRect().bottom);
+                        }
+                        const rect = tbl.getBoundingClientRect();
+                        const maxShift = Math.max(0, rect.height - thead.offsetHeight - 40);
+                        const shift = Math.min(Math.max(0, dock - rect.top), maxShift);
+                        const val = shift > 0 ? 'translateY(' + Math.round(shift) + 'px)' : '';
+                        if (thead.style.transform !== val) {
+                            thead.style.transform = val;
+                            thead.classList.toggle('is-floating', shift > 0);
+                        }
+                    });
+                },
+
                 updateTopScrollWidths() {
                     if (typeof document === 'undefined') return;
+                    this.updateStickyTableHeads();
                     ['work', 'personal'].forEach(key => {
                         const botEl = document.getElementById(key + '-table-scroll');
                         const innerEl = document.getElementById(key + '-table-top-scroll-inner');
@@ -937,6 +972,16 @@ isLoggedIn: false,
 
                     if (typeof window !== 'undefined') {
                         window.addEventListener('resize', () => this.updateTopScrollWidths());
+                        let stickyHeadTick = false;
+                        const onScrollStickyHead = () => {
+                            if (stickyHeadTick) return;
+                            stickyHeadTick = true;
+                            requestAnimationFrame(() => { stickyHeadTick = false; this.updateStickyTableHeads(); });
+                        };
+                        window.addEventListener('scroll', onScrollStickyHead, { passive: true });
+                        if (typeof ResizeObserver !== 'undefined') {
+                            window.__cedStickyHeadRO = new ResizeObserver(onScrollStickyHead);
+                        }
                     }
 
                     // 2. Tải đồng bộ dữ liệu lõi mới nhất từ máy chủ (chỉ 1 RPC nhẹ, không tải dồn Tab 5/6)
