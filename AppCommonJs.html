@@ -319,6 +319,8 @@ isLoggedIn: false,
                 workViewMode: (function(){ try { const v = localStorage.getItem('ced_work_view'); return ['table','calendar','kanban'].includes(v) ? v : 'table'; } catch(e) { return 'table'; } })(),
                 calMonth: (function(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })(),
                 kanbanDragId: '',
+                groupView: { work: false, personal: false },
+                groupCollapsed: { work: {}, personal: {} },
                 showWeeklyReportModal: false,
                 weeklyReportForm: { date: '', dept: 'all', onlyLevel1: true },
                 showExtModal: false,
@@ -959,6 +961,12 @@ isLoggedIn: false,
                             const parsed = JSON.parse(p);
                             this.personalCols = { ...this.personalCols, ...parsed };
                         }
+                    } catch(e) {}
+                    // CHẾ ĐỘ XEM THEO NHÓM NHIỆM VỤ (NHỚ THEO TỪNG TÀI KHOẢN TRÊN MÁY)
+                    try {
+                        const g = JSON.parse(localStorage.getItem('WK_GROUPVIEW_' + uId) || 'null');
+                        this.groupView = { work: !!(g && g.view && g.view.work), personal: !!(g && g.view && g.view.personal) };
+                        this.groupCollapsed = { work: (g && g.collapsed && g.collapsed.work) || {}, personal: (g && g.collapsed && g.collapsed.personal) || {} };
                     } catch(e) {}
                 },
 

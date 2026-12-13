@@ -732,14 +732,21 @@
                         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
                             <span class="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                                 <i class="fa-solid fa-table text-indigo-600"></i>
-                                <span x-text="workViewMode === 'calendar' ? 'Lịch hạn hoàn thành' : (workViewMode === 'kanban' ? 'Kanban theo trạng thái' : 'Bảng Chi Tiết Công Việc & Tiến Độ (Sắp xếp mới nhất)')"></span>
+                                <span x-text="workViewMode === 'calendar' ? 'Lịch hạn hoàn thành' : (workViewMode === 'kanban' ? 'Kanban theo trạng thái' : (groupView.work ? 'Bảng Công Việc theo Nhóm nhiệm vụ' : 'Bảng Chi Tiết Công Việc & Tiến Độ (Sắp xếp mới nhất)'))"></span>
                             </span>
-                            <div class="flex items-center gap-3 text-xs text-slate-500 font-medium">
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 font-medium">
                                 <div class="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
                                     <button type="button" @click="setWorkViewMode('table')" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="workViewMode === 'table' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"><i class="fa-solid fa-table"></i> Bảng</button>
                                     <button type="button" @click="setWorkViewMode('calendar')" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="workViewMode === 'calendar' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"><i class="fa-regular fa-calendar"></i> Lịch</button>
                                     <button type="button" @click="setWorkViewMode('kanban')" class="px-2.5 py-1 rounded-md transition flex items-center gap-1" :class="workViewMode === 'kanban' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'"><i class="fa-solid fa-table-columns"></i> Kanban</button>
                                 </div>
+                                <label x-show="workViewMode === 'table'" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer select-none whitespace-nowrap transition" :class="groupView.work ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'" title="Gom danh sách theo Nhóm nhiệm vụ, xếp theo thứ tự danh mục nhóm và Mã mục QĐ">
+                                    <input type="checkbox" :checked="groupView.work" @change="toggleGroupView('work')" class="rounded text-emerald-600 focus:ring-0">
+                                    <i class="fa-solid fa-folder-tree"></i><span>Theo nhóm</span>
+                                </label>
+                                <button type="button" x-show="workViewMode === 'table' && groupView.work" x-cloak @click="setAllGroupsCollapsed('work', anyGroupOpen('work'))" class="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600 whitespace-nowrap" :title="anyGroupOpen('work') ? 'Gập tất cả các nhóm' : 'Mở tất cả các nhóm'">
+                                    <i class="fa-solid" :class="anyGroupOpen('work') ? 'fa-compress' : 'fa-expand'"></i> <span x-text="anyGroupOpen('work') ? 'Gập hết' : 'Mở hết'"></span>
+                                </button>
                                 <span x-show="workViewMode === 'table'" class="hidden sm:inline">Trang <strong class="text-indigo-600 font-bold" x-text="workPagination.currentPage"></strong> / <span x-text="totalWorkPages"></span> (Tổng <strong x-text="filteredWorkTasks.length"></strong> việc)</span>
                                 <span x-show="workViewMode !== 'table'" class="hidden sm:inline">Tổng <strong x-text="filteredWorkTasks.length"></strong> việc</span>
                             </div>
@@ -756,10 +763,29 @@
 
                         <!-- DI ĐỘNG: DANH SÁCH THẺ NHIỆM VỤ (ẤN VÀO ĐỂ XEM CHI TIẾT) -->
                         <div x-show="workViewMode === 'table' && mobileTaskView === 'cards'" class="md:hidden divide-y divide-slate-200">
-                            <template x-if="displayWorkRows.length === 0">
+                            <template x-if="filteredWorkTasks.length === 0">
                                 <div class="p-6 text-center text-xs text-slate-400 italic">Không có nhiệm vụ phù hợp bộ lọc.</div>
                             </template>
-                            <template x-for="row in displayWorkRows" :key="'m-' + row.rowKey">
+                            <template x-for="sec in workTaskSections" :key="'mwsec_' + sec.key">
+                            <div class="divide-y divide-slate-200">
+                                <div x-show="sec.header" class="cursor-pointer select-none border-y px-3 py-2" :class="sec.group ? 'bg-emerald-50 hover:bg-emerald-100/70 border-emerald-200' : 'bg-slate-100 hover:bg-slate-200/70 border-slate-300'" @click="toggleGroupCollapsed('work', sec.key)">
+                                    <template x-if="sec.sectionLabel"><div class="text-[10px] font-black uppercase tracking-wide text-emerald-700 mb-0.5" x-text="sec.sectionLabel"></div></template>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                        <span class="inline-flex items-start gap-1.5 min-w-0">
+                                            <i class="fa-solid text-[10px] w-3 mt-0.5 text-slate-500" :class="sec.collapsed ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
+                                            <i class="fa-solid fa-folder-tree text-[11px] mt-0.5" :class="sec.group ? 'text-emerald-600' : 'text-slate-400'"></i>
+                                            <span class="font-bold" :class="sec.group ? 'text-slate-800' : 'text-slate-500 italic'" x-text="sec.title"></span>
+                                        </span>
+                                        <span x-show="sec.inactive" class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">Ngừng dùng</span>
+                                        <span class="px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-bold" x-text="sec.count + ' việc'"></span>
+                                        <span x-show="sec.overdue > 0" class="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold" x-text="sec.overdue + ' quá hạn'"></span>
+                                        <span x-show="sec.total > 0" class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 font-semibold" :title="'Đã hoàn thành ' + sec.done + '/' + sec.total + ' việc của nhóm (không tính việc Hủy, không phụ thuộc bộ lọc)'">
+                                            <span class="w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden inline-block"><span class="block h-full bg-emerald-500" :style="'width:' + sec.pct + '%'"></span></span>
+                                            <span x-text="'Xong ' + sec.done + '/' + sec.total + ' (' + sec.pct + '%)'"></span>
+                                        </span>
+                                    </div>
+                                </div>
+                            <template x-for="row in sec.rows" :key="'m-' + row.rowKey">
                                 <div class="task-card px-3 py-2.5 cursor-pointer transition"
                                      :id="'work-card-' + row.task.id"
                                      @click="openTaskDetail(row.task, 'work')"
@@ -773,7 +799,7 @@
                                                     <span x-text="getStaffRoleByName(row.task.assignedBy) + ' giao: ' + row.task.assignedBy"></span>
                                                 </span>
                                             </template>
-                                            <template x-if="!row.isSubtaskRow && row.task.groupId && getTaskGroup(row.task.groupId)">
+                                            <template x-if="!groupView.work && !row.isSubtaskRow && row.task.groupId && getTaskGroup(row.task.groupId)">
                                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 max-w-full"><i class="fa-solid fa-folder-tree text-[9px]"></i><span class="truncate" x-text="'Nhóm ' + getTaskGroupLabel(row.task.groupId)"></span></span>
                                             </template>
                                             <div class="text-[13px] leading-snug line-clamp-3 cell-text-wrap"
@@ -811,6 +837,8 @@
                                         <i class="fa-solid fa-chevron-right text-slate-300 text-xs pt-1 shrink-0"></i>
                                     </div>
                                 </div>
+                            </template>
+                            </div>
                             </template>
                         </div>
 
@@ -852,8 +880,28 @@
                                         <th x-show="workCols.actions" class="p-2.5 text-center sticky right-0 z-30 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 185px;">Thao tác</th>
                                     </tr>
                                 </thead>
+                                <template x-for="sec in workTaskSections" :key="'wsec_' + sec.key">
                                 <tbody class="divide-y divide-slate-200">
-                                    <template x-for="row in displayWorkRows" :key="row.rowKey">
+                                    <tr x-show="sec.header" class="cursor-pointer select-none border-y" :class="sec.group ? 'bg-emerald-50 hover:bg-emerald-100/70 border-emerald-200' : 'bg-slate-100 hover:bg-slate-200/70 border-slate-300'" @click="toggleGroupCollapsed('work', sec.key)">
+                                        <td colspan="40" class="p-0"><div class="sticky left-0 px-3 py-2 w-max max-w-[92vw]">
+                                            <template x-if="sec.sectionLabel"><div class="text-[10px] font-black uppercase tracking-wide text-emerald-700 mb-0.5" x-text="sec.sectionLabel"></div></template>
+                                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                                <span class="inline-flex items-start gap-1.5 min-w-0">
+                                                    <i class="fa-solid text-[10px] w-3 mt-0.5 text-slate-500" :class="sec.collapsed ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
+                                                    <i class="fa-solid fa-folder-tree text-[11px] mt-0.5" :class="sec.group ? 'text-emerald-600' : 'text-slate-400'"></i>
+                                                    <span class="font-bold" :class="sec.group ? 'text-slate-800' : 'text-slate-500 italic'" x-text="sec.title"></span>
+                                                </span>
+                                                <span x-show="sec.inactive" class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">Ngừng dùng</span>
+                                                <span class="px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-bold" x-text="sec.count + ' việc'"></span>
+                                                <span x-show="sec.overdue > 0" class="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold" x-text="sec.overdue + ' quá hạn'"></span>
+                                                <span x-show="sec.total > 0" class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 font-semibold" :title="'Đã hoàn thành ' + sec.done + '/' + sec.total + ' việc của nhóm (không tính việc Hủy, không phụ thuộc bộ lọc)'">
+                                                    <span class="w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden inline-block"><span class="block h-full bg-emerald-500" :style="'width:' + sec.pct + '%'"></span></span>
+                                                    <span x-text="'Xong ' + sec.done + '/' + sec.total + ' (' + sec.pct + '%)'"></span>
+                                                </span>
+                                            </div>
+                                        </div></td>
+                                    </tr>
+                                    <template x-for="row in sec.rows" :key="row.rowKey">
                                         <tr class="transition group" :id="'work-row-' + row.task.id" :class="(lastEditedTaskId && String(row.task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-4 ring-amber-400 font-semibold shadow-md transition-all duration-500' : (row.isSubtaskRow ? 'bg-purple-50/20 hover:bg-purple-50/50 border-l-4 border-purple-500' : ('hover:bg-indigo-50/40 ' + getRowHighlightClass(row.task)))">
                                             <!-- 1. TT -->
                                             <td x-show="workCols.index || bulkMode" class="p-2.5 text-center font-bold border-r border-slate-200 align-top"
@@ -880,7 +928,7 @@
                                                                 <span x-text="getStaffRoleByName(row.task.assignedBy) + ' giao: ' + row.task.assignedBy"></span>
                                                             </span>
                                                         </template>
-<template x-if="row.task.groupId && getTaskGroup(row.task.groupId)">
+<template x-if="!groupView.work && row.task.groupId && getTaskGroup(row.task.groupId)">
                                                             <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 max-w-full" :title="getTaskGroupLabel(row.task.groupId)"><i class="fa-solid fa-folder-tree text-[9px]"></i><span class="truncate" x-text="'Nhóm ' + getTaskGroupLabel(row.task.groupId, true)"></span></span>
                                                         </template>
                                                         <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold leading-snug cell-text-wrap" :class="row.task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="row.task.title" :title="tableDensity === 'compact' ? row.task.title : ''"></div>
@@ -1068,6 +1116,7 @@
                                         </tr>
                                     </template>
                                 </tbody>
+                                </template>
                             </table>
                         </div>
                         <!-- THANH KÉO NGANG (ĐỒNG BỘ VỚI BẢNG, LUÔN NẰM SÁT ĐÁY MÀN HÌNH TRÊN MÁY TÍNH) -->
@@ -1443,10 +1492,17 @@
                         <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
                             <span class="text-xs font-bold text-slate-700 uppercase flex items-center gap-1.5">
                                 <i class="fa-solid fa-table text-teal-600"></i>
-                                <span>Bảng Chi Tiết Công Việc Của Tôi (Độ ưu tiên & Hạn hoàn thành)</span>
+                                <span x-text="groupView.personal ? 'Việc Của Tôi theo Nhóm nhiệm vụ' : 'Bảng Chi Tiết Công Việc Của Tôi (Độ ưu tiên & Hạn hoàn thành)'"></span>
                             </span>
-                            <div class="flex items-center gap-3 text-xs text-slate-500">
-                                <span>Trang <strong class="text-teal-600 font-bold" x-text="personalPagination.currentPage"></strong> / <span x-text="totalPersonalPages"></span> (Tổng <strong x-text="filteredPersonalTasks.length"></strong> việc)</span>
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                                <label x-show="true" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-bold cursor-pointer select-none whitespace-nowrap transition" :class="groupView.personal ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'" title="Gom danh sách theo Nhóm nhiệm vụ, xếp theo thứ tự danh mục nhóm và Mã mục QĐ">
+                                    <input type="checkbox" :checked="groupView.personal" @change="toggleGroupView('personal')" class="rounded text-emerald-600 focus:ring-0">
+                                    <i class="fa-solid fa-folder-tree"></i><span>Theo nhóm</span>
+                                </label>
+                                <button type="button" x-show="groupView.personal" x-cloak @click="setAllGroupsCollapsed('personal', anyGroupOpen('personal'))" class="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600 whitespace-nowrap" :title="anyGroupOpen('personal') ? 'Gập tất cả các nhóm' : 'Mở tất cả các nhóm'">
+                                    <i class="fa-solid" :class="anyGroupOpen('personal') ? 'fa-compress' : 'fa-expand'"></i> <span x-text="anyGroupOpen('personal') ? 'Gập hết' : 'Mở hết'"></span>
+                                </button>
+                                <span class="hidden sm:inline">Trang <strong class="text-teal-600 font-bold" x-text="personalPagination.currentPage"></strong> / <span x-text="totalPersonalPages"></span> (Tổng <strong x-text="filteredPersonalTasks.length"></strong> việc)</span>
                             </div>
                         </div>
 
@@ -1464,13 +1520,32 @@
                             <template x-if="paginatedPersonalTasks.length === 0">
                                 <div class="p-6 text-center text-xs text-slate-400 italic">Không có nhiệm vụ phù hợp bộ lọc.</div>
                             </template>
-                            <template x-for="(task, index) in paginatedPersonalTasks" :key="'m-' + task.id">
+                            <template x-for="sec in personalTaskSections" :key="'mpsec_' + sec.key">
+                            <div class="divide-y divide-slate-200">
+                                <div x-show="sec.header" class="cursor-pointer select-none border-y px-3 py-2" :class="sec.group ? 'bg-emerald-50 hover:bg-emerald-100/70 border-emerald-200' : 'bg-slate-100 hover:bg-slate-200/70 border-slate-300'" @click="toggleGroupCollapsed('personal', sec.key)">
+                                    <template x-if="sec.sectionLabel"><div class="text-[10px] font-black uppercase tracking-wide text-emerald-700 mb-0.5" x-text="sec.sectionLabel"></div></template>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                        <span class="inline-flex items-start gap-1.5 min-w-0">
+                                            <i class="fa-solid text-[10px] w-3 mt-0.5 text-slate-500" :class="sec.collapsed ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
+                                            <i class="fa-solid fa-folder-tree text-[11px] mt-0.5" :class="sec.group ? 'text-emerald-600' : 'text-slate-400'"></i>
+                                            <span class="font-bold" :class="sec.group ? 'text-slate-800' : 'text-slate-500 italic'" x-text="sec.title"></span>
+                                        </span>
+                                        <span x-show="sec.inactive" class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">Ngừng dùng</span>
+                                        <span class="px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-bold" x-text="sec.count + ' việc'"></span>
+                                        <span x-show="sec.overdue > 0" class="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold" x-text="sec.overdue + ' quá hạn'"></span>
+                                        <span x-show="sec.total > 0" class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 font-semibold" :title="'Đã hoàn thành ' + sec.done + '/' + sec.total + ' việc của nhóm (không tính việc Hủy, không phụ thuộc bộ lọc)'">
+                                            <span class="w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden inline-block"><span class="block h-full bg-emerald-500" :style="'width:' + sec.pct + '%'"></span></span>
+                                            <span x-text="'Xong ' + sec.done + '/' + sec.total + ' (' + sec.pct + '%)'"></span>
+                                        </span>
+                                    </div>
+                                </div>
+                            <template x-for="(task, index) in sec.tasks" :key="'m-' + task.id">
                                 <div class="task-card px-3 py-2.5 cursor-pointer transition"
                                      :id="'personal-card-' + task.id"
                                      @click="openTaskDetail(task, 'personal')"
                                      :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-2 ring-amber-400' : getRowHighlightClass(task)">
                                     <div class="flex items-start gap-2">
-                                        <span class="shrink-0 text-[11px] font-bold pt-0.5 text-slate-400" x-text="(personalPagination.currentPage - 1) * personalPagination.pageSize + index + 1"></span>
+                                        <span class="shrink-0 text-[11px] font-bold pt-0.5 text-slate-400" x-text="sec.start + index + 1"></span>
                                         <div class="flex-1 min-w-0 space-y-1.5">
                                             <div class="text-[13px] font-bold leading-snug line-clamp-3 cell-text-wrap" :class="task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="task.title"></div>
                                             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -1497,6 +1572,8 @@
                                     </div>
                                 </div>
                             </template>
+                            </div>
+                            </template>
                         </div>
 
 
@@ -1520,10 +1597,30 @@
                                         <th x-show="personalCols.actions" class="p-2.5 text-center sticky right-0 z-30 bg-slate-100 shadow-sm border-l border-slate-200" style="width: 110px;">Thao tác</th>
                                     </tr>
                                 </thead>
+                                <template x-for="sec in personalTaskSections" :key="'psec_' + sec.key">
                                 <tbody class="divide-y divide-slate-200">
-                                    <template x-for="(task, index) in paginatedPersonalTasks" :key="task.id">
+                                    <tr x-show="sec.header" class="cursor-pointer select-none border-y" :class="sec.group ? 'bg-emerald-50 hover:bg-emerald-100/70 border-emerald-200' : 'bg-slate-100 hover:bg-slate-200/70 border-slate-300'" @click="toggleGroupCollapsed('personal', sec.key)">
+                                        <td colspan="40" class="p-0"><div class="sticky left-0 px-3 py-2 w-max max-w-[92vw]">
+                                            <template x-if="sec.sectionLabel"><div class="text-[10px] font-black uppercase tracking-wide text-emerald-700 mb-0.5" x-text="sec.sectionLabel"></div></template>
+                                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                                                <span class="inline-flex items-start gap-1.5 min-w-0">
+                                                    <i class="fa-solid text-[10px] w-3 mt-0.5 text-slate-500" :class="sec.collapsed ? 'fa-chevron-right' : 'fa-chevron-down'"></i>
+                                                    <i class="fa-solid fa-folder-tree text-[11px] mt-0.5" :class="sec.group ? 'text-emerald-600' : 'text-slate-400'"></i>
+                                                    <span class="font-bold" :class="sec.group ? 'text-slate-800' : 'text-slate-500 italic'" x-text="sec.title"></span>
+                                                </span>
+                                                <span x-show="sec.inactive" class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold">Ngừng dùng</span>
+                                                <span class="px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-bold" x-text="sec.count + ' việc'"></span>
+                                                <span x-show="sec.overdue > 0" class="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold" x-text="sec.overdue + ' quá hạn'"></span>
+                                                <span x-show="sec.total > 0" class="inline-flex items-center gap-1.5 text-[11px] text-slate-600 font-semibold" :title="'Đã hoàn thành ' + sec.done + '/' + sec.total + ' việc của nhóm (không tính việc Hủy, không phụ thuộc bộ lọc)'">
+                                                    <span class="w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden inline-block"><span class="block h-full bg-emerald-500" :style="'width:' + sec.pct + '%'"></span></span>
+                                                    <span x-text="'Xong ' + sec.done + '/' + sec.total + ' (' + sec.pct + '%)'"></span>
+                                                </span>
+                                            </div>
+                                        </div></td>
+                                    </tr>
+                                    <template x-for="(task, index) in sec.tasks" :key="task.id">
                                         <tr class="transition group" :id="'personal-row-' + task.id" :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100 ring-4 ring-amber-400 font-semibold shadow-md transition-all duration-500' : ('hover:bg-teal-50/40 ' + getRowHighlightClass(task))">
-                                            <td x-show="personalCols.index" class="p-2.5 text-center font-bold text-slate-400 border-r align-top" x-text="(personalPagination.currentPage - 1) * personalPagination.pageSize + index + 1"></td>
+                                            <td x-show="personalCols.index" class="p-2.5 text-center font-bold text-slate-400 border-r align-top" x-text="sec.start + index + 1"></td>
                                             <td x-show="personalCols.title" class="p-2.5 border-r border-slate-300 align-top sticky-title-col z-10"
                                                 :class="(lastEditedTaskId && String(task.id) === String(lastEditedTaskId)) ? 'bg-amber-100' : 'bg-white group-hover:bg-teal-50'">
                                                 <div class="max-h-24 overflow-y-auto custom-scroll pr-1 font-bold leading-snug cell-text-wrap" :class="task.status === 'Hủy' ? 'line-through text-slate-400' : 'text-slate-900'" x-text="task.title"></div>
@@ -1586,6 +1683,7 @@
                                         </tr>
                                     </template>
                                 </tbody>
+                                </template>
                             </table>
                         </div>
                         <!-- THANH KÉO NGANG TRÊN CÙNG (ĐỒNG BỘ 2 CHIỀU VỚI BẢNG VIỆC CỦA TÔI) -->
