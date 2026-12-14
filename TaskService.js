@@ -540,7 +540,7 @@ function requestDeadlineExtension(taskId, newDeadline, reason, currentUser) {
     getHistorySheet(ss).appendRow([logId, String(taskId), currentUser.name, currentUser.role, 'Đề nghị gia hạn', details, nowStr, 'Quản lý nhiệm vụ']);
     safeInvalidateCoreCacheServer();
     extNotify_(row, currentUser, 'Đề nghị gia hạn nhiệm vụ', [
-      'Hạn hiện tại: ' + extFmtVN_(curDl) + ' → đề nghị <b>' + extFmtVN_(nd) + '</b>',
+      'Hạn: <s>' + extFmtVN_(curDl) + '</s> ➜ đề nghị <b>' + extFmtVN_(nd) + '</b>',
       'Lý do: ' + (typeof tgEsc_ === 'function' ? tgEsc_(why) : why),
       '<i>Chờ ' + (canApproveExtensionServer_(row, { role: 'Trưởng phòng', dept: row[1] }) ? 'Trưởng phòng chủ trì' : 'Ban Giám đốc') + ' duyệt</i>'
     ]);
@@ -583,7 +583,7 @@ function decideDeadlineExtension(taskId, requestId, approve, note, currentUser) 
     getHistorySheet(ss).appendRow([logId, String(taskId), currentUser.name, currentUser.role, action, details, nowStr, 'Quản lý nhiệm vụ']);
     safeInvalidateCoreCacheServer();
     extNotify_(row, currentUser, approve ? 'Đã duyệt gia hạn' : 'Không duyệt gia hạn', [
-      (approve ? 'Hạn mới: <b>' + extFmtVN_(req.newDeadline) + '</b>' : 'Giữ hạn: <b>' + extFmtVN_(curDl) + '</b>') + ' (đề nghị của ' + req.by + ')',
+      (approve ? 'Hạn: <s>' + extFmtVN_(req.oldDeadline) + '</s> ➜ <b>' + extFmtVN_(req.newDeadline) + '</b>' : 'Giữ hạn: <b>' + extFmtVN_(curDl) + '</b>') + ' (đề nghị của ' + (typeof tgEsc_ === 'function' ? tgEsc_(req.by) : req.by) + ')',
       req.note ? 'Ý kiến: ' + (typeof tgEsc_ === 'function' ? tgEsc_(req.note) : req.note) : ''
     ]);
     return { success: true, taskId: String(taskId), deadline: approve ? req.newDeadline : curDl, deadlineExt: ext, logEntry: { id: logId, taskId: String(taskId), targetId: String(taskId), author: currentUser.name, role: currentUser.role, action: action, details: details, timestamp: nowStr, module: 'Quản lý nhiệm vụ' } };
@@ -719,12 +719,14 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser, d
   }
 
   let isEdit = false;
+  let tgOldDir = null;
   if (directionId) {
     const idx = currentDirections.findIndex(d => String(d.id) === String(directionId));
     if (idx !== -1) {
       if (!isAdmin && String(currentDirections[idx].author || '').trim().toLowerCase() !== String(currentUser.name || '').trim().toLowerCase()) {
         throw new Error('Chỉ Admin hoặc chính người ghi ý kiến chỉ đạo mới được phép sửa!');
       }
+      tgOldDir = { text: currentDirections[idx].text, deadline: currentDirections[idx].deadline };
       currentDirections[idx].text = directionText.trim();
       currentDirections[idx].deadline = cleanDeadline;
       currentDirections[idx].timestamp = nowStr + ' (Đã sửa)';
@@ -782,7 +784,7 @@ function addOrUpdateDirection(taskId, directionId, directionText, currentUser, d
 
   try {
     const tgDir = isEdit ? currentDirections.find(d => String(d.id) === String(directionId)) : currentDirections[0];
-    if (tgDir && typeof tgNotifyDirection_ === 'function') tgNotifyDirection_(taskRow, tgDir, currentUser, isEdit);
+    if (tgDir && typeof tgNotifyDirection_ === 'function') tgNotifyDirection_(taskRow, tgDir, currentUser, isEdit, tgOldDir);
   } catch(e) {
     console.warn('Lỗi khi gửi Telegram:', e);
   }
