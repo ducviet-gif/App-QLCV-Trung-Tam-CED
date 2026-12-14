@@ -458,22 +458,49 @@ const TG_ICONS = {
   task_new: '🆕', task_status: '🔄', task_change: '🔁', task_import: '📥'
 };
 
+/** Giá trị cũ gạch ngang ➜ giá trị mới in đậm (đã escape) */
+function tgDiff_(oldVal, newVal) {
+  return '<s>' + tgEsc_(oldVal) + '</s> ➜ <b>' + tgEsc_(newVal) + '</b>';
+}
+
+function tgShortDeptName_(name) {
+  return String(name || '').trim().replace(/^Phòng\s+/i, '');
+}
+
+/**
+ * Bố cục tin (HTML của Telegram):
+ *   1. Biểu tượng + loại sự kiện (in đậm)
+ *   2. Tên nhiệm vụ (in đậm) · mã mục
+ *   3. Khung trích dẫn: phần thay đổi (ev.changes, hoặc ev.details cho tương thích cũ)
+ *   4. Khung thu gọn (bấm để mở): nội dung dài (ev.more)
+ *   5. Dòng nghiêng: người cập nhật · phòng chủ trì · chủ trì · phối hợp · Mở ứng dụng
+ */
 function tgBuildText_(ev, cfg) {
-  const lines = [];
+  const parts = [];
   const actor = ev.actor || {};
   const icon = (ev.type === 'task_status' && ev.newStatus === 'Đã hoàn thành') ? '✅' : (TG_ICONS[ev.type] || '🔔');
-  lines.push(icon + ' <b>' + tgEsc_(String(ev.heading || TG_EVENT_TYPES[ev.type] || 'Cập nhật').toUpperCase()) + '</b>' +
-    (actor.name ? ' từ ' + tgEsc_(actor.name) + (actor.role ? ' (' + tgEsc_(actor.role) + ')' : '') : ''));
-  if (ev.taskTitle) lines.push('Nhiệm vụ: <b>' + tgEsc_(tgCut_(ev.taskTitle, 300)) + '</b>' + (ev.refCode ? ' [' + tgEsc_(ev.refCode) + ']' : ''));
-  const owner = [];
-  if (ev.hostDept) owner.push('Phòng chủ trì: ' + tgEsc_(ev.hostDept));
-  if (ev.lead) owner.push('Chủ trì: ' + tgEsc_(ev.lead));
-  if (owner.length) lines.push(owner.join(' · '));
-  if (ev.collabDepts && ev.collabDepts.length) lines.push('Phối hợp: ' + tgEsc_(ev.collabDepts.join(', ')));
-  (ev.details || []).forEach(d => { if (d) lines.push(d); });
-  if (cfg.appUrl) lines.push('🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng</a>');
-  let text = lines.join('\n');
-  if (text.length > 4000) text = text.slice(0, 3990) + '…';
+  parts.push(icon + ' <b>' + tgEsc_(ev.heading || TG_EVENT_TYPES[ev.type] || 'Cập nhật') + '</b>');
+  if (ev.taskTitle) parts.push('<b>' + tgEsc_(tgCut_(ev.taskTitle, 300)) + '</b>' + (ev.refCode ? ' · ' + tgEsc_(ev.refCode) : ''));
+
+  const changes = (ev.changes || ev.details || []).filter(Boolean);
+  const more = (ev.more || []).filter(Boolean);
+  let body = '';
+  if (changes.length) body += '<blockquote>' + changes.join('\n') + '</blockquote>';
+  if (more.length) body += '<blockquote expandable>' + more.join('\n') + '</blockquote>';
+
+  const meta = [];
+  if (actor.name) meta.push('👤 ' + tgEsc_(actor.name) + (actor.role ? ' (' + tgEsc_(actor.role) + ')' : ''));
+  if (ev.hostDept) meta.push(tgEsc_(tgShortDeptName_(ev.hostDept)));
+  if (ev.lead) meta.push('Chủ trì: ' + tgEsc_(ev.lead));
+  if (ev.collabDepts && ev.collabDepts.length) meta.push('Phối hợp: ' + tgEsc_(ev.collabDepts.map(tgShortDeptName_).join(', ')));
+  let footer = meta.length ? '<i>' + meta.join(' · ') + '</i>' : '';
+  if (cfg.appUrl) footer += (footer ? ' · ' : '') + '<a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng ›</a>';
+
+  let text = parts.join('\n') + (body ? '\n' + body : '\n') + footer;
+  if (text.length > 4000) {
+    // Quá dài: bỏ khung thu gọn để không cắt ngang thẻ HTML
+    text = parts.join('\n') + '\n' + (changes.length ? '<blockquote>' + changes.join('\n') + '</blockquote>' : '') + footer;
+  }
   return text;
 }
 
@@ -497,11 +524,20 @@ function tgParseCollab_(v) {
 
 /* ======================= CÁC SỰ KIỆN CỤ THỂ ======================= */
 
-/** Gọi từ addOrUpdateDirection */
-function tgNotifyDirection_(taskRow, direction, currentUser, isEdit) {
-  const details = ['Nội dung: "' + tgEsc_(tgCut_(direction.text, 1500)) + '"'];
+/** Gọi từ addOrUpdateDirection. oldDir = {text, deadline} trước khi sửa (chỉ khi sửa) */
+function tgNotifyDirection_(taskRow, direction, currentUser, isEdit, oldDir) {
+  const changes = ['<b>' + tgEsc_(tgCut_(direction.text, 1500)) + '</b>'];
+  const more = [];
   const dl = tgFormatDate_(direction.deadline);
-  if (dl) details.push('Hạn báo cáo: ' + dl);
+  if (isEdit && oldDir) {
+    const oldDl = tgFormatDate_(oldDir.deadline);
+    if (oldDl !== dl) changes.push('Hạn báo cáo: ' + tgDiff_(oldDl || 'Không có hạn', dl || 'Không có hạn'));
+    else if (dl) changes.push('Hạn báo cáo: ' + dl);
+    const oldText = String(oldDir.text || '').trim();
+    if (oldText && oldText !== String(direction.text || '').trim()) more.push('Trước đây: <s>' + tgEsc_(tgCut_(oldText, 1200)) + '</s>');
+  } else if (dl) {
+    changes.push('Hạn báo cáo: ' + dl);
+  }
   notifyTelegramEvent({
     type: isEdit ? 'direction_edit' : 'direction_new',
     heading: isEdit ? 'Chỉ đạo được sửa' : 'Chỉ đạo mới',
@@ -509,19 +545,25 @@ function tgNotifyDirection_(taskRow, direction, currentUser, isEdit) {
     fromDirectorate: tgIsDirectorateRole_(direction.role || currentUser.role),
     taskTitle: taskRow[6], hostDept: taskRow[1], lead: taskRow[7], refCode: taskRow[26],
     collabDepts: tgParseCollab_(taskRow[24]),
-    details: details
+    changes: changes, more: more
   });
 }
 
 /** Gọi từ respondToDirectionInSheet */
 function tgNotifyDirectionResponse_(taskRow, direction, currentUser, verifyDone) {
-  const details = ['Chỉ đạo: "' + tgEsc_(tgCut_(direction.text, 600)) + '"' + (direction.author ? ' (' + tgEsc_(direction.author) + ')' : '')];
+  const changes = [];
+  const more = [];
   if (verifyDone) {
-    details.push('Kết quả: <b>Đã hoàn thành</b>');
+    changes.push('Kết quả: <b>Đã hoàn thành</b>');
   } else {
-    details.push('Tình trạng: <b>' + tgEsc_(direction.execStatus || '') + '</b>');
-    if (direction.responseText) details.push('Báo cáo: ' + tgEsc_(tgCut_(direction.responseText, 1500)));
+    changes.push('Tình trạng: <b>' + tgEsc_(direction.execStatus || '') + '</b>');
+    if (direction.responseText) {
+      const rep = String(direction.responseText);
+      if (rep.length <= 200) changes.push('Báo cáo: ' + tgEsc_(rep));
+      else more.push('Báo cáo: ' + tgEsc_(tgCut_(rep, 1500)));
+    }
   }
+  more.push('Chỉ đạo' + (direction.author ? ' của ' + tgEsc_(direction.author) : '') + ': <i>' + tgEsc_(tgCut_(direction.text, 600)) + '</i>');
   notifyTelegramEvent({
     type: verifyDone ? 'direction_done' : 'direction_report',
     heading: verifyDone ? 'Xác nhận hoàn thành chỉ đạo' : 'Báo cáo thực hiện chỉ đạo',
@@ -529,7 +571,7 @@ function tgNotifyDirectionResponse_(taskRow, direction, currentUser, verifyDone)
     fromDirectorate: tgIsDirectorateRole_(direction.role),
     taskTitle: taskRow[6], hostDept: taskRow[1], lead: taskRow[7], refCode: taskRow[26],
     collabDepts: tgParseCollab_(taskRow[24]),
-    details: details
+    changes: changes, more: more
   });
 }
 
@@ -545,16 +587,15 @@ function tgNotifyTaskSave_(oldTask, rowData, currentUser) {
   const byDirectorate = tgIsDirectorateRole_(currentUser && currentUser.role) || (assignedBy !== '' && tgDirectorateNames_().includes(assignedBy));
 
   if (!oldTask) {
-    const details = [];
+    const changes = [];
     const dl = tgFormatDate_(rowData[9]);
-    details.push('Hạn hoàn thành: ' + (dl || 'Không có hạn'));
-    if (rowData[11]) details.push('Ưu tiên: ' + tgEsc_(rowData[11]) + ' · Trọng số: ' + (Number(rowData[18]) || 3) + '⭐');
-    if (isSubtask) details.push('<i>Nhiệm vụ Cấp 2</i>');
+    changes.push('Hạn hoàn thành: <b>' + (dl || 'Không có hạn') + '</b>');
+    if (rowData[11]) changes.push('Ưu tiên: ' + tgEsc_(rowData[11]) + ' · Trọng số: ' + (Number(rowData[18]) || 3) + '⭐');
     notifyTelegramEvent(Object.assign({}, base, {
       type: 'task_new',
       heading: isSubtask ? 'Nhiệm vụ Cấp 2 mới' : (tgIsDirectorateRole_(currentUser && currentUser.role) ? 'Ban Giám đốc giao nhiệm vụ mới' : 'Nhiệm vụ mới'),
       fromDirectorate: !isSubtask && byDirectorate,
-      details: details
+      changes: changes
     }));
     return;
   }
@@ -562,32 +603,37 @@ function tgNotifyTaskSave_(oldTask, rowData, currentUser) {
   const oldStatus = String(oldTask[12] || '').trim();
   const newStatus = String(rowData[12] || '').trim();
   if (oldStatus !== newStatus && newStatus) {
-    const details = ['Trạng thái: ' + tgEsc_(oldStatus || '(trống)') + ' → <b>' + tgEsc_(newStatus) + '</b>'];
-    if (rowData[13]) details.push('Kết quả: ' + tgEsc_(tgCut_(rowData[13], 800)));
-    if (rowData[15]) details.push('Khó khăn: ' + tgEsc_(tgCut_(rowData[15], 500)));
+    const changes = [tgDiff_(oldStatus || '(trống)', newStatus)];
+    const more = [];
+    if (rowData[13]) {
+      const res = String(rowData[13]).trim();
+      if (res.length <= 200) changes.push('Kết quả: ' + tgEsc_(res));
+      else more.push('Kết quả: ' + tgEsc_(tgCut_(res, 1200)));
+    }
+    if (rowData[15]) more.push('Khó khăn: ' + tgEsc_(tgCut_(rowData[15], 600)));
     notifyTelegramEvent(Object.assign({}, base, {
       type: 'task_status',
       heading: newStatus === 'Đã hoàn thành' ? 'Nhiệm vụ hoàn thành' : 'Đổi trạng thái nhiệm vụ',
       newStatus: newStatus,
       // Nhóm Ban lãnh đạo chỉ nhận khi việc BGĐ giao (Cấp 1) đã hoàn thành
       fromDirectorate: !isSubtask && byDirectorate && newStatus === 'Đã hoàn thành',
-      details: details
+      changes: changes, more: more
     }));
   }
 
   const changes = [];
   const oldLead = String(oldTask[7] || '').trim();
   const newLead = String(rowData[7] || '').trim();
-  if (oldLead !== newLead) changes.push('Chủ trì: ' + tgEsc_(oldLead || '(trống)') + ' → <b>' + tgEsc_(newLead || '(trống)') + '</b>');
+  if (oldLead !== newLead) changes.push('Chủ trì: ' + tgDiff_(oldLead || '(trống)', newLead || '(trống)'));
   const oldDl = tgFormatDate_(oldTask[9]);
   const newDl = tgFormatDate_(rowData[9]);
-  if (oldDl !== newDl) changes.push('Hạn hoàn thành: ' + (oldDl || 'Không có hạn') + ' → <b>' + (newDl || 'Không có hạn') + '</b>');
+  if (oldDl !== newDl) changes.push('Hạn hoàn thành: ' + tgDiff_(oldDl || 'Không có hạn', newDl || 'Không có hạn'));
   if (changes.length) {
     notifyTelegramEvent(Object.assign({}, base, {
       type: 'task_change',
       heading: 'Thay đổi nhiệm vụ',
       fromDirectorate: false,
-      details: changes
+      changes: changes
     }));
   }
 }
