@@ -594,7 +594,7 @@ isLoggedIn: false,
                 getHostDeptForTask(task) {
                     if (!task) return '';
                     if (task.parentId) {
-                        const parent = (this.workTasks || []).find(t => String(t.id) === String(task.parentId));
+                        const parent = this.findTaskById(task.parentId);
                         if (parent && parent.department) return String(parent.department).trim();
                     }
                     return String(task.department || '').trim();
@@ -650,7 +650,53 @@ isLoggedIn: false,
 
                 // TẬP NHIỆM VỤ CHUẨN THEO PHẠM VI NGƯỜI ĐĂNG NHẬP
                 get visibleWorkTasks() {
-                    return (this.workTasks || []).filter(t => this.canViewTask(t));
+                    return this._getTaskIndex().visible;
+                },
+
+                // ===== CHỈ MỤC NHIỆM VỤ DÙNG CHUNG (TĂNG TỐC) =====
+                // Lập một lần: tra nhiệm vụ theo mã, danh sách việc được xem, việc Cấp 2 theo từng nhiệm vụ cha.
+                // Lập lại khi danh sách nhiệm vụ / người đăng nhập đổi, hoặc khi một nhiệm vụ được sửa (theo dõi trong initApp).
+                _taskIdxVer: 0,
+                _getTaskIndex() {
+                    if (window.__cedTaskIdxBuilding) return window.__cedTaskIdxBuilding;
+                    const ver = this._taskIdxVer;
+                    const tasks = this.workTasks || [];
+                    const len = tasks.length;
+                    const user = this.currentUser;
+                    const c = window.__cedTaskIdx;
+                    if (c && c.ver === ver && c.ref === tasks && c.len === len && c.user === user) return c;
+                    return this._buildTaskIndex(ver);
+                },
+                _buildTaskIndex(ver) {
+                    const tasks = this.workTasks || [];
+                    const byId = new Map();
+                    tasks.forEach(t => { if (t) byId.set(String(t.id), t); });
+                    const c = { ver: ver, ref: tasks, len: tasks.length, user: this.currentUser, byId: byId, visible: [], children: new Map() };
+                    window.__cedTaskIdxBuilding = c;
+                    let visible;
+                    try {
+                        visible = tasks.filter(t => this.canViewTask(t));
+                    } finally {
+                        window.__cedTaskIdxBuilding = null;
+                    }
+                    const children = new Map();
+                    visible.forEach(t => {
+                        if (!t.parentId) return;
+                        const k = String(t.parentId);
+                        if (!children.has(k)) children.set(k, []);
+                        children.get(k).push(t);
+                    });
+                    if (typeof this.sortSubtasksInOrder === 'function') {
+                        children.forEach((list, k) => children.set(k, this.sortSubtasksInOrder(list)));
+                    }
+                    c.visible = visible;
+                    c.children = children;
+                    window.__cedTaskIdx = c;
+                    return c;
+                },
+                findTaskById(id) {
+                    if (id === undefined || id === null || id === '') return null;
+                    return this._getTaskIndex().byId.get(String(id)) || null;
                 },
 
                 // QUY TẮC XEM Ý KIẾN CHỈ ĐẠO:
@@ -1001,6 +1047,15 @@ isLoggedIn: false,
 
                 initApp() {
                     window.__cedApp = this;
+                    // Lập lại chỉ mục nhiệm vụ mỗi khi dữ liệu nhiệm vụ / người dùng thay đổi (kể cả sửa trực tiếp một nhiệm vụ)
+                    if (window.Alpine && typeof window.Alpine.effect === 'function') {
+                        window.Alpine.effect(() => {
+                            const raw = window.Alpine.raw ? window.Alpine.raw(this) : this;
+                            const v = (raw._taskIdxVer || 0) + 1;
+                            this._buildTaskIndex(v);
+                            this._taskIdxVer = v;
+                        });
+                    }
                     // 0. Dọn dữ liệu đăng nhập kiểu cũ (từng lưu mật khẩu trong trình duyệt)
                     try {
                         const oldAuth = JSON.parse(localStorage.getItem('WK_SAVED_AUTH') || 'null');

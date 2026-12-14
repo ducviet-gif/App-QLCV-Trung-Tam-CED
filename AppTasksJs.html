@@ -1293,8 +1293,39 @@ login() {
                     }, 5000);
                 },
 
+                // Một nhiệm vụ có khớp từ khóa tìm kiếm không (q đã chuẩn hóa chữ thường)
+                taskMatchesSearch(t, q) {
+                    if (!t) return false;
+                    if (!q) return true;
+                    const collabDeptsStr = Array.isArray(t.collabDepartments) ? t.collabDepartments.join(' ') : '';
+                    return String(t.title || '').toLowerCase().includes(q) ||
+                           String(t.lead || '').toLowerCase().includes(q) ||
+                           String(t.collab || '').toLowerCase().includes(q) ||
+                           String(t.department || '').toLowerCase().includes(q) ||
+                           String(collabDeptsStr).toLowerCase().includes(q) ||
+                           String(t.assignedBy || '').toLowerCase().includes(q) ||
+                           String(t.result || '').toLowerCase().includes(q) ||
+                           String(t.product || '').toLowerCase().includes(q) ||
+                           String(t.issues || '').toLowerCase().includes(q);
+                },
+
+                // Từ khóa tìm kiếm đang áp dụng ở bảng Danh sách công việc ('' nếu không tìm)
+                get workSearchQuery() {
+                    const s = this.workFilter && this.workFilter.search;
+                    return s && String(s).trim() ? String(s).trim().toLowerCase() : '';
+                },
+
+                // Các việc Cấp 2 khớp từ khóa của một nhiệm vụ Cấp 1 (chế độ "Tất cả các cấp")
+                getMatchedSubtasks(parentId) {
+                    const q = this.workSearchQuery;
+                    if (!q) return [];
+                    return this.getSubtasks(parentId).filter(s => this.taskMatchesSearch(s, q));
+                },
+
                 // LỌC NHIỆM VỤ (BẢNG TAB 1 — ÁP DỤNG PHẠM VI visibleWorkTasks)
                 get filteredWorkTasks() {
+                    const q = this.workSearchQuery;
+                    const levelAll = this.workFilter.levelFilter !== '1' && this.workFilter.levelFilter !== '2';
                     const list = this.visibleWorkTasks.filter(t => {
                         // 1. Cấp nhiệm vụ (levelFilter: 'all', '1', '2')
                         if (this.workFilter.levelFilter === '1') {
@@ -1324,19 +1355,10 @@ login() {
                             }
                         }
 
-                        // 2. Tìm kiếm từ khóa
-                        if (this.workFilter.search && this.workFilter.search.trim()) {
-                            const q = this.workFilter.search.trim().toLowerCase();
-                            const collabDeptsStr = Array.isArray(t.collabDepartments) ? t.collabDepartments.join(' ') : '';
-                            const match = String(t.title || '').toLowerCase().includes(q) ||
-                                          String(t.lead || '').toLowerCase().includes(q) ||
-                                          String(t.collab || '').toLowerCase().includes(q) ||
-                                          String(t.department || '').toLowerCase().includes(q) ||
-                                          String(collabDeptsStr).toLowerCase().includes(q) ||
-                                          String(t.assignedBy || '').toLowerCase().includes(q) ||
-                                          String(t.result || '').toLowerCase().includes(q) ||
-                                          String(t.product || '').toLowerCase().includes(q) ||
-                                          String(t.issues || '').toLowerCase().includes(q);
+                        // 2. Tìm kiếm từ khóa: ở chế độ "Tất cả các cấp", Cấp 1 hiện ra nếu chính nó hoặc một việc Cấp 2 bên dưới khớp
+                        if (q) {
+                            const match = this.taskMatchesSearch(t, q) ||
+                                (levelAll && this.getSubtasks(t.id).some(s => this.taskMatchesSearch(s, q)));
                             if (!match) return false;
                         }
 
@@ -1834,10 +1856,10 @@ login() {
                 // HELPERS PHÂN CẤP CẤP 1 & CẤP 2 (CÁCH LY NỘI BỘ PHÒNG CHỦ TRÌ)
                 getSubtasks(parentId) {
                     if (!parentId) return [];
-                    const parentTask = (this.workTasks || []).find(t => String(t.id) === String(parentId));
+                    const idx = this._getTaskIndex();
+                    const parentTask = idx.byId.get(String(parentId));
                     if (parentTask && !this.canViewSubtasksAndChecklist(parentTask)) return [];
-                    const subs = this.visibleWorkTasks.filter(t => String(t.parentId) === String(parentId));
-                    return this.sortSubtasksInOrder(subs);
+                    return (idx.children.get(String(parentId)) || []).slice();
                 },
 
                 // Việc Cấp 2 giữ đúng trình tự: hạn sớm trước (không hạn xếp cuối), cùng hạn thì việc tạo trước đứng trước
@@ -2315,6 +2337,7 @@ login() {
                 },
                 _buildWorkRows(baseTasks, startIndex) {
                     const rows = [];
+                    const searchAll = !!this.workSearchQuery && this.workFilter.levelFilter !== '1' && this.workFilter.levelFilter !== '2';
 
                     baseTasks.forEach((task, index) => {
                         const isChild = !!task.parentId;
@@ -2329,16 +2352,20 @@ login() {
                             rowKey: 'main_' + task.id
                         });
 
-                        // Nếu là Cấp 1 và người dùng chọn mở rộng Cấp 2 của nó:
-                        if (!isChild && this.isSubtasksExpanded(task.id)) {
-                            const subs = this.getSubtasks(task.id);
+                        // Nếu là Cấp 1 và người dùng chọn mở rộng Cấp 2 của nó (hoặc đang tìm kiếm có việc Cấp 2 khớp: tự mở các việc khớp)
+                        const expanded = !isChild && this.isSubtasksExpanded(task.id);
+                        const matchedSubs = (!isChild && !expanded && searchAll) ? this.getMatchedSubtasks(task.id) : [];
+                        if (expanded || matchedSubs.length > 0) {
+                            const allSubs = this.getSubtasks(task.id);
+                            const subs = expanded ? allSubs : matchedSubs;
                             subs.forEach((sub, sIdx) => {
                                 rows.push({
                                     isSubtaskRow: true,
                                     task: sub,
                                     parentTask: task,
-                                    subIndex: sIdx + 1,
-                                    taskIndexStr: mainIdx + '.' + (sIdx + 1),
+                                    subIndex: allSubs.indexOf(sub) + 1,
+                                    taskIndexStr: mainIdx + '.' + (allSubs.indexOf(sub) + 1),
+                                    searchMatched: !expanded,
                                     rowKey: 'sub_' + task.id + '_' + sub.id
                                 });
                             });
@@ -2353,29 +2380,24 @@ login() {
                     return this.filteredPersonalTasks.slice(s, s + this.personalPagination.pageSize);
                 },
 
+                // Phạm vi đếm của các ô thống kê: mặc định gồm cả Cấp 1 và Cấp 2; chọn "Chỉ Cấp 1"/"Chỉ Cấp 2" thì đếm riêng cấp đó
+                get workStatsLevelLabel() {
+                    const lv = this.workFilter && this.workFilter.levelFilter;
+                    return lv === '1' ? '(Cấp 1)' : (lv === '2' ? '(Cấp 2)' : '(Cấp 1 + 2)');
+                },
+
                 get baseWorkTasksForStats() {
+                    const q = this.workSearchQuery;
                     return this.visibleWorkTasks.filter(t => {
                         if (t.status === 'Hủy') return false;
                         if (this.workFilter.levelFilter === '1') {
                             if (t.parentId) return false;
                         } else if (this.workFilter.levelFilter === '2') {
                             if (!t.parentId) return false;
-                        } else {
-                            if (t.parentId) return false;
                         }
-                        if (this.workFilter.search && this.workFilter.search.trim()) {
-                            const q = this.workFilter.search.trim().toLowerCase();
-                            const match = String(t.title || '').toLowerCase().includes(q) ||
-                                          String(t.lead || '').toLowerCase().includes(q) ||
-                                          String(t.collab || '').toLowerCase().includes(q) ||
-                                          String(t.department || '').toLowerCase().includes(q) ||
-                                          String(t.result || '').toLowerCase().includes(q) ||
-                                          String(t.product || '').toLowerCase().includes(q) ||
-                                          String(t.issues || '').toLowerCase().includes(q);
-                            if (!match) return false;
-                        }
+                        if (q && !this.taskMatchesSearch(t, q)) return false;
                         if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter)) return false;
-                        if (this.workFilter.department !== 'all' && (t.department || '').trim().toLowerCase() !== this.workFilter.department.trim().toLowerCase()) return false;
+                        if (this.workFilter.department !== 'all' && this.getHostDeptForTask(t).toLowerCase() !== this.workFilter.department.trim().toLowerCase()) return false;
                         if (this.workFilter.person !== 'all') {
                             const p = this.workFilter.person.toLowerCase();
                             const hasPerson = String(t.lead || '').toLowerCase().includes(p) || String(t.collab || '').toLowerCase().includes(p);
@@ -2872,24 +2894,24 @@ login() {
 
                 get quickStats() {
                     const tasks = this.baseWorkTasksForStats;
-                    let completed = 0, inProgress = 0, overdue = 0, overdueSub = 0, watchingCount = 0, cucTasks = 0;
+                    let completed = 0, inProgress = 0, overdue = 0, watchingCount = 0, cucTasks = 0;
                     tasks.forEach(t => {
                         if (t.status === 'Đã hoàn thành') completed++;
                         if (t.status === 'Đang thực hiện') inProgress++;
-                        // Quy tắc chung toàn app: ô KPI đếm nhiệm vụ Cấp 1 tự quá hạn; việc Cấp 2 quá hạn đếm riêng
+                        // Danh sách đã gồm đúng cấp đang chọn (mặc định Cấp 1 + Cấp 2), nên mỗi việc quá hạn đếm một lần
                         if (this.isTaskOverdue(t)) overdue++;
-                        if (this.getSubtasks) overdueSub += this.getSubtasks(t.id).filter(s => this.isTaskOverdue(s)).length;
                         if (this.isTaskWatched(t)) watchingCount++;
                         if (t.workType && t.workType.includes('Cục')) cucTasks++;
                     });
 
                     // Đồng bộ số lượng đang theo dõi trong phạm vi nhìn thấy
-                    const allWatched = (this.visibleWorkTasks || []).filter(t => this.isTaskWatched(t)).length;
+                    const lvW = this.workFilter && this.workFilter.levelFilter;
+                    const allWatched = (this.visibleWorkTasks || []).filter(t => (lvW === '1' ? !t.parentId : (lvW === '2' ? !!t.parentId : true)) && this.isTaskWatched(t)).length;
                     if (allWatched > watchingCount) {
                         watchingCount = allWatched;
                     }
 
-                    return { total: tasks.length, completed, inProgress, overdue, overdueSub, watchingCount, cucTasks };
+                    return { total: tasks.length, completed, inProgress, overdue, watchingCount, cucTasks };
                 },
 
                 setWorkQuickFilter(type) {
