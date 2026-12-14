@@ -200,7 +200,7 @@
                                     <span x-show="!sidebarCollapsed && quickStats.overdue > 0"
                                           class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500 text-white shrink-0 leading-none"
                                           x-text="quickStats.overdue"
-                                          :title="quickStats.overdue + ' nhiệm vụ Cấp 1 đã quá hạn, cần xử lý'"></span>
+                                          :title="quickStats.overdue + ' nhiệm vụ ' + workStatsLevelLabel + ' đã quá hạn, cần xử lý'"></span>
                                 </button>
                             </template>
 
