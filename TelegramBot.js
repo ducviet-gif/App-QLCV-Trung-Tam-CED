@@ -301,25 +301,97 @@ function tgIsOpen_(t) {
   return !TG_DONE_STATUSES.includes(t.status);
 }
 
-function tgTaskLine_(t, today, showDept) {
-  const parts = ['• ' + tgEsc_(tgCut_(t.title, 110))];
+/** Tên gọi ngắn: "Nguyễn Hà My" -> "Hà My" */
+function tgShortName_(name) {
+  const w = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return w.length >= 3 ? w.slice(-2).join(' ') : w.join(' ');
+}
+
+function tgDiffDays_(d, today) {
+  return Math.round((d - today) / 86400000);
+}
+
+/** dd/MM (thêm năm nếu khác năm hiện tại) */
+function tgDdMmShort_(d, today) {
+  const s = ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2);
+  return (today && d.getFullYear() !== today.getFullYear()) ? s + '/' + d.getFullYear() : s;
+}
+
+/** Chấm màu theo độ gấp của hạn: 🔴 quá hạn · 🟠 hôm nay/ngày mai · 🟡 2–7 ngày · 🟢 > 7 ngày */
+function tgDueDot_(diff) {
+  if (diff < 0) return '🔴';
+  if (diff <= 1) return '🟠';
+  if (diff <= 7) return '🟡';
+  return '🟢';
+}
+
+/** Hạn nổi bật: chấm màu + chữ kiểu code */
+function tgDueBadge_(t, today) {
+  if (!t.deadline) return '⚪ <code>không hạn</code>';
+  const diff = tgDiffDays_(t.deadline, today);
+  if (!tgIsOpen_(t)) return '✔️ <code>' + tgDdMmShort_(t.deadline, today) + '</code>';
+  if (diff < 0) return '🔴 <code>trễ ' + (-diff) + ' ngày</code>';
+  if (diff === 0) return '🟠 <code>hôm nay</code>';
+  return tgDueDot_(diff) + ' <code>' + tgDdMmShort_(t.deadline, today) + '</code>';
+}
+
+/** Đuôi dòng in nghiêng: người chủ trì (tên ngắn) · phòng */
+function tgTaskTail_(t, showDept) {
   const meta = [];
-  if (showDept) meta.push(tgEsc_(tgShortDept_(t.dept)));
-  if (t.lead) meta.push(tgEsc_(t.lead));
-  if (t.deadline) {
-    const diff = Math.round((t.deadline - today) / 86400000);
-    meta.push(tgDdMm_(t.deadline) + (diff < 0 && tgIsOpen_(t) ? ' <b>(trễ ' + (-diff) + ' ngày)</b>' : (diff === 0 ? ' (hôm nay)' : '')));
-  }
-  if (meta.length) parts.push('\n   ' + meta.join(' · '));
-  return parts.join('');
+  if (t.lead) meta.push(tgEsc_(tgShortName_(t.lead)));
+  if (showDept && t.dept) meta.push(tgEsc_(tgShortDept_(t.dept)));
+  return meta.length ? ' <i>' + meta.join(' · ') + '</i>' : '';
+}
+
+/** Một việc trên 1 dòng: hạn (màu) · tên việc · người chủ trì */
+function tgTaskLine_(t, today, showDept) {
+  return tgDueBadge_(t, today) + ' ' + tgEsc_(tgCut_(String(t.title || '').replace(/\s+/g, ' '), 70)) + tgTaskTail_(t, showDept);
+}
+
+function tgAppLink_(cfg) {
+  return cfg && cfg.appUrl ? '<a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng ›</a>' : '';
 }
 
 function tgListMessage_(title, items, lineFn, cfg) {
   if (!items.length) return title + '\nKhông có việc nào.';
-  const lines = [title + ' (' + items.length + ')'];
+  const lines = [title + ' (' + items.length + ')', ''];
   items.slice(0, TG_MAX_LINES).forEach(t => lines.push(lineFn(t)));
-  if (items.length > TG_MAX_LINES) lines.push('… và ' + (items.length - TG_MAX_LINES) + ' việc khác');
-  if (cfg.appUrl) lines.push('🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng để xem đầy đủ</a>');
+  if (items.length > TG_MAX_LINES) lines.push('<i>… và ' + (items.length - TG_MAX_LINES) + ' việc khác</i>');
+  const link = tgAppLink_(cfg);
+  if (link) lines.push('', link);
+  return lines.join('\n');
+}
+
+const TG_WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+/** Danh sách việc gom theo ngày đến hạn (dùng cho /sapden) */
+function tgDueByDayMessage_(title, items, today, showDept, cfg) {
+  if (!items.length) return title + '\nKhông có việc nào.';
+  const lines = [title + ' (' + items.length + ')'];
+  const days = [];
+  const byDay = {};
+  items.forEach(t => {
+    const k = t.deadline.getTime();
+    if (!byDay[k]) { byDay[k] = []; days.push(k); }
+    byDay[k].push(t);
+  });
+  let shown = 0;
+  days.forEach(k => {
+    if (shown >= TG_MAX_LINES) return;
+    const d = new Date(k);
+    const diff = tgDiffDays_(d, today);
+    const when = diff === 0 ? 'hôm nay' : (diff === 1 ? 'ngày mai' : 'còn ' + diff + ' ngày');
+    lines.push('');
+    lines.push(tgDueDot_(diff) + ' <b>' + TG_WEEKDAYS[d.getDay()] + ' ' + tgDdMmShort_(d, today) + ' · ' + when + '</b> (' + byDay[k].length + ')');
+    byDay[k].forEach(t => {
+      if (shown >= TG_MAX_LINES) return;
+      lines.push('• ' + tgEsc_(tgCut_(String(t.title || '').replace(/\s+/g, ' '), 70)) + tgTaskTail_(t, showDept));
+      shown++;
+    });
+  });
+  if (items.length > shown) lines.push('', '<i>… và ' + (items.length - shown) + ' việc khác</i>');
+  const link = tgAppLink_(cfg);
+  if (link) lines.push('', link);
   return lines.join('\n');
 }
 
@@ -365,22 +437,22 @@ function tgHandleCommand_(token, cfg, msg) {
   const showDept = !dept;
   // Nhóm lãnh đạo không lọc phòng: chỉ xét nhiệm vụ Cấp 1 để gọn
   const base = tasks.filter(t => tgInScope_(t, dept) && (dept || !t.parentId));
-  const where = dept ? ' – ' + tgEsc_(tgShortDept_(dept)) : ' – Toàn Trung tâm';
+  const where = dept ? ' · ' + tgEsc_(tgShortDept_(dept)) : ' · Toàn Trung tâm';
   let out = '';
 
   if (cmd === 'quahan') {
     const items = base.filter(t => tgIsOpen_(t) && t.deadline && t.deadline < today).sort((a, b) => a.deadline - b.deadline);
-    out = tgListMessage_('⏰ <b>VIỆC QUÁ HẠN' + where + '</b>', items, t => tgTaskLine_(t, today, showDept), cfg);
+    out = tgListMessage_('⏰ <b>Việc quá hạn</b>' + where, items, t => tgTaskLine_(t, today, showDept), cfg);
   } else if (cmd === 'sapden') {
     const limit = new Date(today.getTime() + 7 * 86400000);
     const items = base.filter(t => tgIsOpen_(t) && t.deadline && t.deadline >= today && t.deadline <= limit).sort((a, b) => a.deadline - b.deadline);
-    out = tgListMessage_('📅 <b>ĐẾN HẠN TRONG 7 NGÀY' + where + '</b>', items, t => tgTaskLine_(t, today, showDept), cfg);
+    out = tgDueByDayMessage_('📅 <b>Đến hạn trong 7 ngày</b>' + where, items, today, showDept, cfg);
   } else if (cmd === 'viectoi') {
     if (!sender) return tgReply_(token, msg, tgNotLinkedText_(msg));
     const me = sender.name.toLowerCase();
     const items = tasks.filter(t => tgIsOpen_(t) && t.lead.toLowerCase() === me)
       .sort((a, b) => (a.deadline ? a.deadline.getTime() : 9e15) - (b.deadline ? b.deadline.getTime() : 9e15));
-    out = tgListMessage_('👤 <b>VIỆC CỦA ' + tgEsc_(sender.name.toUpperCase()) + '</b>', items, t => tgTaskLine_(t, today, true), cfg);
+    out = tgListMessage_('👤 <b>Việc của ' + tgEsc_(sender.name) + '</b>', items, t => tgTaskLine_(t, today, true), cfg);
   } else if (cmd === 'phong') {
     out = dept ? tgDeptSummary_(base, dept, today, cfg) : tgCenterSummary_(tasks, dir, today, cfg);
   } else if (cmd === 'chidao') {
@@ -392,7 +464,7 @@ function tgHandleCommand_(token, cfg, msg) {
     if (kw.length < 2) return tgReply_(token, msg, 'Gõ từ khóa sau lệnh, ví dụ: <code>/tim hợp đồng</code>');
     const items = base.filter(t => tgStrip_(t.title).includes(kw) || tgStrip_(t.refCode) === kw)
       .sort((a, b) => (tgIsOpen_(a) ? 0 : 1) - (tgIsOpen_(b) ? 0 : 1)).slice(0, 10);
-    out = tgListMessage_('🔎 <b>KẾT QUẢ "' + tgEsc_(rest) + '"' + where + '</b>', items, t => tgTaskLine_(t, today, showDept) + ' · <i>' + tgEsc_(t.status) + '</i>', cfg);
+    out = tgListMessage_('🔎 <b>Kết quả "' + tgEsc_(rest) + '"</b>' + where, items, t => tgTaskLine_(t, today, showDept) + ' <i>· ' + tgEsc_(t.status) + '</i>', cfg);
   }
   if (out) tgReply_(token, msg, out);
 }
@@ -434,30 +506,30 @@ function tgCounts_(list, today) {
 
 function tgDeptSummary_(list, dept, today, cfg) {
   const c = tgCounts_(list, today);
-  const lines = ['📊 <b>TỔNG HỢP – ' + tgEsc_(tgShortDept_(dept).toUpperCase()) + '</b>'];
-  lines.push('Đang làm: <b>' + c.doing + '</b> · Hoàn thành: <b>' + c.done + '</b> · Quá hạn: <b>' + c.overdue + '</b> · Chậm tiến độ: <b>' + c.late + '</b>');
+  const lines = ['📊 <b>Tổng hợp · ' + tgEsc_(tgShortDept_(dept)) + '</b>'];
+  lines.push('🔵 Đang làm <b>' + c.doing + '</b> · ✅ Xong <b>' + c.done + '</b> · 🔴 Quá hạn <b>' + c.overdue + '</b> · 🟠 Chậm <b>' + c.late + '</b>');
   const top = list.filter(tgIsOpen_).sort((a, b) => tgPriorityRank_(a.priority) - tgPriorityRank_(b.priority) || ((a.deadline ? a.deadline.getTime() : 9e15) - (b.deadline ? b.deadline.getTime() : 9e15))).slice(0, 5);
   if (top.length) {
-    lines.push('\n<b>5 việc ưu tiên nhất:</b>');
+    lines.push('\n<b>5 việc ưu tiên nhất</b>');
     top.forEach(t => lines.push(tgTaskLine_(t, today, false)));
   }
-  if (cfg.appUrl) lines.push('🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng</a>');
+  if (cfg.appUrl) lines.push('', tgAppLink_(cfg));
   return lines.join('\n');
 }
 
 function tgCenterSummary_(tasks, dir, today, cfg) {
   const lv1 = tasks.filter(t => !t.parentId);
-  const lines = ['📊 <b>TỔNG HỢP TOÀN TRUNG TÂM</b> (nhiệm vụ Cấp 1)'];
+  const lines = ['📊 <b>Tổng hợp toàn Trung tâm</b> <i>(nhiệm vụ Cấp 1)</i>'];
   const c = tgCounts_(lv1, today);
-  lines.push('Đang làm: <b>' + c.doing + '</b> · Hoàn thành: <b>' + c.done + '</b> · Quá hạn: <b>' + c.overdue + '</b>');
+  lines.push('🔵 Đang làm <b>' + c.doing + '</b> · ✅ Xong <b>' + c.done + '</b> · 🔴 Quá hạn <b>' + c.overdue + '</b>');
   lines.push('');
   const depts = Array.from(new Set(lv1.map(t => t.dept).filter(Boolean)));
   depts.sort((a, b) => tgCounts_(lv1.filter(t => t.dept === b), today).overdue - tgCounts_(lv1.filter(t => t.dept === a), today).overdue);
   depts.forEach(d => {
     const dc = tgCounts_(lv1.filter(t => t.dept === d), today);
-    lines.push('• ' + tgEsc_(tgShortDept_(d)) + ': ' + dc.doing + ' đang làm, ' + dc.done + ' xong' + (dc.overdue ? ', <b>' + dc.overdue + ' quá hạn</b>' : ''));
+    lines.push((dc.overdue ? '🔴' : '🟢') + ' <b>' + tgEsc_(tgShortDept_(d)) + '</b>: ' + dc.doing + ' đang làm · ' + dc.done + ' xong' + (dc.overdue ? ' · <b>' + dc.overdue + ' quá hạn</b>' : ''));
   });
-  if (cfg.appUrl) lines.push('🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng</a>');
+  if (cfg.appUrl) lines.push('', tgAppLink_(cfg));
   return lines.join('\n');
 }
 
@@ -471,11 +543,11 @@ function tgDirectionsText_(list, today, showDept, where, cfg) {
     });
   });
   items.sort((a, b) => (a.dl ? a.dl.getTime() : 9e15) - (b.dl ? b.dl.getTime() : 9e15));
-  return tgListMessage_('📌 <b>CHỈ ĐẠO CHƯA HOÀN THÀNH' + where + '</b>', items, x => {
-    const late = x.dl && x.dl < today;
-    return '• "' + tgEsc_(tgCut_(x.d.text, 120)) + '" – ' + tgEsc_(x.d.author || '') +
-      '\n   Việc: ' + tgEsc_(tgCut_(x.t.title, 80)) + (showDept ? ' (' + tgEsc_(tgShortDept_(x.t.dept)) + ')' : '') +
-      ' · ' + tgEsc_(x.d.execStatus || 'Chưa phản hồi') + (x.dl ? ' · hạn BC ' + tgDdMm_(x.dl) + (late ? ' <b>(trễ)</b>' : '') : '');
+  return tgListMessage_('📌 <b>Chỉ đạo chưa hoàn thành</b>' + where, items, x => {
+    const badge = tgDueBadge_({ deadline: x.dl, status: '' }, today);
+    return badge + ' "' + tgEsc_(tgCut_(x.d.text, 100)) + '" <i>' + tgEsc_(tgShortName_(x.d.author || '')) + '</i>' +
+      '\n      ↳ ' + tgEsc_(tgCut_(x.t.title, 60)) + (showDept ? ' · ' + tgEsc_(tgShortDept_(x.t.dept)) : '') +
+      ' · <i>' + tgEsc_(x.d.execStatus || 'Chưa phản hồi') + '</i>';
   }, cfg);
 }
 
@@ -490,13 +562,13 @@ function tgGroupText_(ss, tasks, dept, code, today, cfg) {
   const list = tasks.filter(t => t.groupId === g.id && !t.parentId && tgInScope_(t, dept));
   const c = tgCounts_(list, today);
   const pct = c.total ? Math.round(c.done * 100 / Math.max(1, c.total - list.filter(t => t.status === 'Hủy').length)) : 0;
-  const lines = ['🗂 <b>NHÓM ' + tgEsc_(g.code ? g.code + '. ' : '') + tgEsc_(g.name) + '</b>' + (dept ? ' – ' + tgEsc_(tgShortDept_(dept)) : '')];
-  lines.push('Tổng: <b>' + c.total + '</b> · Hoàn thành: <b>' + c.done + '</b> (' + pct + '%) · Đang làm: <b>' + c.doing + '</b> · Quá hạn: <b>' + c.overdue + '</b>');
+  const lines = ['🗂 <b>Nhóm ' + tgEsc_(g.code ? g.code + '. ' : '') + tgEsc_(g.name) + '</b>' + (dept ? ' · ' + tgEsc_(tgShortDept_(dept)) : '')];
+  lines.push('Tổng <b>' + c.total + '</b> · ✅ Xong <b>' + c.done + '</b> (' + pct + '%) · 🔵 Đang làm <b>' + c.doing + '</b> · 🔴 Quá hạn <b>' + c.overdue + '</b>');
   const late = list.filter(t => tgIsOpen_(t) && t.deadline && t.deadline < today).sort((a, b) => a.deadline - b.deadline).slice(0, 5);
   if (late.length) {
-    lines.push('\n<b>Việc quá hạn:</b>');
+    lines.push('\n<b>Việc quá hạn</b>');
     late.forEach(t => lines.push(tgTaskLine_(t, today, !dept)));
   }
-  if (cfg.appUrl) lines.push('🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng</a>');
+  if (cfg.appUrl) lines.push('', tgAppLink_(cfg));
   return lines.join('\n');
 }
