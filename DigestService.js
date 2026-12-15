@@ -139,7 +139,7 @@ function digestSendAll_(cfg, isTest) {
         const b = digestBuckets_(mine, today);
         const pend = mine.filter(t => t.pendingExt);
         if (!b.overdue.length && !b.dueSoon.length && !pend.length) return;
-        const lines = [prefix + '☀️ <b>BẢN TIN SÁNG ' + dateLabel + ' – ' + tgEsc_(tgShortDept_(g.dept)) + '</b>'];
+        const lines = [prefix + '☀️ <b>Bản tin sáng ' + dateLabel + '</b> · ' + tgEsc_(tgShortDept_(g.dept))];
         if (b.overdue.length) { lines.push('\n⏰ <b>Quá hạn (' + b.overdue.length + ')</b>'); lines.push.apply(lines, digestLines_(b.overdue, today, false)); }
         if (b.dueSoon.length) { lines.push('\n📅 <b>Đến hạn trong ' + DIGEST_DUE_DAYS + ' ngày (' + b.dueSoon.length + ')</b>'); lines.push.apply(lines, digestLines_(b.dueSoon, today, false)); }
         if (pend.length) lines.push('\n🕒 Đề nghị gia hạn chờ duyệt: <b>' + pend.length + '</b>');
@@ -154,17 +154,17 @@ function digestSendAll_(cfg, isTest) {
         const rows = [];
         Object.keys(byDept).sort().forEach(dep => {
           const b = digestBuckets_(byDept[dep], today);
-          if (b.overdue.length || b.dueSoon.length) rows.push('• ' + tgEsc_(tgShortDept_(dep)) + ': quá hạn <b>' + b.overdue.length + '</b> · sắp đến hạn ' + b.dueSoon.length);
+          if (b.overdue.length || b.dueSoon.length) rows.push((b.overdue.length ? '🔴' : '🟡') + ' <b>' + tgEsc_(tgShortDept_(dep)) + '</b>: quá hạn <b>' + b.overdue.length + '</b> · sắp đến hạn ' + b.dueSoon.length);
         });
         const bgdOver = digestBuckets_(lv1.filter(t => t.assignedBy && bgdNames.includes(t.assignedBy.toLowerCase())), today).overdue;
         const pendBgd = lv1.filter(t => t.pendingExt && t.assignedBy && bgdNames.includes(t.assignedBy.toLowerCase()));
-        const lines = [prefix + '☀️ <b>BẢN TIN SÁNG ' + dateLabel + ' – TOÀN TRUNG TÂM</b>'];
+        const lines = [prefix + '☀️ <b>Bản tin sáng ' + dateLabel + '</b> · Toàn Trung tâm'];
         lines.push(rows.length ? '\n<b>Theo phòng (nhiệm vụ Cấp 1)</b>\n' + rows.join('\n') : '\nKhông có việc Cấp 1 quá hạn hay sắp đến hạn.');
         if (bgdOver.length) { lines.push('\n👑 <b>Việc BGĐ giao đã quá hạn (' + bgdOver.length + ')</b>'); lines.push.apply(lines, digestLines_(bgdOver, today, true)); }
         if (pendBgd.length) lines.push('\n🕒 Đề nghị gia hạn chờ BGĐ duyệt: <b>' + pendBgd.length + '</b>');
         text = lines.join('\n');
       }
-      if (cfg.appUrl) text += '\n\n🔗 <a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng</a>';
+      if (cfg.appUrl) text += '\n\n<a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng ›</a>';
       if (text.length > 4000) text = text.slice(0, 3990) + '…';
       sent[key] = true;
       tgDispatch_([g], text);
