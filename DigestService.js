@@ -165,7 +165,7 @@ function digestSendAll_(cfg, isTest) {
         text = lines.join('\n');
       }
       if (cfg.appUrl) text += '\n\n<a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng ›</a>';
-      if (text.length > 4000) text = text.slice(0, 3990) + '…';
+      text = tgFitLength_(text);
       sent[key] = true;
       tgDispatch_([g], text);
       result.telegram++;
