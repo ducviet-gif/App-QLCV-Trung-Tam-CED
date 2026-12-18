@@ -16,6 +16,325 @@ function isDeptLeadershipRoleServer(user) {
   return r === 'Trưởng phòng' || r === 'Phó phòng' || r === 'Chánh Văn phòng';
 }
 
+/**
+ * Quyền trực tiếp ghi/sửa/xóa nhiệm vụ không cần chờ duyệt & quyền duyệt đề xuất của nhân sự:
+ * - Admin, Giám đốc, Phó Giám đốc: toàn Trung tâm
+ * - Trưởng phòng, Chánh Văn phòng: trong phạm vi phòng mình
+ * - Chuyên viên (và các vai trò khác): mọi thay đổi thêm/sửa/tiến độ/hoàn thành/xóa phải chờ Trưởng phòng duyệt.
+ */
+function canDirectModifyTaskServer_(user, hostDept) {
+  if (!user) return false;
+  if (isAdminRoleServer(user) || isDirectorateRoleServer(user)) return true;
+  const r = String(user.role || '').trim();
+  if (r === 'Trưởng phòng' || r === 'Chánh Văn phòng') {
+    return !hostDept || isSameDeptServer(user.dept, hostDept);
+  }
+  return false;
+}
+
+function canApproveTaskChangeServer_(dept, user) {
+  if (!user) return false;
+  if (isAdminRoleServer(user) || isDirectorateRoleServer(user)) return true;
+  const r = String(user.role || '').trim();
+  return (r === 'Trưởng phòng' || r === 'Chánh Văn phòng') && isSameDeptServer(user.dept, dept);
+}
+
+function taskRowToObjServer_(row) {
+  if (!row) return null;
+  const tz = Session.getScriptTimeZone();
+  const fmtIso = function(v) {
+    if (v instanceof Date) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+    return String(v || '').trim();
+  };
+  const parseArr = function(v) {
+    if (Array.isArray(v)) return v;
+    if (!v) return [];
+    try { const p = JSON.parse(String(v)); return Array.isArray(p) ? p : []; } catch (e) { return []; }
+  };
+  return {
+    id: String(row[0] || ''),
+    department: normalizeDepartmentNameServer(row[1] || ''),
+    workType: String(row[2] || 'Theo kế hoạch'),
+    year: Number(row[3]) || 2026,
+    month: Number(row[4]) || 10,
+    week: Number(row[5]) || 40,
+    title: String(row[6] || ''),
+    lead: String(row[7] || ''),
+    collab: String(row[8] || ''),
+    deadline: fmtIso(row[9]),
+    actualDate: fmtIso(row[10]),
+    priority: String(row[11] || 'Trung bình'),
+    status: String(row[12] || 'Đang thực hiện'),
+    result: String(row[13] || ''),
+    product: String(row[14] || ''),
+    issues: String(row[15] || ''),
+    solution: String(row[16] || ''),
+    directionsList: parseArr(row[17]),
+    weight: Number(row[18]) || 3,
+    watchers: parseArr(row[19]),
+    checklist: parseArr(row[20]),
+    createdAt: row[21] || '',
+    parentId: String(row[22] || ''),
+    assignedBy: String(row[23] || ''),
+    collabDepartments: parseArr(row[24]),
+    groupId: String(row[25] || ''),
+    refCode: String(row[26] || ''),
+    attachments: parseTaskAttachments_(row[27]),
+    deadlineExt: extParse_(row[28])
+  };
+}
+
+function approvalActionLabelServer_(actionType) {
+  const map = {
+    create: 'Thêm mới nhiệm vụ',
+    complete: 'Hoàn thành công việc',
+    progress: 'Cập nhật tiến độ',
+    update: 'Chỉnh sửa nhiệm vụ',
+    delete: 'Xóa nhiệm vụ'
+  };
+  return map[actionType] || 'Cập nhật nhiệm vụ';
+}
+
+function buildTaskApprovalMeta_(oldObj, newObj, forcedType) {
+  const fmtD = function(v) {
+    const s = String(v || '').trim();
+    if (!s) return 'Trống';
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? (m[3] + '/' + m[2] + '/' + m[1]) : s;
+  };
+  const norm = function(v) { return String(v === undefined || v === null ? '' : v).trim(); };
+
+  if (forcedType === 'create' || !oldObj) {
+    const n = newObj || {};
+    const diffs = [
+      { field: 'title', label: 'Tên nhiệm vụ', oldVal: '', newVal: norm(n.title) },
+      { field: 'department', label: 'Phòng chủ trì', oldVal: '', newVal: norm(n.department) },
+      { field: 'lead', label: 'Người chủ trì', oldVal: '', newVal: norm(n.lead) },
+      { field: 'deadline', label: 'Hạn hoàn thành', oldVal: '', newVal: fmtD(n.deadline) },
+      { field: 'priority', label: 'Độ ưu tiên', oldVal: '', newVal: norm(n.priority || 'Trung bình') },
+      { field: 'status', label: 'Trạng thái', oldVal: '', newVal: norm(n.status || 'Đang thực hiện') }
+    ];
+    if (norm(n.parentId)) diffs.push({ field: 'parentId', label: 'Cấp nhiệm vụ', oldVal: '', newVal: 'Nhiệm vụ Cấp 2' });
+    if (norm(n.result)) diffs.push({ field: 'result', label: 'Kết quả / Tiến độ', oldVal: '', newVal: norm(n.result) });
+    return {
+      actionType: 'create',
+      diffs: diffs,
+      summary: 'Đề xuất thêm mới: "' + norm(n.title) + '" (Chủ trì: ' + norm(n.lead) + ', Hạn: ' + fmtD(n.deadline) + ')'
+    };
+  }
+
+  if (forcedType === 'delete') {
+    return {
+      actionType: 'delete',
+      diffs: [
+        { field: 'title', label: 'Nhiệm vụ đề nghị xóa', oldVal: norm(oldObj.title), newVal: '(Đề nghị xóa)' },
+        { field: 'status', label: 'Trạng thái hiện tại', oldVal: norm(oldObj.status), newVal: 'Giữ nguyên chờ duyệt' },
+        { field: 'lead', label: 'Chủ trì', oldVal: norm(oldObj.lead), newVal: '' }
+      ],
+      summary: 'Đề xuất xóa nhiệm vụ: "' + norm(oldObj.title) + '"'
+    };
+  }
+
+  const fields = [
+    { key: 'title', label: 'Tên nhiệm vụ' },
+    { key: 'department', label: 'Phòng chủ trì' },
+    { key: 'workType', label: 'Loại công việc' },
+    { key: 'lead', label: 'Người chủ trì' },
+    { key: 'collab', label: 'Phối hợp' },
+    { key: 'deadline', label: 'Hạn hoàn thành', fmt: fmtD },
+    { key: 'actualDate', label: 'Ngày hoàn thành thực tế', fmt: fmtD },
+    { key: 'priority', label: 'Độ ưu tiên' },
+    { key: 'weight', label: 'Trọng số (sao)' },
+    { key: 'status', label: 'Trạng thái' },
+    { key: 'result', label: 'Kết quả / Tiến độ' },
+    { key: 'product', label: 'Sản phẩm đầu ra' },
+    { key: 'issues', label: 'Khó khăn / Vướng mắc' },
+    { key: 'solution', label: 'Giải pháp / Kiến nghị' },
+    { key: 'refCode', label: 'Mã mục QĐ' },
+    { key: 'groupId', label: 'Nhóm nhiệm vụ' }
+  ];
+
+  const diffs = [];
+  fields.forEach(f => {
+    const oRaw = norm(oldObj[f.key]);
+    const nRaw = newObj[f.key] !== undefined ? norm(newObj[f.key]) : oRaw;
+    if (oRaw !== nRaw) {
+      diffs.push({
+        field: f.key,
+        label: f.label,
+        oldVal: f.fmt ? f.fmt(oRaw) : (oRaw || 'Trống'),
+        newVal: f.fmt ? f.fmt(nRaw) : (nRaw || 'Trống')
+      });
+    }
+  });
+
+  // Phòng phối hợp
+  const oldCollabDepts = Array.isArray(oldObj.collabDepartments) ? oldObj.collabDepartments : [];
+  const newCollabDepts = Array.isArray(newObj.collabDepartments) ? newObj.collabDepartments : oldCollabDepts;
+  if (JSON.stringify(oldCollabDepts) !== JSON.stringify(newCollabDepts)) {
+    diffs.push({
+      field: 'collabDepartments',
+      label: 'Phòng phối hợp',
+      oldVal: oldCollabDepts.length ? oldCollabDepts.join(', ') : 'Không',
+      newVal: newCollabDepts.length ? newCollabDepts.join(', ') : 'Không'
+    });
+  }
+
+  // Tài liệu đính kèm
+  const oldAtt = Array.isArray(oldObj.attachments) ? oldObj.attachments : [];
+  const newAtt = Array.isArray(newObj.attachments) ? cleanTaskAttachments_(newObj.attachments) : oldAtt;
+  if (JSON.stringify(oldAtt) !== JSON.stringify(newAtt)) {
+    diffs.push({
+      field: 'attachments',
+      label: 'Tài liệu đính kèm',
+      oldVal: oldAtt.length + ' tài liệu',
+      newVal: newAtt.length + ' tài liệu'
+    });
+  }
+
+  const progressFields = ['status', 'actualDate', 'result', 'product', 'issues', 'solution', 'attachments'];
+  let actionType = forcedType || 'update';
+  if (!forcedType) {
+    const newStatus = newObj.status !== undefined ? norm(newObj.status) : norm(oldObj.status);
+    if (newStatus === 'Đã hoàn thành' && norm(oldObj.status) !== 'Đã hoàn thành') {
+      actionType = 'complete';
+    } else if (diffs.length > 0 && diffs.every(d => progressFields.indexOf(d.field) !== -1)) {
+      actionType = 'progress';
+    } else {
+      actionType = 'update';
+    }
+  }
+
+  const summary = diffs.map(d => d.label + ': [' + d.oldVal + '] -> [' + d.newVal + ']').join(' | ');
+  return { actionType: actionType, diffs: diffs, summary: summary };
+}
+
+function findApprovalRowById_(sheet, approvalId) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return -1;
+  const target = String(approvalId || '').trim();
+  const vals = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    if (String(vals[i][0] || '').trim() === target) return i + 2;
+  }
+  return -1;
+}
+
+function notifyTaskApprovalTelegram_(approvalObj, actor, heading, extraLines) {
+  try {
+    if (typeof notifyTelegramEvent !== 'function') return;
+    const esc = typeof tgEsc_ === 'function' ? tgEsc_ : (v => String(v || ''));
+    const lines = [];
+    lines.push('Loại đề xuất: <b>' + esc(approvalActionLabelServer_(approvalObj.actionType)) + '</b>');
+    if (approvalObj.reason) lines.push('Lý do: ' + esc(approvalObj.reason));
+    if (Array.isArray(approvalObj.diffs) && approvalObj.diffs.length > 0) {
+      approvalObj.diffs.slice(0, 4).forEach(d => {
+        if (d.oldVal && d.newVal) lines.push('• ' + esc(d.label) + ': <s>' + esc(d.oldVal.slice(0, 80)) + '</s> ➜ <b>' + esc(d.newVal.slice(0, 80)) + '</b>');
+        else if (d.newVal) lines.push('• ' + esc(d.label) + ': <b>' + esc(d.newVal.slice(0, 80)) + '</b>');
+      });
+    }
+    if (Array.isArray(extraLines)) extraLines.filter(Boolean).forEach(x => lines.push(x));
+    notifyTelegramEvent({
+      type: 'task_change',
+      heading: heading,
+      actor: actor,
+      fromDirectorate: false,
+      taskTitle: approvalObj.taskTitle,
+      hostDept: approvalObj.department,
+      lead: (approvalObj.payload && approvalObj.payload.lead) || (approvalObj.beforeSnapshot && approvalObj.beforeSnapshot.lead) || approvalObj.requesterName,
+      refCode: (approvalObj.payload && approvalObj.payload.refCode) || (approvalObj.beforeSnapshot && approvalObj.beforeSnapshot.refCode) || '',
+      collabDepts: [],
+      details: lines
+    });
+  } catch (e) {
+    console.warn('Telegram phê duyệt:', e);
+  }
+}
+
+function enqueueTaskApproval_(ss, params) {
+  const appSheet = getTaskApprovalsSheet(ss);
+  const histSheet = getHistorySheet(ss);
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+  const appId = 'APR_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  const user = params.currentUser || {};
+  const hostDept = normalizeDepartmentNameServer(params.department || user.dept || '');
+  const diffs = Array.isArray(params.diffs) ? params.diffs : [];
+
+  const row = [
+    appId,
+    String(params.actionType || 'update'),
+    String(params.taskId || ''),
+    hostDept,
+    String(params.taskTitle || ''),
+    String(user.id || ''),
+    String(user.name || ''),
+    String(user.role || 'Chuyên viên'),
+    nowStr,
+    'pending',
+    String(params.reason || '').trim().slice(0, 1000),
+    params.beforeSnapshot ? JSON.stringify(params.beforeSnapshot) : '',
+    params.payload ? JSON.stringify(params.payload) : '',
+    JSON.stringify(diffs),
+    '', '', '', ''
+  ];
+  appSheet.appendRow(row);
+
+  const label = approvalActionLabelServer_(params.actionType);
+  const logId = String(Date.now());
+  const logAction = 'Gửi duyệt: ' + label;
+  const logDetails = (params.summary || label) + (params.reason ? (' | Lý do: ' + params.reason) : '');
+  histSheet.appendRow([
+    logId,
+    String(params.taskId || appId),
+    user.name || '',
+    user.role || '',
+    logAction,
+    logDetails,
+    nowStr,
+    'Quản lý nhiệm vụ'
+  ]);
+
+  safeInvalidateCoreCacheServer();
+
+  const approvalObj = {
+    id: appId,
+    actionType: String(params.actionType || 'update'),
+    taskId: String(params.taskId || ''),
+    department: hostDept,
+    taskTitle: String(params.taskTitle || ''),
+    requesterId: String(user.id || ''),
+    requesterName: String(user.name || ''),
+    requesterRole: String(user.role || 'Chuyên viên'),
+    requestedAt: nowStr,
+    state: 'pending',
+    reason: String(params.reason || '').trim().slice(0, 1000),
+    beforeSnapshot: params.beforeSnapshot || null,
+    payload: params.payload || null,
+    diffs: diffs,
+    decidedBy: '',
+    decidedRole: '',
+    decidedAt: '',
+    decisionNote: ''
+  };
+
+  notifyTaskApprovalTelegram_(approvalObj, user, 'Đề xuất chờ Trưởng phòng duyệt', ['<i>Vui lòng vào mục "Duyệt đề xuất" để xem và phê duyệt</i>']);
+
+  const logEntry = {
+    id: logId,
+    taskId: String(params.taskId || appId),
+    targetId: String(params.taskId || appId),
+    author: user.name || '',
+    role: user.role || '',
+    action: logAction,
+    details: logDetails,
+    timestamp: nowStr,
+    module: 'Quản lý nhiệm vụ'
+  };
+
+  return { approval: approvalObj, logEntry: logEntry };
+}
+
 function isSameDeptServer(deptA, deptB) {
   const a = String(deptA || '').trim().toLowerCase();
   const b = String(deptB || '').trim().toLowerCase();
@@ -125,6 +444,92 @@ function saveTaskToSheet(taskData, currentUser) {
     }
   }
 
+  // Nếu là nhân sự (Chuyên viên / không thuộc Trưởng phòng, Chánh VP, BGĐ, Admin):
+  // KHÔNG ghi trực tiếp vào sheet Tasks -> đưa vào hàng đợi chờ Trưởng phòng duyệt!
+  const normDeptEarly = (typeof normalizeDepartmentNameServer === 'function') ? normalizeDepartmentNameServer : (v => String(v || '').trim());
+  let effectiveHostDept = '';
+  if (targetRowIndex !== -1 && oldTask) {
+    effectiveHostDept = normDeptEarly(oldTask[1] || '');
+  } else if (taskData.parentId && String(taskData.parentId).trim() !== '') {
+    const pIdx = findTaskRowById_(taskSheet, taskData.parentId);
+    effectiveHostDept = normDeptEarly((pIdx !== -1 ? taskSheet.getRange(pIdx, 2).getValue() : taskData.department) || (currentUser && currentUser.dept) || '');
+  } else {
+    effectiveHostDept = normDeptEarly(taskData.department || (currentUser && currentUser.dept) || '');
+  }
+
+  if (!canDirectModifyTaskServer_(currentUser, effectiveHostDept)) {
+    // Giữ nguyên quy tắc C3: đổi hạn hoàn thành trên việc đã có phải dùng Đề nghị gia hạn
+    if (targetRowIndex !== -1 && oldTask) {
+      const oldDl = extDeadlineIso_(oldTask[9]);
+      const newDl = String(taskData.deadline || '').trim();
+      if (oldDl !== newDl) {
+        const bgd = String(oldTask[22] || '').trim() === '' && String(oldTask[23] || '').trim() && typeof tgDirectorateNames_ === 'function' && tgDirectorateNames_().includes(String(oldTask[23]).trim().toLowerCase());
+        throw new Error('Đổi hạn hoàn thành cần ' + (bgd ? 'Ban Giám đốc' : 'Trưởng phòng chủ trì') + ' duyệt. Vui lòng dùng nút "Đề nghị gia hạn".');
+      }
+    }
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      const oldObj = oldTask ? taskRowToObjServer_(oldTask) : null;
+      const newPayload = JSON.parse(JSON.stringify(taskData || {}));
+      newPayload.department = effectiveHostDept;
+      if (newPayload.status === 'Đã hoàn thành' && !String(newPayload.actualDate || '').trim()) {
+        newPayload.actualDate = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+      }
+      if (!oldObj) {
+        newPayload.id = '';
+        newPayload.assignedBy = newPayload.assignedBy || (currentUser && currentUser.name) || '';
+      }
+      const meta = buildTaskApprovalMeta_(oldObj, newPayload, oldObj ? null : 'create');
+      if (oldObj && meta.diffs.length === 0) {
+        throw new Error('Chưa có thông tin nào thay đổi để gửi duyệt!');
+      }
+      const enq = enqueueTaskApproval_(ss, {
+        actionType: meta.actionType,
+        taskId: oldObj ? oldObj.id : '',
+        department: effectiveHostDept,
+        taskTitle: String(newPayload.title || (oldObj && oldObj.title) || '').trim(),
+        currentUser: currentUser,
+        reason: String(taskData.approvalReason || '').trim(),
+        beforeSnapshot: oldObj,
+        payload: newPayload,
+        diffs: meta.diffs,
+        summary: meta.summary
+      });
+      return {
+        success: true,
+        pendingApproval: true,
+        approval: enq.approval,
+        logEntry: enq.logEntry,
+        message: 'Đã gửi đề xuất "' + approvalActionLabelServer_(meta.actionType) + '" chờ Trưởng phòng phê duyệt!'
+      };
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  return executeSaveTaskDirect_(ss, taskData, currentUser, null);
+}
+
+/** Ghi trực tiếp nhiệm vụ vào sheet Tasks (dùng cho Trưởng phòng/BGĐ/Admin hoặc khi duyệt đề xuất) */
+function executeSaveTaskDirect_(ss, taskData, currentUser, approvalOpts) {
+  const taskSheet = getTasksSheet(ss);
+  const histSheet = getHistorySheet(ss);
+  const now = new Date();
+  const nowStr = Utilities.formatDate(now, Session.getScriptTimeZone(), 'dd/MM/yyyy HH:mm:ss');
+
+  let targetRowIndex = -1;
+  let oldTask = null;
+  if (taskData.id) {
+    targetRowIndex = findTaskRowById_(taskSheet, taskData.id);
+    if (targetRowIndex !== -1) {
+      const colsToRead = Math.max(taskSheet.getLastColumn(), 29);
+      oldTask = taskSheet.getRange(targetRowIndex, 1, 1, colsToRead).getValues()[0];
+    }
+  }
+
+  const isDirectorate = isDirectorateRoleServer(currentUser);
+
   // C3: nhiệm vụ đã có — chỉ người duyệt gia hạn mới đổi hạn trực tiếp; người khác dùng "Đề nghị gia hạn"
   let extObj = extParse_(oldTask ? oldTask[28] : '');
   if (targetRowIndex !== -1 && oldTask) {
@@ -141,9 +546,11 @@ function saveTaskToSheet(taskData, currentUser) {
   const extStr = extIsEmpty_(extObj) ? '' : JSON.stringify(extObj);
 
   const taskId = taskData.id ? String(taskData.id) : String(Date.now());
-  const directionsArr = Array.isArray(taskData.directionsList) ? taskData.directionsList : [];
-  const watchersArr = Array.isArray(taskData.watchers) ? taskData.watchers : [];
-  const checklistArr = Array.isArray(taskData.checklist) ? taskData.checklist : [];
+  // Khi áp dụng bản đề xuất đã duyệt trên việc cũ: bảo toàn checklist, chỉ đạo, người theo dõi mới nhất đang có trên sheet
+  const liveOldObj = (approvalOpts && oldTask) ? taskRowToObjServer_(oldTask) : null;
+  const directionsArr = liveOldObj ? liveOldObj.directionsList : (Array.isArray(taskData.directionsList) ? taskData.directionsList : []);
+  const watchersArr = liveOldObj ? liveOldObj.watchers : (Array.isArray(taskData.watchers) ? taskData.watchers : []);
+  const checklistArr = liveOldObj ? liveOldObj.checklist : (Array.isArray(taskData.checklist) ? taskData.checklist : []);
   const directionsStr = JSON.stringify(directionsArr);
   const watchersStr = JSON.stringify(watchersArr);
   const checklistStr = JSON.stringify(checklistArr);
@@ -368,6 +775,7 @@ function bulkUpdateTasksInSheet(ids, changes, currentUser) {
     };
     const updated = [];
     const skipped = [];
+    const pendingApprovals = [];
     const logs = [];
     const tgPairs = [];
     let seq = 0;
@@ -376,6 +784,40 @@ function bulkUpdateTasksInSheet(ids, changes, currentUser) {
       const id = String(row[0] || '');
       if (!idSet.has(id)) return;
       if (!canEditTaskRowServer_(row, currentUser)) { skipped.push({ id: id, title: String(row[6] || '') }); return; }
+
+      // Nếu không phải Trưởng phòng / Chánh VP / BGĐ / Admin -> gửi đề xuất duyệt thay vì ghi trực tiếp
+      if (!canDirectModifyTaskServer_(currentUser, row[1])) {
+        if (want.deadline && fmt(row[9]) !== want.deadline) {
+          skipped.push({ id: id, title: String(row[6] || ''), reason: 'deadline' });
+          return;
+        }
+        const oldObj = taskRowToObjServer_(row);
+        const newPayload = JSON.parse(JSON.stringify(oldObj));
+        if (want.status && String(oldObj.status) !== want.status) {
+          newPayload.status = want.status;
+          if (want.status === 'Đã hoàn thành' && !String(oldObj.actualDate || '').trim()) newPayload.actualDate = todayIso;
+        }
+        if (want.lead && String(oldObj.lead) !== want.lead) newPayload.lead = want.lead;
+        if (want.groupId !== undefined && String(oldObj.groupId || '') !== want.groupId && !String(oldObj.parentId || '').trim()) newPayload.groupId = want.groupId;
+        if (want.priority && String(oldObj.priority) !== want.priority) newPayload.priority = want.priority;
+        const meta = buildTaskApprovalMeta_(oldObj, newPayload, null);
+        if (meta.diffs.length === 0) return;
+        const enq = enqueueTaskApproval_(ss, {
+          actionType: meta.actionType,
+          taskId: id,
+          department: oldObj.department,
+          taskTitle: oldObj.title,
+          currentUser: currentUser,
+          reason: '',
+          beforeSnapshot: oldObj,
+          payload: newPayload,
+          diffs: meta.diffs,
+          summary: meta.summary
+        });
+        pendingApprovals.push(enq.approval);
+        return;
+      }
+
       const old = row.slice();
       const parts = [];
       if (want.status && String(row[12]) !== want.status) {
@@ -421,7 +863,7 @@ function bulkUpdateTasksInSheet(ids, changes, currentUser) {
     if (tgPairs.length > 0 && tgPairs.length <= 10 && typeof tgNotifyTaskSave_ === 'function') {
       tgPairs.forEach(p => { try { tgNotifyTaskSave_(p[0], p[1], currentUser); } catch (e) { console.warn('Telegram:', e); } });
     }
-    return { success: true, updated: updated, skipped: skipped };
+    return { success: true, updated: updated, skipped: skipped, pendingApprovals: pendingApprovals };
   } finally {
     lock.releaseLock();
   }
@@ -1754,14 +2196,14 @@ function clearSampleTasksInSheet(currentUser, mode) {
   return { success: true, deletedCount: deletedCount };
 }
 
-function deleteTaskFromSheet(taskId, currentUser) {
+function deleteTaskFromSheet(taskId, currentUser, reason) {
   assertApiCall_();
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const taskSheet = getTasksSheet(ss);
   const targetRowIdx = findTaskRowById_(taskSheet, taskId);
   if (targetRowIdx === -1) return { success: false, message: 'Không tìm thấy dòng nhiệm vụ' };
 
-  const lastCol = Math.max(taskSheet.getLastColumn(), 25);
+  const lastCol = Math.max(taskSheet.getLastColumn(), 29);
   const task = taskSheet.getRange(targetRowIdx, 1, 1, lastCol).getValues()[0];
   const isLead = String(task[7] || '').trim().toLowerCase() === String((currentUser && currentUser.name) || '').trim().toLowerCase();
   const isAdmin = isAdminRoleServer(currentUser);
@@ -1778,11 +2220,58 @@ function deleteTaskFromSheet(taskId, currentUser) {
     throw new Error('Bạn không có quyền xóa nhiệm vụ này!');
   }
 
+  // Nhân sự không thuộc Trưởng phòng/Chánh VP/BGĐ/Admin: TUYỆT ĐỐI không xóa trực tiếp -> gửi duyệt xóa
+  if (!canDirectModifyTaskServer_(currentUser, task[1])) {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(20000);
+    try {
+      const existingApprovals = readTaskApprovals_(ss);
+      if (existingApprovals.some(a => a.state === 'pending' && a.actionType === 'delete' && String(a.taskId) === String(taskId))) {
+        throw new Error('Nhiệm vụ này đã có đề nghị xóa đang chờ Trưởng phòng duyệt!');
+      }
+      const oldObj = taskRowToObjServer_(task);
+      const meta = buildTaskApprovalMeta_(oldObj, null, 'delete');
+      const cleanReason = String(reason || '').trim().slice(0, 1000) || 'Nhân sự đề nghị xóa nhiệm vụ';
+      const enq = enqueueTaskApproval_(ss, {
+        actionType: 'delete',
+        taskId: String(taskId),
+        department: oldObj.department,
+        taskTitle: oldObj.title,
+        currentUser: currentUser,
+        reason: cleanReason,
+        beforeSnapshot: oldObj,
+        payload: { id: String(taskId) },
+        diffs: meta.diffs,
+        summary: meta.summary
+      });
+      return {
+        success: true,
+        pendingApproval: true,
+        approval: enq.approval,
+        logEntry: enq.logEntry,
+        message: 'Đã gửi đề nghị xóa nhiệm vụ chờ Trưởng phòng phê duyệt (dữ liệu gốc vẫn được giữ nguyên)!'
+      };
+    } finally {
+      lock.releaseLock();
+    }
+  }
+
+  return executeDeleteTaskDirect_(ss, taskId, currentUser, null);
+}
+
+function executeDeleteTaskDirect_(ss, taskId, currentUser, approvalOpts) {
+  const taskSheet = getTasksSheet(ss);
+  const targetRowIdx = findTaskRowById_(taskSheet, taskId);
+  if (targetRowIdx === -1) return { success: false, message: 'Không tìm thấy dòng nhiệm vụ' };
+
+  const lastCol = Math.max(taskSheet.getLastColumn(), 25);
+  const task = taskSheet.getRange(targetRowIdx, 1, 1, lastCol).getValues()[0];
+  const isSubtask = String(task[22] || '').trim() !== '';
+
   const deletedIds = [String(taskId)];
   if (isSubtask) {
     taskSheet.deleteRow(targetRowIdx);
   } else {
-    // Chỉ đọc cột A (id) và cột W (parent_id) để xóa cả Cấp 1 và các Cấp 2 trực thuộc
     const lastRow = taskSheet.getLastRow();
     const idVals = taskSheet.getRange(2, 1, lastRow - 1, 1).getValues();
     const parentVals = lastCol >= 23 ? taskSheet.getRange(2, 23, lastRow - 1, 1).getValues() : [];
@@ -1801,8 +2290,198 @@ function deleteTaskFromSheet(taskId, currentUser) {
     }
   }
 
+  try {
+    const tz = Session.getScriptTimeZone();
+    const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    const details = 'Đã xóa nhiệm vụ: "' + String(task[6] || '') + '"' + (deletedIds.length > 1 ? (' (gồm ' + (deletedIds.length - 1) + ' việc Cấp 2)') : '');
+    getHistorySheet(ss).appendRow([String(Date.now()), String(taskId), (currentUser && currentUser.name) || '', (currentUser && currentUser.role) || '', 'Xóa nhiệm vụ', details, nowStr, 'Quản lý nhiệm vụ']);
+  } catch (eLog) {}
+
   safeInvalidateCoreCacheServer();
   return { success: true, deletedIds: deletedIds };
+}
+
+/**
+ * ==================== PHÊ DUYỆT ĐỀ XUẤT THAY ĐỔI NHIỆM VỤ ====================
+ */
+function decideTaskApproval(approvalId, approve, note, currentUser) {
+  assertApiCall_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    return decideTaskApprovalInternal_(ss, approvalId, !!approve, note, currentUser);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function decideTaskApprovalInternal_(ss, approvalId, approve, note, currentUser) {
+  const appSheet = getTaskApprovalsSheet(ss);
+  const rowIdx = findApprovalRowById_(appSheet, approvalId);
+  if (rowIdx === -1) throw new Error('Không tìm thấy đề xuất phê duyệt!');
+  const r = appSheet.getRange(rowIdx, 1, 1, 18).getValues()[0];
+  const state = String(r[9] || '');
+  if (state !== 'pending') throw new Error('Đề xuất này đã được xử lý trước đó.');
+
+  const dept = normalizeDepartmentNameServer(r[3] || '');
+  if (!canApproveTaskChangeServer_(dept, currentUser)) {
+    throw new Error('Chỉ Trưởng phòng chủ trì (hoặc Ban Giám đốc / Admin) mới có quyền phê duyệt đề xuất này!');
+  }
+
+  const parseSafe = function(v, fb) {
+    if (!v) return fb;
+    try { return typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return fb; }
+  };
+  const actionType = String(r[1] || 'update');
+  const taskId = String(r[2] || '');
+  const taskTitle = String(r[4] || '');
+  const payload = parseSafe(r[12], null);
+  const beforeSnapshot = parseSafe(r[11], null);
+  const diffs = parseSafe(r[13], []);
+  const cleanNote = String(note || '').trim().slice(0, 500);
+  const tz = Session.getScriptTimeZone();
+  const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+
+  let appliedTask = null;
+  let deletedIds = [];
+
+  if (approve) {
+    if (actionType === 'delete') {
+      const delRes = executeDeleteTaskDirect_(ss, taskId, currentUser, { approvalId: approvalId });
+      if (!delRes || !delRes.success) throw new Error((delRes && delRes.message) || 'Nhiệm vụ không còn tồn tại để xóa.');
+      deletedIds = delRes.deletedIds || [taskId];
+    } else {
+      if (!payload) throw new Error('Dữ liệu đề xuất không hợp lệ!');
+      const saveRes = executeSaveTaskDirect_(ss, payload, currentUser, { approvalId: approvalId });
+      appliedTask = saveRes.task || null;
+    }
+  }
+
+  const newState = approve ? 'approved' : 'rejected';
+  appSheet.getRange(rowIdx, 10).setValue(newState);
+  appSheet.getRange(rowIdx, 15, 1, 4).setValues([[
+    currentUser.name || '',
+    currentUser.role || '',
+    nowStr,
+    cleanNote
+  ]]);
+
+  const label = approvalActionLabelServer_(actionType);
+  const logId = String(Date.now());
+  const logAction = (approve ? 'Duyệt đề xuất: ' : 'Từ chối đề xuất: ') + label;
+  const logDetails = logAction + ' — "' + taskTitle + '" (đề xuất bởi ' + String(r[6] || '') + ')' + (cleanNote ? (' | Ý kiến: ' + cleanNote) : '');
+  getHistorySheet(ss).appendRow([
+    logId,
+    appliedTask ? String(appliedTask.id) : (taskId || String(approvalId)),
+    currentUser.name || '',
+    currentUser.role || '',
+    logAction,
+    logDetails,
+    nowStr,
+    'Quản lý nhiệm vụ'
+  ]);
+
+  safeInvalidateCoreCacheServer();
+
+  const updatedApproval = {
+    id: String(r[0]),
+    actionType: actionType,
+    taskId: appliedTask ? String(appliedTask.id) : taskId,
+    department: dept,
+    taskTitle: taskTitle,
+    requesterId: String(r[5] || ''),
+    requesterName: String(r[6] || ''),
+    requesterRole: String(r[7] || ''),
+    requestedAt: r[8] instanceof Date ? Utilities.formatDate(r[8], tz, 'dd/MM/yyyy HH:mm:ss') : String(r[8] || ''),
+    state: newState,
+    reason: String(r[10] || ''),
+    beforeSnapshot: beforeSnapshot,
+    payload: payload,
+    diffs: diffs,
+    decidedBy: currentUser.name || '',
+    decidedRole: currentUser.role || '',
+    decidedAt: nowStr,
+    decisionNote: cleanNote
+  };
+
+  notifyTaskApprovalTelegram_(
+    updatedApproval,
+    currentUser,
+    approve ? ('Đã duyệt đề xuất (' + label + ')') : ('Từ chối đề xuất (' + label + ')'),
+    [
+      'Người đề xuất: <b>' + (typeof tgEsc_ === 'function' ? tgEsc_(updatedApproval.requesterName) : updatedApproval.requesterName) + '</b>',
+      cleanNote ? ('Ý kiến: ' + (typeof tgEsc_ === 'function' ? tgEsc_(cleanNote) : cleanNote)) : ''
+    ]
+  );
+
+  return {
+    success: true,
+    approval: updatedApproval,
+    appliedTask: appliedTask,
+    deletedIds: deletedIds,
+    logEntry: {
+      id: logId,
+      taskId: updatedApproval.taskId || updatedApproval.id,
+      targetId: updatedApproval.taskId || updatedApproval.id,
+      author: currentUser.name || '',
+      role: currentUser.role || '',
+      action: logAction,
+      details: logDetails,
+      timestamp: nowStr,
+      module: 'Quản lý nhiệm vụ'
+    }
+  };
+}
+
+function batchDecideTaskApprovals(approvalIds, approve, note, currentUser) {
+  assertApiCall_();
+  if (!Array.isArray(approvalIds) || approvalIds.length === 0) throw new Error('Chưa chọn đề xuất nào!');
+  if (approvalIds.length > 50) throw new Error('Mỗi lần chỉ duyệt tối đa 50 đề xuất.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const results = [];
+    const errors = [];
+    approvalIds.forEach(aid => {
+      try {
+        results.push(decideTaskApprovalInternal_(ss, aid, !!approve, note, currentUser));
+      } catch (e) {
+        errors.push({ id: String(aid), message: e.message || String(e) });
+      }
+    });
+    return { success: true, results: results, errors: errors };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function cancelTaskApproval(approvalId, currentUser) {
+  assertApiCall_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const appSheet = getTaskApprovalsSheet(ss);
+    const rowIdx = findApprovalRowById_(appSheet, approvalId);
+    if (rowIdx === -1) throw new Error('Không tìm thấy đề xuất!');
+    const r = appSheet.getRange(rowIdx, 1, 1, 18).getValues()[0];
+    if (String(r[9] || '') !== 'pending') throw new Error('Chỉ có thể rút đề xuất đang ở trạng thái Chờ duyệt.');
+    const isOwner = (String(r[5] || '') && String(r[5]) === String(currentUser.id || '')) ||
+      (String(r[6] || '').trim().toLowerCase() === String(currentUser.name || '').trim().toLowerCase());
+    if (!isOwner && !isAdminRoleServer(currentUser)) {
+      throw new Error('Bạn chỉ có thể rút lại đề xuất do chính mình gửi!');
+    }
+    const tz = Session.getScriptTimeZone();
+    const nowStr = Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm:ss');
+    appSheet.getRange(rowIdx, 10).setValue('cancelled');
+    appSheet.getRange(rowIdx, 15, 1, 4).setValues([[currentUser.name || '', currentUser.role || '', nowStr, 'Người đề xuất tự rút']]);
+    safeInvalidateCoreCacheServer();
+    return { success: true, approvalId: String(approvalId), state: 'cancelled', decidedBy: currentUser.name || '', decidedAt: nowStr };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /**

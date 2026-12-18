@@ -36,7 +36,9 @@ const API_TABLE_ = {
   telegramGenerateWebhookSecret: { user: 0, admin: true }, telegramActivateWebhook: { user: 1, admin: true },
   telegramDeactivateWebhook: { user: 0, admin: true }, sendDigestNow: { user: 0, admin: true },
   saveTaskToSheet: { user: 1 }, bulkUpdateTasksInSheet: { user: 2 },
-  requestDeadlineExtension: { user: 3 }, decideDeadlineExtension: { user: 4 }, addOrUpdateDirection: { user: 3 }, respondToDirectionInSheet: { user: 3 },
+  requestDeadlineExtension: { user: 3 }, decideDeadlineExtension: { user: 4 },
+  decideTaskApproval: { user: 3 }, batchDecideTaskApprovals: { user: 3 }, cancelTaskApproval: { user: 1 },
+  addOrUpdateDirection: { user: 3 }, respondToDirectionInSheet: { user: 3 },
   deleteDirectionFromSheet: { user: 2 }, updateChecklistInSheet: { user: 2 }, importTasksBatch: { user: 1 },
   generateSampleTasksInSheet: { user: 1, admin: true }, clearSampleTasksInSheet: { user: 0, admin: true },
   deleteTaskFromSheet: { user: 1 }, saveTaskGroupToSheet: { user: 1, admin: true }, deleteTaskGroupFromSheet: { user: 1, admin: true },
@@ -335,6 +337,22 @@ function authFilterCorePayload_(res, user) {
   }
   if (!authHasMenu_(user, 'contracts')) { res.contracts = []; res.invoices = []; }
   if (!authHasMenu_(user, 'enrollment')) { if (res.tsContracts) res.tsContracts = []; if (res.tsWishes) res.tsWishes = []; }
+  if (Array.isArray(res.taskApprovals)) {
+    const role = String(user.role || '').trim();
+    const isAllApprover = role === 'Admin' || role === 'Giám đốc' || role === 'Phó Giám đốc';
+    const uDept = String(user.dept || '').trim().toLowerCase();
+    const uId = String(user.id || '').trim();
+    const uName = String(user.name || '').trim().toLowerCase();
+    res.taskApprovals = isAllApprover ? res.taskApprovals : res.taskApprovals.filter(a => {
+      if (!a) return false;
+      const aDept = String(a.department || '').trim().toLowerCase();
+      if ((role === 'Trưởng phòng' || role === 'Chánh Văn phòng') && uDept && aDept === uDept) return true;
+      if (uId && String(a.requesterId || '').trim() === uId) return true;
+      if (uName && String(a.requesterName || '').trim().toLowerCase() === uName) return true;
+      if (uDept && aDept === uDept && a.state === 'pending' && a.taskId && visibleIds[String(a.taskId)]) return true;
+      return false;
+    });
+  }
   return res;
 }
 

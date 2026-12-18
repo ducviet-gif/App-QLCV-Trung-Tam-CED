@@ -82,6 +82,7 @@ login() {
                     this.showChangePasswordModal = false;
                     this.clearSession();
                     this.workTasks = [];
+                    this.taskApprovals = [];
                     this.contractsList = [];
                     this.invoicesList = [];
                     this.systemActionLogs = [];
@@ -3127,14 +3128,25 @@ login() {
                     if (!this.canEditTask(t)) return this.showToast('Bạn không có quyền sửa nhiệm vụ này');
                     const self = this;
                     const old = t.status;
+                    const canDirect = this.canDirectModifyTask(t.department);
                     const today = new Date();
                     const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-                    self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: status, actualDate: (status === 'Đã hoàn thành' && !x.actualDate) ? iso : x.actualDate } : x);
+                    if (canDirect) {
+                        self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: status, actualDate: (status === 'Đã hoàn thành' && !x.actualDate) ? iso : x.actualDate } : x);
+                    } else {
+                        self.showToast('Đang gửi đề xuất đổi trạng thái chờ Trưởng phòng duyệt...');
+                    }
                     window.cedRun
                         .withSuccessHandler(function(res) {
+                            if (res && res.success && Array.isArray(res.pendingApprovals) && res.pendingApprovals.length > 0) {
+                                self._mergeTaskApprovalsLocal(res.pendingApprovals);
+                                if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                self.showToast('Đã gửi đề xuất chuyển "' + status + '" chờ Trưởng phòng phê duyệt (dữ liệu gốc được giữ nguyên)');
+                                return;
+                            }
                             const u = res && res.success && (res.updated || [])[0];
                             if (!u) {
-                                self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: old } : x);
+                                if (canDirect) self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: old } : x);
                                 return alert('Không đổi được trạng thái' + (res && res.skipped && res.skipped.length ? ': không có quyền sửa' : ''));
                             }
                             const { logEntry, ...fields } = u;
@@ -3143,7 +3155,7 @@ login() {
                             self.showToast('Đã chuyển sang "' + status + '"');
                         })
                         .withFailureHandler(function(err) {
-                            self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: old } : x);
+                            if (canDirect) self.workTasks = self.workTasks.map(x => String(x.id) === String(id) ? { ...x, status: old } : x);
                             alert('Lỗi: ' + (err?.message || err));
                         })
                         .bulkUpdateTasksInSheet([id], { status: status }, self.currentUser);
@@ -3424,11 +3436,18 @@ login() {
                             self.workTasks = self._sortWorkTasksDefault(list);
                             if (!Array.isArray(self.systemActionLogs)) self.systemActionLogs = [];
                             logs.forEach(l => self.systemActionLogs.unshift(l));
+                            if (Array.isArray(res.pendingApprovals) && res.pendingApprovals.length > 0) {
+                                self._mergeTaskApprovalsLocal(res.pendingApprovals);
+                            }
                             if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
                             self.showBulkModal = false;
                             self.bulkSelected = {};
                             const skipped = (res.skipped || []).length;
-                            self.showToast('Đã cập nhật ' + (res.updated || []).length + ' nhiệm vụ' + (skipped ? ', bỏ qua ' + skipped + ' việc không có quyền sửa' : ''));
+                            self.showToast(
+                                ((res.updated || []).length ? ('Đã cập nhật ' + (res.updated || []).length + ' nhiệm vụ') : '') +
+                                ((res.pendingApprovals || []).length ? (((res.updated || []).length ? ', đã gửi duyệt ' : 'Đã gửi ') + res.pendingApprovals.length + ' đề xuất chờ Trưởng phòng phê duyệt') : '') +
+                                (skipped ? ', bỏ qua ' + skipped + ' việc không có quyền sửa' : '')
+                            );
                         })
                         .withFailureHandler(function(err) {
                             self.bulkBusy = false;
@@ -3491,8 +3510,9 @@ login() {
                     const isNew = !payload.id;
                     const targetParentId = payload.parentId ? String(payload.parentId) : '';
                     const snapshotTasks = JSON.parse(JSON.stringify(self.workTasks || []));
+                    const canDirect = self.canDirectModifyTask(payload.department || (self.currentUser && self.currentUser.dept));
 
-                    // Optimistic UI: đóng modal & cập nhật danh sách tức thì (< 30ms), bỏ hoàn toàn lần tải lại 12 bảng
+                    // Optimistic UI chỉ áp dụng khi người dùng có quyền ghi trực tiếp (Trưởng phòng/Chánh VP/BGĐ/Admin)
                     const tempId = isNew ? ('TEMP_' + Date.now()) : String(payload.id);
                     const optimisticTask = {
                         ...payload,
@@ -3507,27 +3527,40 @@ login() {
                     };
 
                     self.showEditModal = false;
-                    self._upsertTaskLocal(optimisticTask, tempId, null);
-                    self.highlightAndLocateTask(tempId, targetParentId);
+                    if (canDirect) {
+                        self._upsertTaskLocal(optimisticTask, tempId, null);
+                        self.highlightAndLocateTask(tempId, targetParentId);
+                    }
 
                     if (typeof google !== 'undefined' && google.script && window.cedRun) {
-                        self.showToast(`Đang lưu: "${taskTitle}"...`);
+                        self.showToast(canDirect ? `Đang lưu: "${taskTitle}"...` : `Đang gửi đề xuất chờ Trưởng phòng duyệt: "${taskTitle}"...`);
                         window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
+                                    if (res.pendingApproval) {
+                                        if (canDirect) self.workTasks = snapshotTasks;
+                                        if (res.approval) self._mergeTaskApprovalsLocal([res.approval]);
+                                        if (res.logEntry) {
+                                            if (!Array.isArray(self.systemActionLogs)) self.systemActionLogs = [];
+                                            self.systemActionLogs.unshift(res.logEntry);
+                                        }
+                                        if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                        self.showToast(res.message || 'Đã gửi đề xuất chờ Trưởng phòng phê duyệt (dữ liệu gốc được giữ nguyên)!');
+                                        return;
+                                    }
                                     const finalId = res.taskId ? String(res.taskId) : tempId;
                                     const finalTask = res.task ? { ...optimisticTask, ...res.task, id: finalId } : { ...optimisticTask, id: finalId };
                                     self._upsertTaskLocal(finalTask, tempId, res.logEntry || null);
                                     self.highlightAndLocateTask(finalId, targetParentId);
                                     self.showToast(`Đã ${isNew ? 'thêm mới' : 'cập nhật'} thành công: "${taskTitle}"`);
                                 } else {
-                                    self.workTasks = snapshotTasks;
+                                    if (canDirect) self.workTasks = snapshotTasks;
                                     if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
                                     alert((res && res.message) || 'Không thể lưu nhiệm vụ!');
                                 }
                             })
                             .withFailureHandler(function(err) {
-                                self.workTasks = snapshotTasks;
+                                if (canDirect) self.workTasks = snapshotTasks;
                                 if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
                                 alert('Lỗi khi lưu nhiệm vụ: ' + (err?.message || err));
                             })
@@ -3538,40 +3571,295 @@ login() {
                 },
 
                 deleteWorkTask(id) {
-                    if (!confirm('Xác nhận xóa nhiệm vụ này? Nếu xóa Cấp 1, các nhiệm vụ Cấp 2 trực thuộc cũng sẽ bị xóa.')) return;
                     const self = this;
                     const targetId = String(id);
+                    const targetTask = (self.workTasks || []).find(t => String(t.id) === targetId);
+                    const canDirect = self.canDirectModifyTask(targetTask ? targetTask.department : (self.currentUser && self.currentUser.dept));
+                    let deleteReason = '';
+
+                    if (canDirect) {
+                        if (!confirm('Xác nhận xóa nhiệm vụ này? Nếu xóa Cấp 1, các nhiệm vụ Cấp 2 trực thuộc cũng sẽ bị xóa.')) return;
+                    } else {
+                        const r = prompt('Nhân sự xóa nhiệm vụ cần Trưởng phòng phê duyệt (dữ liệu gốc sẽ được giữ nguyên cho đến khi duyệt).\n\nVui lòng nhập lý do đề nghị xóa:');
+                        if (r === null) return;
+                        deleteReason = String(r || '').trim();
+                        if (!deleteReason) return alert('Vui lòng nhập lý do đề nghị xóa nhiệm vụ!');
+                    }
+
                     const snapshotTasks = JSON.parse(JSON.stringify(self.workTasks || []));
 
-                    // Optimistic UI: xóa tức thì trên giao diện (< 30ms), hoàn tác nếu server báo lỗi
-                    self.workTasks = (self.workTasks || []).filter(t => String(t.id) !== targetId && String(t.parentId) !== targetId);
-                    if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
-                    if (self.mainTab === 'stats' && typeof self.renderCharts === 'function') self.renderCharts();
-                    if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') {
-                        self.scheduleDashboardChartsRender();
+                    // Chỉ xóa tức thì trên UI khi là người có quyền xóa trực tiếp
+                    if (canDirect) {
+                        self.workTasks = (self.workTasks || []).filter(t => String(t.id) !== targetId && String(t.parentId) !== targetId);
+                        if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                        if (self.mainTab === 'stats' && typeof self.renderCharts === 'function') self.renderCharts();
+                        if (self.mainTab === 'dashboard' && typeof self.scheduleDashboardChartsRender === 'function') {
+                            self.scheduleDashboardChartsRender();
+                        }
                     }
 
                     if (typeof google !== 'undefined' && google.script && window.cedRun) {
-                        self.showToast('Đang xóa nhiệm vụ...');
+                        self.showToast(canDirect ? 'Đang xóa nhiệm vụ...' : 'Đang gửi đề nghị xóa chờ Trưởng phòng duyệt...');
                         window.cedRun
                             .withSuccessHandler(function(res) {
                                 if (res && res.success) {
+                                    if (res.pendingApproval) {
+                                        if (canDirect) self.workTasks = snapshotTasks;
+                                        if (res.approval) self._mergeTaskApprovalsLocal([res.approval]);
+                                        if (res.logEntry) {
+                                            if (!Array.isArray(self.systemActionLogs)) self.systemActionLogs = [];
+                                            self.systemActionLogs.unshift(res.logEntry);
+                                        }
+                                        if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                                        self.showToast(res.message || 'Đã gửi đề nghị xóa chờ Trưởng phòng phê duyệt!');
+                                        return;
+                                    }
                                     self.showToast('Đã xóa nhiệm vụ thành công!');
                                 } else {
-                                    self.workTasks = snapshotTasks;
+                                    if (canDirect) self.workTasks = snapshotTasks;
                                     if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
                                     alert((res && res.message) || 'Không thể xóa nhiệm vụ!');
                                 }
                             })
                             .withFailureHandler(function(err) {
-                                self.workTasks = snapshotTasks;
+                                if (canDirect) self.workTasks = snapshotTasks;
                                 if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
                                 alert('Lỗi khi xóa nhiệm vụ: ' + (err?.message || err));
                             })
-                            .deleteTaskFromSheet(targetId, self.currentUser);
+                            .deleteTaskFromSheet(targetId, self.currentUser, deleteReason);
                     } else {
                         self.showToast('Đã xóa nhiệm vụ thành công!');
                     }
+                },
+
+                // ==================== PHÊ DUYỆT ĐỀ XUẤT THAY ĐỔI NHIỆM VỤ ====================
+                get isTaskApproverRole() {
+                    const r = String((this.currentUser && this.currentUser.role) || '').trim();
+                    return ['Admin', 'Giám đốc', 'Phó Giám đốc', 'Trưởng phòng', 'Chánh Văn phòng'].includes(r);
+                },
+
+                canDirectModifyTask(hostDept) {
+                    const u = this.currentUser;
+                    if (!u) return false;
+                    const r = String(u.role || '').trim();
+                    if (r === 'Admin' || r === 'Giám đốc' || r === 'Phó Giám đốc') return true;
+                    if (r === 'Trưởng phòng' || r === 'Chánh Văn phòng') {
+                        if (!hostDept) return true;
+                        const a = String(u.dept || '').trim().toLowerCase();
+                        const b = String(hostDept || '').trim().toLowerCase();
+                        return a !== '' && a === b;
+                    }
+                    return false;
+                },
+
+                canApproveTaskApproval(item) {
+                    if (!item || item.state !== 'pending') return false;
+                    return this.canDirectModifyTask(item.department);
+                },
+
+                isMyApprovalRequest(item) {
+                    const u = this.currentUser;
+                    if (!item || !u) return false;
+                    if (item.requesterId && u.id && String(item.requesterId) === String(u.id)) return true;
+                    return String(item.requesterName || '').trim().toLowerCase() === String(u.name || '').trim().toLowerCase();
+                },
+
+                get pendingApprovalsForMeCount() {
+                    const list = Array.isArray(this.taskApprovals) ? this.taskApprovals : [];
+                    if (this.isTaskApproverRole) {
+                        return list.filter(a => a && a.state === 'pending' && this.canApproveTaskApproval(a)).length;
+                    }
+                    return list.filter(a => a && a.state === 'pending' && this.isMyApprovalRequest(a)).length;
+                },
+
+                get filteredTaskApprovals() {
+                    const list = Array.isArray(this.taskApprovals) ? this.taskApprovals : [];
+                    return list.filter(a => {
+                        if (!a) return false;
+                        if (this.approvalFocusTaskId && String(a.taskId) !== String(this.approvalFocusTaskId)) return false;
+                        if (this.approvalModalTab === 'pending') {
+                            if (a.state !== 'pending') return false;
+                        } else {
+                            if (a.state === 'pending') return false;
+                        }
+                        if (this.approvalTypeFilter !== 'all' && a.actionType !== this.approvalTypeFilter) return false;
+                        return true;
+                    });
+                },
+
+                getTaskPendingApproval(taskId) {
+                    if (!taskId) return null;
+                    const list = Array.isArray(this.taskApprovals) ? this.taskApprovals : [];
+                    return list.find(a => a && a.state === 'pending' && String(a.taskId) === String(taskId)) || null;
+                },
+
+                approvalActionLabel(t) {
+                    const map = {
+                        create: 'Thêm mới',
+                        complete: 'Hoàn thành',
+                        progress: 'Tiến độ',
+                        update: 'Chỉnh sửa',
+                        delete: 'Xóa nhiệm vụ'
+                    };
+                    return map[t] || 'Cập nhật';
+                },
+
+                approvalPendingChipLabel(t) {
+                    const map = {
+                        create: 'Chờ duyệt thêm mới',
+                        complete: 'Chờ duyệt hoàn thành',
+                        progress: 'Chờ duyệt tiến độ',
+                        update: 'Chờ duyệt sửa',
+                        delete: 'Chờ duyệt xóa'
+                    };
+                    return map[t] || 'Chờ duyệt';
+                },
+
+                approvalActionBadgeClass(t) {
+                    if (t === 'delete') return 'bg-rose-100 text-rose-800 border-rose-300';
+                    if (t === 'complete') return 'bg-emerald-100 text-emerald-800 border-emerald-300';
+                    if (t === 'create') return 'bg-indigo-100 text-indigo-800 border-indigo-300';
+                    if (t === 'progress') return 'bg-sky-100 text-sky-800 border-sky-300';
+                    return 'bg-amber-100 text-amber-800 border-amber-300';
+                },
+
+                approvalStateLabel(s) {
+                    if (s === 'approved') return 'Đã duyệt';
+                    if (s === 'rejected') return 'Từ chối';
+                    if (s === 'cancelled') return 'Đã rút';
+                    return 'Chờ duyệt';
+                },
+
+                _mergeTaskApprovalsLocal(items) {
+                    if (!Array.isArray(items) || items.length === 0) return;
+                    const map = new Map();
+                    items.forEach(a => { if (a && a.id) map.set(String(a.id), a); });
+                    const rest = (this.taskApprovals || []).filter(a => a && !map.has(String(a.id)));
+                    this.taskApprovals = [...items, ...rest];
+                },
+
+                openApprovalModal(focusTaskId) {
+                    this.approvalFocusTaskId = focusTaskId ? String(focusTaskId) : '';
+                    this.approvalModalTab = 'pending';
+                    this.approvalTypeFilter = 'all';
+                    this.approvalSelectedIds = [];
+                    this.showApprovalModal = true;
+                },
+
+                toggleApprovalSelect(id) {
+                    const sid = String(id);
+                    if (this.approvalSelectedIds.includes(sid)) {
+                        this.approvalSelectedIds = this.approvalSelectedIds.filter(x => x !== sid);
+                    } else {
+                        this.approvalSelectedIds = [...this.approvalSelectedIds, sid];
+                    }
+                },
+
+                selectAllPendingApprovals() {
+                    const approvable = this.filteredTaskApprovals.filter(a => this.canApproveTaskApproval(a)).map(a => String(a.id));
+                    if (this.approvalSelectedIds.length === approvable.length && approvable.length > 0) {
+                        this.approvalSelectedIds = [];
+                    } else {
+                        this.approvalSelectedIds = approvable;
+                    }
+                },
+
+                _applyApprovalDecisionLocal(res) {
+                    if (!res || !res.success) return;
+                    if (res.approval) {
+                        this.taskApprovals = (this.taskApprovals || []).map(a => String(a.id) === String(res.approval.id) ? res.approval : a);
+                    }
+                    if (res.appliedTask) {
+                        this._upsertTaskLocal(res.appliedTask, String(res.appliedTask.id), res.logEntry || null);
+                    } else if (Array.isArray(res.deletedIds) && res.deletedIds.length > 0) {
+                        const delSet = new Set(res.deletedIds.map(x => String(x)));
+                        this.workTasks = (this.workTasks || []).filter(t => !delSet.has(String(t.id)) && !delSet.has(String(t.parentId)));
+                    }
+                    if (res.logEntry && !res.appliedTask) {
+                        if (!Array.isArray(this.systemActionLogs)) this.systemActionLogs = [];
+                        this.systemActionLogs.unshift(res.logEntry);
+                    }
+                    this.approvalSelectedIds = (this.approvalSelectedIds || []).filter(id => !res.approval || String(id) !== String(res.approval.id));
+                },
+
+                submitApprovalDecision(item, approve) {
+                    if (!item || this.approvalBusy) return;
+                    const note = String((this.approvalDecisionNotes && this.approvalDecisionNotes[item.id]) || '').trim();
+                    if (!approve && !note) {
+                        const r = prompt('Nhập lý do từ chối đề xuất này:');
+                        if (r === null) return;
+                        if (!String(r).trim()) return alert('Vui lòng nhập lý do từ chối!');
+                        this.approvalDecisionNotes[item.id] = String(r).trim();
+                    }
+                    const finalNote = String((this.approvalDecisionNotes && this.approvalDecisionNotes[item.id]) || '').trim();
+                    if (approve && item.actionType === 'delete' && !confirm('Xác nhận DUYỆT XÓA nhiệm vụ "' + item.taskTitle + '"? Dữ liệu sẽ bị xóa khỏi danh sách chính thức.')) return;
+
+                    const self = this;
+                    self.approvalBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.approvalBusy = false;
+                            if (!res || !res.success) return alert((res && res.message) || 'Không thể xử lý đề xuất!');
+                            self._applyApprovalDecisionLocal(res);
+                            if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                            self.showToast(approve ? ('Đã duyệt: ' + item.taskTitle) : ('Đã từ chối đề xuất: ' + item.taskTitle));
+                        })
+                        .withFailureHandler(function(err) {
+                            self.approvalBusy = false;
+                            alert('Lỗi xử lý đề xuất: ' + (err?.message || err));
+                        })
+                        .decideTaskApproval(item.id, !!approve, finalNote, self.currentUser);
+                },
+
+                submitBatchApprovalDecision(approve) {
+                    const ids = (this.approvalSelectedIds || []).slice();
+                    if (!ids.length || this.approvalBusy) return;
+                    const label = approve ? 'DUYỆT' : 'TỪ CHỐI';
+                    if (!confirm('Xác nhận ' + label + ' ' + ids.length + ' đề xuất đã chọn?')) return;
+                    let note = '';
+                    if (!approve) {
+                        const r = prompt('Nhập lý do từ chối chung cho các đề xuất đã chọn:');
+                        if (r === null) return;
+                        note = String(r || '').trim();
+                    }
+                    const self = this;
+                    self.approvalBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.approvalBusy = false;
+                            if (!res || !res.success) return alert('Không thể xử lý hàng loạt!');
+                            (res.results || []).forEach(r => self._applyApprovalDecisionLocal(r));
+                            if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                            self.approvalSelectedIds = [];
+                            const okCount = (res.results || []).length;
+                            const errCount = (res.errors || []).length;
+                            self.showToast('Đã ' + (approve ? 'duyệt ' : 'từ chối ') + okCount + ' đề xuất' + (errCount ? (' (' + errCount + ' lỗi)') : ''));
+                        })
+                        .withFailureHandler(function(err) {
+                            self.approvalBusy = false;
+                            alert('Lỗi xử lý hàng loạt: ' + (err?.message || err));
+                        })
+                        .batchDecideTaskApprovals(ids, !!approve, note, self.currentUser);
+                },
+
+                withdrawTaskApproval(item) {
+                    if (!item || this.approvalBusy) return;
+                    if (!confirm('Rút lại đề xuất này?')) return;
+                    const self = this;
+                    self.approvalBusy = true;
+                    window.cedRun
+                        .withSuccessHandler(function(res) {
+                            self.approvalBusy = false;
+                            if (!res || !res.success) return alert('Không thể rút đề xuất!');
+                            self.taskApprovals = (self.taskApprovals || []).map(a => String(a.id) === String(item.id) ? { ...a, state: 'cancelled', decidedBy: res.decidedBy, decidedAt: res.decidedAt, decisionNote: 'Người đề xuất tự rút' } : a);
+                            if (typeof self.persistCoreCacheToLocal === 'function') self.persistCoreCacheToLocal();
+                            self.showToast('Đã rút lại đề xuất.');
+                        })
+                        .withFailureHandler(function(err) {
+                            self.approvalBusy = false;
+                            alert('Lỗi rút đề xuất: ' + (err?.message || err));
+                        })
+                        .cancelTaskApproval(item.id, self.currentUser);
                 },
 
                 formatDateDisplay(dateStr) {

@@ -177,6 +177,14 @@ isLoggedIn: false,
                 },
 
                 workTasks: [],
+                taskApprovals: [],
+                showApprovalModal: false,
+                approvalModalTab: 'pending',
+                approvalTypeFilter: 'all',
+                approvalFocusTaskId: '',
+                approvalSelectedIds: [],
+                approvalDecisionNotes: {},
+                approvalBusy: false,
                 expandedTaskIds: [],
                 workFilter: { search: '', deadlineFilter: 'all', levelFilter: 'all', coordRole: 'all', hideCompleted: true, onlyWatched: false, weightFilter: 'all', department: 'all', workType: 'all', year: 'all', month: 'all', week: 'all', person: 'all', status: 'all', groupId: 'all', quickBox: 'all', dashboardPeriod: 'all', dashboardYear: '', dashboardDeptIncludeCollab: false, excludeCancelled: false, dashboardBannerLabel: '' },
                 workPagination: { currentPage: 1, pageSize: 15 },
@@ -1242,6 +1250,7 @@ isLoggedIn: false,
                         const payload = {
                             success: true,
                             tasks: this.workTasks || [],
+                            taskApprovals: this.taskApprovals || [],
                             contracts: this.contractsList || [],
                             invoices: this.invoicesList || [],
                             systemActionLogs: (this.systemActionLogs || []).slice(0, 300),
@@ -1255,6 +1264,7 @@ isLoggedIn: false,
                 applyCoreDataPayload(res, isFromCache) {
                     if (!res || !res.success) return;
                     this.workTasks = res.tasks || [];
+                    if (Array.isArray(res.taskApprovals)) this.taskApprovals = res.taskApprovals;
                     this.contractsList = res.contracts || [];
                     this.invoicesList = res.invoices || [];
                     if (Array.isArray(res.systemActionLogs)) {

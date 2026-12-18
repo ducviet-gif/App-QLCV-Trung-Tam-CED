@@ -456,6 +456,19 @@
                                     <i class="fa-solid fa-arrow-rotate-left"></i>
                                 </button>
 
+                                <!-- NÚT PHÊ DUYỆT ĐỀ XUẤT / ĐỀ XUẤT CỦA TÔI -->
+                                <button type="button" @click="openApprovalModal('')"
+                                        class="px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition shadow-2xs cursor-pointer whitespace-nowrap"
+                                        :class="pendingApprovalsForMeCount > 0 ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'"
+                                        :title="isTaskApproverRole ? 'Xem và phê duyệt đề xuất thêm/sửa/tiến độ/hoàn thành/xóa nhiệm vụ của nhân sự' : 'Xem trạng thái các đề xuất thay đổi bạn đã gửi Trưởng phòng duyệt'">
+                                    <i class="fa-solid fa-clipboard-check" :class="pendingApprovalsForMeCount > 0 ? 'text-amber-600' : 'text-slate-500'"></i>
+                                    <span x-text="isTaskApproverRole ? 'Duyệt đề xuất' : 'Đề xuất của tôi'"></span>
+                                    <span x-show="pendingApprovalsForMeCount > 0"
+                                          class="px-1.5 py-0.2 rounded-full text-[10px] font-black text-white"
+                                          :class="isTaskApproverRole ? 'bg-rose-600' : 'bg-amber-600'"
+                                          x-text="pendingApprovalsForMeCount"></span>
+                                </button>
+
                                 <!-- NÚT ẨN / HIỆN CỘT THÔNG TIN TAB 1 (LƯU THEO TỪNG ACC) -->
                                 <div class="relative" x-data="{ openColMenu: false }">
                                     <button @click="openColMenu = !openColMenu" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition" title="Tùy chọn ẩn hiện cột hiển thị">
@@ -807,6 +820,7 @@
                                                  x-text="(row.isSubtaskRow ? '↳ ' : '') + row.task.title"></div>
                                             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                                                 <span class="badge-fixed px-2 py-0.5 rounded font-semibold" :class="getStatusBadgeClass(row.task.status)" x-text="row.task.status"></span>
+<template x-if="getTaskPendingApproval(row.task.id)"><button type="button" @click.stop="openApprovalModal(row.task.id)" class="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold" :class="approvalActionBadgeClass(getTaskPendingApproval(row.task.id).actionType)"><i class="fa-solid fa-hourglass-half"></i><span x-text="approvalPendingChipLabel(getTaskPendingApproval(row.task.id).actionType)"></span></button></template>
                                                 <span class="inline-flex items-center gap-1 font-semibold rounded px-1" :class="getDeadlineClass(row.task)" :title="isDeadlinePassed(row.task) ? 'Đã quá hạn' : ''">
                                                     <i class="fa-regular fa-calendar" :class="isDeadlinePassed(row.task) ? 'text-rose-500' : 'text-slate-400'"></i>
                                                     <span x-text="formatDateDisplay(row.task.deadline) || 'Không có hạn'"></span>
@@ -966,6 +980,15 @@
                                             <!-- 5. TRẠNG THÁI -->
                                             <td x-show="workCols.status" class="p-2.5 border-r border-slate-200 text-center align-top">
                                                 <span class="badge-fixed min-w-[90px] px-2 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(row.task.status)" x-text="row.task.status"></span>
+                                                <template x-if="getTaskPendingApproval(row.task.id)">
+                                                    <button type="button" @click.stop="openApprovalModal(row.task.id)"
+                                                            class="mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-bold cursor-pointer hover:opacity-90 transition"
+                                                            :class="approvalActionBadgeClass(getTaskPendingApproval(row.task.id).actionType)"
+                                                            title="Nhấn để xem chi tiết đề xuất đang chờ Trưởng phòng duyệt">
+                                                        <i class="fa-solid fa-hourglass-half"></i>
+                                                        <span x-text="approvalPendingChipLabel(getTaskPendingApproval(row.task.id).actionType)"></span>
+                                                    </button>
+                                                </template>
                                             </td>
 
                                             <!-- 6. KẾT QUẢ / TIẾN ĐỘ -->
@@ -1633,6 +1656,7 @@
                                             </td>
                                             <td x-show="personalCols.status" class="p-2.5 border-r text-center align-top">
                                                 <span class="badge-fixed min-w-[90px] px-2 py-1 rounded text-[11px] font-semibold" :class="getStatusBadgeClass(task.status)" x-text="task.status"></span>
+<template x-if="getTaskPendingApproval(task.id)"><button type="button" @click.stop="openApprovalModal(task.id)" class="mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-bold cursor-pointer" :class="approvalActionBadgeClass(getTaskPendingApproval(task.id).actionType)"><i class="fa-solid fa-hourglass-half"></i><span x-text="approvalPendingChipLabel(getTaskPendingApproval(task.id).actionType)"></span></button></template>
                                             </td>
                                             <td x-show="personalCols.result" class="p-2.5 border-r align-top">
                                                 <div class="max-h-28 overflow-y-auto custom-scroll pr-1 cell-text-wrap text-slate-700" x-text="task.result || '-'"></div>

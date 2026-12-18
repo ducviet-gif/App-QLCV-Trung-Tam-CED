@@ -8,7 +8,8 @@ const SHEETS = {
   CONFIG: 'Config',
   CONTRACTS: 'Contracts',
   INVOICES: 'Invoices',
-  TASK_GROUPS: 'TaskGroups'
+  TASK_GROUPS: 'TaskGroups',
+  TASK_APPROVALS: 'TaskApprovals'
 };
 
 const TASK_GROUP_HEADERS = ['id', 'code', 'name', 'section', 'order', 'active', 'createdAt', 'createdBy'];
@@ -119,6 +120,71 @@ function getHistorySheet(ss) {
   let s = findSheet(ss, ['History', 'LichSu', 'Lịch sử', 'Lich_Su', 'NhatKy'], ['taskid', 'action', 'details', 'nhatky']);
   if (!s) s = ss.getSheetByName(SHEETS.HISTORY) || ss.insertSheet(SHEETS.HISTORY);
   return s;
+}
+
+function getTaskApprovalsSheet(ss) {
+  let s = ss.getSheetByName(SHEETS.TASK_APPROVALS);
+  const headers = [
+    'id', 'action_type', 'task_id', 'department', 'task_title',
+    'requester_id', 'requester_name', 'requester_role', 'requested_at',
+    'state', 'reason', 'before_json', 'payload_json', 'diff_json',
+    'decided_by', 'decided_role', 'decided_at', 'decision_note'
+  ];
+  if (!s) {
+    s = ss.insertSheet(SHEETS.TASK_APPROVALS);
+    s.appendRow(headers);
+    s.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF');
+    s.setFrozenRows(1);
+  } else if (s.getLastRow() === 0) {
+    s.appendRow(headers);
+    s.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#1E3A8A').setFontColor('#FFFFFF');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function readTaskApprovals_(ss) {
+  const s = ss.getSheetByName(SHEETS.TASK_APPROVALS);
+  if (!s || s.getLastRow() < 2) return [];
+  const lastRow = s.getLastRow();
+  const maxRows = 300;
+  const startRow = Math.max(2, lastRow - maxRows + 1);
+  const rows = s.getRange(startRow, 1, lastRow - startRow + 1, 18).getValues();
+  const tz = Session.getScriptTimeZone();
+  const out = [];
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (!r[0]) continue;
+    const fmtTs = function(v) {
+      if (v instanceof Date) return Utilities.formatDate(v, tz, 'dd/MM/yyyy HH:mm:ss');
+      return String(v || '');
+    };
+    const parseJsonSafe = function(v, fb) {
+      if (!v) return fb;
+      try { return typeof v === 'string' ? JSON.parse(v) : v; } catch (e) { return fb; }
+    };
+    out.push({
+      id: String(r[0] || ''),
+      actionType: String(r[1] || 'update'),
+      taskId: String(r[2] || ''),
+      department: normalizeDepartmentNameServer(r[3] || ''),
+      taskTitle: String(r[4] || ''),
+      requesterId: String(r[5] || ''),
+      requesterName: String(r[6] || ''),
+      requesterRole: String(r[7] || ''),
+      requestedAt: fmtTs(r[8]),
+      state: String(r[9] || 'pending'),
+      reason: String(r[10] || ''),
+      beforeSnapshot: parseJsonSafe(r[11], null),
+      payload: parseJsonSafe(r[12], null),
+      diffs: parseJsonSafe(r[13], []),
+      decidedBy: String(r[14] || ''),
+      decidedRole: String(r[15] || ''),
+      decidedAt: fmtTs(r[16]),
+      decisionNote: String(r[17] || '')
+    });
+  }
+  return out;
 }
 
 function logSystemAction(moduleName, targetId, action, details, user) {
@@ -895,6 +961,7 @@ function fetchCoreAppData(forceRefresh) {
     const coreResult = {
       success: true,
       tasks: tasks,
+      taskApprovals: (function() { try { return readTaskApprovals_(ss); } catch (eA) { return []; } })(),
       contracts: contracts,
       invoices: invoices,
       systemActionLogs: systemActionLogs.slice(0, 500),
@@ -943,6 +1010,7 @@ function fetchAllAppData(forceRefresh) {
     const fullResult = {
       success: true,
       tasks: core.tasks,
+      taskApprovals: core.taskApprovals || [],
       contracts: core.contracts,
       invoices: core.invoices,
       tsContracts: tsContracts,
