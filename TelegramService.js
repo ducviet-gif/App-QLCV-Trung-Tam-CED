@@ -13,6 +13,7 @@
 
 const TG_PROP_TOKEN = 'TG_BOT_TOKEN';
 const TG_PROP_CONFIG = 'TG_CONFIG';
+const TG_PROP_DM_CHATS = 'TG_DM_CHATS';
 const TG_QUEUE_SHEET = 'TelegramQueue';
 const TG_QUEUE_HEADERS = ['queue_id', 'queued_at', 'group', 'chat', 'topic', 'message', 'tries', 'state', 'error'];
 const TG_MAX_TRIES = 3;
@@ -28,6 +29,7 @@ const TG_EVENT_TYPES = {
   task_status: 'Đổi trạng thái nhiệm vụ',
   task_change: 'Đổi người chủ trì / hạn hoàn thành',
   task_import: 'Nhập nhiệm vụ hàng loạt',
+  approval_request: 'Đề xuất chờ duyệt / Kết quả duyệt',
   daily_digest: 'Bản tin sáng (quá hạn, sắp đến hạn)',
   weekly_digest: 'Bản tin đầu tuần (tổng hợp kế hoạch tuần)'
 };
@@ -39,8 +41,80 @@ function tgDefaultEventsForScope_(scope) {
     all.direction_edit = false;
     all.task_change = false;
     all.task_import = false;
+    all.approval_request = false;
+  } else if (scope === 'dept') {
+    // Mặc định nhóm chung phòng luôn gọn sạch: chỉ nhận tin tập thể, không rác cập nhật lặt vặt / chờ duyệt
+    all.direction_edit = false;
+    all.direction_report = false;
+    all.task_status = false;
+    all.task_change = false;
+    all.approval_request = false;
   }
   return all;
+}
+
+function tgDmDefaults_() {
+  return {
+    enabled: true,
+    deptHeadOnApproval: true,
+    deptHeadOnTaskUpdate: true,
+    requesterOnDecision: true,
+    suppressGroupForApprovals: true
+  };
+}
+
+function tgDmClean_(d) {
+  const x = Object.assign(tgDmDefaults_(), d || {});
+  return {
+    enabled: x.enabled !== false,
+    deptHeadOnApproval: x.deptHeadOnApproval !== false,
+    deptHeadOnTaskUpdate: x.deptHeadOnTaskUpdate !== false,
+    requesterOnDecision: x.requesterOnDecision !== false,
+    suppressGroupForApprovals: x.suppressGroupForApprovals !== false
+  };
+}
+
+function tgReadDmChats_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty(TG_PROP_DM_CHATS);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch (e) { return {}; }
+}
+
+function tgSaveDmChat_(username, chatId, displayName) {
+  const u = String(username || '').trim().replace(/^@+/, '').toLowerCase();
+  const cid = String(chatId || '').trim();
+  if (!u || !cid) return false;
+  const map = tgReadDmChats_();
+  const tz = Session.getScriptTimeZone();
+  map[u] = {
+    chatId: cid,
+    tgName: String(displayName || '').trim().slice(0, 80),
+    linkedAt: Utilities.formatDate(new Date(), tz, 'dd/MM/yyyy HH:mm')
+  };
+  PropertiesService.getScriptProperties().setProperty(TG_PROP_DM_CHATS, JSON.stringify(map));
+  return true;
+}
+
+function tgDmLinkedList_() {
+  const map = tgReadDmChats_();
+  let staffList = [];
+  try {
+    if (typeof authReadStaff_ === 'function') staffList = authReadStaff_().list.map(x => x.user);
+  } catch (e) {}
+  return Object.keys(map).map(u => {
+    const rec = map[u] || {};
+    const matched = staffList.find(s => s && String(s.telegram || '').trim().replace(/^@+/, '').toLowerCase() === u);
+    return {
+      username: u,
+      chatId: String(rec.chatId || ''),
+      linkedAt: String(rec.linkedAt || ''),
+      staffName: matched ? matched.name : (rec.tgName || ('@' + u)),
+      staffRole: matched ? matched.role : '',
+      staffDept: matched ? matched.dept : ''
+    };
+  });
 }
 
 /**
@@ -82,7 +156,8 @@ function tgReadConfig_() {
     appUrl: String(cfg.appUrl || TG_DEFAULT_APP_URL).trim(),
     groups: Array.isArray(cfg.groups) ? cfg.groups.map(tgCleanGroup_).filter(g => g.chatId) : [],
     digest: (typeof digestClean_ === 'function') ? digestClean_(cfg.digest) : { enabled: false, hour: 7, workdaysOnly: true, email: false },
-    weeklyDigest: (typeof weeklyDigestClean_ === 'function') ? weeklyDigestClean_(cfg.weeklyDigest) : { enabled: false, dayOfWeek: 1, hour: 7, skipDailyOnWeeklyDay: true }
+    weeklyDigest: (typeof weeklyDigestClean_ === 'function') ? weeklyDigestClean_(cfg.weeklyDigest) : { enabled: false, dayOfWeek: 1, hour: 7, skipDailyOnWeeklyDay: true },
+    dm: tgDmClean_(cfg.dm)
   };
 }
 
@@ -127,6 +202,7 @@ function getTelegramSettings(currentUser) {
     hasToken: !!token,
     tokenMasked: tgMaskToken_(token),
     eventTypes: TG_EVENT_TYPES,
+    dmLinked: tgDmLinkedList_(),
     queue: tgQueueSummary_(),
     webhook: (typeof tgWebhookStatus_ === 'function') ? tgWebhookStatus_() : null
   };
@@ -162,7 +238,8 @@ function saveTelegramSettings(payload, currentUser) {
     appUrl: String(payload.appUrl || TG_DEFAULT_APP_URL).trim(),
     groups: groups,
     digest: digestClean_(payload.digest),
-    weeklyDigest: weeklyDigestClean_(payload.weeklyDigest)
+    weeklyDigest: weeklyDigestClean_(payload.weeklyDigest),
+    dm: tgDmClean_(payload.dm)
   };
   props.setProperty(TG_PROP_CONFIG, JSON.stringify(cfg));
   digestEnsureTrigger_(cfg.digest.enabled || cfg.weeklyDigest.enabled);
@@ -458,7 +535,7 @@ function tgResolveTargets_(cfg, ev) {
 
 const TG_ICONS = {
   direction_new: '📌', direction_edit: '✏️', direction_report: '📝', direction_done: '✅',
-  task_new: '🆕', task_status: '🔄', task_change: '🔁', task_import: '📥'
+  task_new: '🆕', task_status: '🔄', task_change: '🔁', task_import: '📥', approval_request: '📋'
 };
 
 /** Giá trị cũ gạch ngang ➜ giá trị mới in đậm (đã escape) */
@@ -507,14 +584,77 @@ function tgBuildText_(ev, cfg) {
   return text;
 }
 
+/** Xác định danh sách người nhận tin nhắn riêng 1-1 (Trưởng phòng chủ trì / người đề xuất) */
+function tgResolveDmTargets_(cfg, ev) {
+  const dm = (cfg && cfg.dm) ? cfg.dm : tgDmDefaults_();
+  if (!dm.enabled) return [];
+  const dmMap = tgReadDmChats_();
+  if (!dmMap || Object.keys(dmMap).length === 0) return [];
+
+  let staffList = [];
+  try {
+    if (typeof authReadStaff_ === 'function') staffList = authReadStaff_().list.map(x => x.user);
+  } catch (e) {}
+  if (!staffList.length) return [];
+
+  const actorName = String((ev.actor && ev.actor.name) || '').trim().toLowerCase();
+  const hostDept = String(ev.hostDept || '').trim().toLowerCase();
+  const recipients = [];
+
+  const wantDeptHead =
+    (ev.dmMode === 'dept_head' && dm.deptHeadOnApproval) ||
+    ((ev.type === 'task_status' || ev.type === 'task_change') && dm.deptHeadOnTaskUpdate);
+
+  if (wantDeptHead && hostDept) {
+    staffList.forEach(s => {
+      if (!s || s.status === 'Inactive') return;
+      const r = String(s.role || '').trim();
+      const d = String(s.dept || '').trim().toLowerCase();
+      if ((r === 'Trưởng phòng' || r === 'Chánh Văn phòng') && d === hostDept) {
+        recipients.push(s);
+      }
+    });
+  }
+
+  if (ev.dmMode === 'requester' && dm.requesterOnDecision && ev.requesterName) {
+    const reqLower = String(ev.requesterName || '').trim().toLowerCase();
+    staffList.forEach(s => {
+      if (!s || s.status === 'Inactive') return;
+      if (String(s.name || '').trim().toLowerCase() === reqLower) recipients.push(s);
+    });
+  }
+
+  const seenChat = {};
+  const targets = [];
+  recipients.forEach(s => {
+    if (actorName && String(s.name || '').trim().toLowerCase() === actorName) return; // Không tự nhắn cho chính người thao tác
+    const u = String(s.telegram || '').trim().replace(/^@+/, '').toLowerCase();
+    const rec = u ? dmMap[u] : null;
+    if (!rec || !rec.chatId || seenChat[rec.chatId]) return;
+    seenChat[rec.chatId] = true;
+    targets.push({ id: 'DM_' + u, name: s.name, chatId: String(rec.chatId), topicId: '' });
+  });
+  return targets;
+}
+
 /** Điểm vào chung: không bao giờ ném lỗi ra ngoài */
 function notifyTelegramEvent(ev) {
   try {
     const cfg = tgReadConfig_();
-    if (!cfg.enabled || !cfg.groups.length) return;
-    const targets = tgResolveTargets_(cfg, ev);
-    if (!targets.length) return;
-    tgDispatch_(targets, tgBuildText_(ev, cfg));
+    if (!cfg.enabled) return;
+    const text = tgBuildText_(ev, cfg);
+    const dm = cfg.dm || tgDmDefaults_();
+
+    // 1. Gửi vào nhóm chung (bỏ qua nếu là đề xuất chờ duyệt và đang bật chế độ chống rác nhóm chung)
+    const skipGroup = ev.privateOnly === true || (ev.type === 'approval_request' && dm.suppressGroupForApprovals);
+    if (!skipGroup && cfg.groups && cfg.groups.length) {
+      const groupTargets = tgResolveTargets_(cfg, ev);
+      if (groupTargets.length) tgDispatch_(groupTargets, text);
+    }
+
+    // 2. Gửi nhắn riêng 1-1 cho Trưởng phòng / người đề xuất (không làm phiền nhóm chung)
+    const dmTargets = tgResolveDmTargets_(cfg, ev);
+    if (dmTargets.length) tgDispatch_(dmTargets, text);
   } catch (e) {
     console.warn('Lỗi gửi Telegram:', e);
   }

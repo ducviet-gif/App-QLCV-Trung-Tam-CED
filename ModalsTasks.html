@@ -1997,6 +1997,39 @@
                             </div>
                         </div>
 
+                        <!-- Thông báo riêng 1-1 cho Trưởng phòng (chống trôi/rác tin nhắn nhóm chung) -->
+                        <div class="bg-white border border-emerald-200 rounded-xl p-3 text-xs space-y-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                                    <input type="checkbox" x-model="tg.dm.enabled" class="rounded text-emerald-600 focus:ring-0">
+                                    <span><i class="fa-solid fa-user-shield text-emerald-600 mr-1"></i>Nhắn riêng 1-1 cho Trưởng phòng (tránh rác nhóm chung)</span>
+                                </label>
+                                <button type="button" @click="applyCleanDeptGroupsPreset()" class="px-2.5 py-1 border border-emerald-300 text-emerald-800 hover:bg-emerald-50 rounded-lg font-bold text-[11px] cursor-pointer" title="Tắt các tin cập nhật lặt vặt / chờ duyệt trên tất cả nhóm phòng, chỉ giữ Bản tin đầu tuần, Chỉ đạo mới, Giao việc mới">
+                                    <i class="fa-solid fa-broom mr-1"></i>Làm sạch nhóm phòng
+                                </button>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-1" x-show="tg.dm.enabled">
+                                <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" x-model="tg.dm.deptHeadOnApproval" class="rounded text-emerald-600 focus:ring-0">Gửi riêng Trưởng phòng khi có đề xuất chờ duyệt / xin gia hạn</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" x-model="tg.dm.deptHeadOnTaskUpdate" class="rounded text-emerald-600 focus:ring-0">Gửi riêng Trưởng phòng khi nhân sự cập nhật nhiệm vụ</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" x-model="tg.dm.requesterOnDecision" class="rounded text-emerald-600 focus:ring-0">Nhắn riêng kết quả duyệt/từ chối cho người đề xuất</label>
+                                <label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" x-model="tg.dm.suppressGroupForApprovals" class="rounded text-emerald-600 focus:ring-0">Không gửi tin chờ duyệt vào nhóm chung</label>
+                            </div>
+                            <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center gap-1.5">
+                                <i class="fa-solid fa-circle-info text-emerald-600"></i>
+                                <span><b>Cách kết nối (1 lần):</b> Trưởng phòng / nhân sự mở chat riêng với Bot và bấm <code>/start</code> (đã khai báo <code>@username</code> ở cột Telegram trong Danh mục Nhân sự).</span>
+                            </div>
+                            <div x-show="tg.dmLinked && tg.dmLinked.length > 0" class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                <span class="text-[11px] font-bold text-emerald-800">Đã kết nối 1-1 (<span x-text="tg.dmLinked.length"></span>):</span>
+                                <template x-for="u in tg.dmLinked" :key="'dml_' + u.username">
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-semibold" :title="'@' + u.username + ' · kết nối ' + u.linkedAt">
+                                        <i class="fa-solid fa-check-circle text-emerald-600"></i>
+                                        <span x-text="u.staffName"></span>
+                                        <span x-show="u.staffRole" class="text-emerald-600" x-text="'(' + u.staffRole + ')'"></span>
+                                    </span>
+                                </template>
+                            </div>
+                        </div>
+
                         <!-- Nhóm dò được -->
                         <div x-show="tg.detected.length > 0" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5">
                             <div class="font-bold text-amber-900">Bot đang ở các nhóm sau. Bấm "Thêm" để đưa vào danh sách nhận thông báo:</div>

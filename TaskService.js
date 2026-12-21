@@ -235,7 +235,9 @@ function notifyTaskApprovalTelegram_(approvalObj, actor, heading, extraLines) {
     }
     if (Array.isArray(extraLines)) extraLines.filter(Boolean).forEach(x => lines.push(x));
     notifyTelegramEvent({
-      type: 'task_change',
+      type: 'approval_request',
+      dmMode: approvalObj.state === 'pending' ? 'dept_head' : 'requester',
+      requesterName: approvalObj.requesterName || '',
       heading: heading,
       actor: actor,
       fromDirectorate: false,
@@ -929,11 +931,15 @@ function extEnsureHeader_(taskSheet) {
   } catch (e) {}
 }
 
-function extNotify_(row, user, heading, details) {
+function extNotify_(row, user, heading, details, opts) {
   try {
     if (typeof notifyTelegramEvent === 'function') {
+      const o = opts || {};
       notifyTelegramEvent({
-        type: 'task_change', heading: heading, actor: user, fromDirectorate: false,
+        type: 'approval_request',
+        dmMode: o.dmMode || 'dept_head',
+        requesterName: o.requesterName || '',
+        heading: heading, actor: user, fromDirectorate: false,
         taskTitle: row[6], hostDept: row[1], lead: row[7], refCode: row[26],
         collabDepts: (typeof tgParseCollab_ === 'function') ? tgParseCollab_(row[24]) : [],
         details: details
@@ -1027,7 +1033,7 @@ function decideDeadlineExtension(taskId, requestId, approve, note, currentUser) 
     extNotify_(row, currentUser, approve ? 'Đã duyệt gia hạn' : 'Không duyệt gia hạn', [
       (approve ? 'Hạn: <s>' + extFmtVN_(req.oldDeadline) + '</s> ➜ <b>' + extFmtVN_(req.newDeadline) + '</b>' : 'Giữ hạn: <b>' + extFmtVN_(curDl) + '</b>') + ' (đề nghị của ' + (typeof tgEsc_ === 'function' ? tgEsc_(req.by) : req.by) + ')',
       req.note ? 'Ý kiến: ' + (typeof tgEsc_ === 'function' ? tgEsc_(req.note) : req.note) : ''
-    ]);
+    ], { dmMode: 'requester', requesterName: req.by });
     return { success: true, taskId: String(taskId), deadline: approve ? req.newDeadline : curDl, deadlineExt: ext, logEntry: { id: logId, taskId: String(taskId), targetId: String(taskId), author: currentUser.name, role: currentUser.role, action: action, details: details, timestamp: nowStr, module: 'Quản lý nhiệm vụ' } };
   } finally {
     lock.releaseLock();

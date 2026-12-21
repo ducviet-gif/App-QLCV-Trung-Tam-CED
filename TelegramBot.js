@@ -56,17 +56,57 @@ function tgProcessUpdate_(u) {
 
   try { tgRememberChat_(u); } catch (e) {}
   const msg = u.message;
-  if (!msg || typeof msg.text !== 'string' || msg.text.charAt(0) !== '/') return;
+  if (!msg || typeof msg.text !== 'string') return;
   const cfg = tgReadConfig_();
   if (!cfg.enabled) return;
   const token = tgGetToken_();
   if (!token) return;
+
+  // Xử lý chat riêng 1-1 với Bot (/start để liên kết nhận thông báo riêng cho Trưởng phòng / nhân sự)
+  if (msg.chat && msg.chat.type === 'private') {
+    try {
+      tgHandlePrivateChat_(token, msg);
+    } catch (ePriv) {
+      console.warn('Lỗi xử lý chat riêng Telegram:', ePriv);
+    }
+    return;
+  }
+
+  if (msg.text.charAt(0) !== '/') return;
   try {
     tgHandleCommand_(token, cfg, msg);
   } catch (e) {
     console.warn('Lỗi xử lý lệnh Telegram:', e);
     tgReply_(token, msg, '⚠️ Có lỗi khi xử lý lệnh: ' + tgEsc_(String(e && e.message || e)));
   }
+}
+
+/** Liên kết hộp thư riêng 1-1 giữa nhân sự/Trưởng phòng với Bot qua lệnh /start */
+function tgHandlePrivateChat_(token, msg) {
+  const from = msg.from || {};
+  const uname = String(from.username || '').trim().replace(/^@+/, '').toLowerCase();
+  const displayName = [from.first_name || '', from.last_name || ''].join(' ').trim();
+  if (!uname) {
+    tgReply_(token, msg, '⚠️ Tài khoản Telegram của bạn chưa đặt <b>Username (@tên_tài_khoản)</b>. Vui lòng vào Cài đặt Telegram để đặt Username, báo Quản trị viên điền vào Danh mục Nhân sự rồi nhắn <code>/start</code> lại.');
+    return;
+  }
+  const dir = tgLoadDirectory_(SpreadsheetApp.getActiveSpreadsheet());
+  const staff = dir.staff.find(s => s.active && s.telegram && s.telegram === uname);
+  if (!staff) {
+    tgReply_(token, msg, '⚠️ Chưa tìm thấy <b>@' + tgEsc_(uname) + '</b> trong Danh mục Nhân sự của hệ thống QLCV CED.\n\nVui lòng báo Quản trị viên điền <code>@' + tgEsc_(uname) + '</code> vào cột <b>Telegram</b> của bạn rồi bấm <code>/start</code> lại.');
+    return;
+  }
+  if (typeof tgSaveDmChat_ === 'function') {
+    tgSaveDmChat_(uname, msg.chat.id, staff.name || displayName);
+  }
+  const roleLabel = staff.role ? (staff.role + (staff.dept ? ' · ' + staff.dept : '')) : (staff.dept || '');
+  tgReply_(
+    token,
+    msg,
+    '✅ <b>Đã kết nối thông báo riêng 1-1 thành công!</b>\n' +
+    '👤 ' + tgEsc_(staff.name) + (roleLabel ? (' (' + tgEsc_(roleLabel) + ')') : '') + '\n\n' +
+    'Từ bây giờ các đề xuất chờ duyệt, đề nghị gia hạn và cập nhật quan trọng liên quan đến bạn sẽ được Bot gửi thẳng vào đây, không làm trôi tin nhóm chung.'
+  );
 }
 
 /** Bản trước đọc tin mỗi phút: nếu lịch cũ còn chạy thì tự gỡ */

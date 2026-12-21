@@ -1841,6 +1841,8 @@ login() {
                     this.tg.groups = (s.groups || []).map(g => ({ ...g, events: { ...(g.events || {}) } }));
                     this.tg.digest = { enabled: false, hour: 7, workdaysOnly: true, email: false, ...(s.digest || {}) };
                     this.tg.weeklyDigest = { enabled: false, dayOfWeek: 1, hour: 7, skipDailyOnWeeklyDay: true, ...(s.weeklyDigest || {}) };
+                    this.tg.dm = { enabled: true, deptHeadOnApproval: true, deptHeadOnTaskUpdate: true, requesterOnDecision: true, suppressGroupForApprovals: true, ...(s.dm || {}) };
+                    this.tg.dmLinked = Array.isArray(res.dmLinked) ? res.dmLinked : [];
                     this.tg.hasToken = !!res.hasToken;
                     this.tg.tokenMasked = res.tokenMasked || '';
                     this.tg.tokenInput = '';
@@ -1883,16 +1885,33 @@ login() {
                         token: String(this.tg.tokenInput || '').trim(),
                         groups: this.tg.groups,
                         digest: this.tg.digest,
-                        weeklyDigest: this.tg.weeklyDigest
+                        weeklyDigest: this.tg.weeklyDigest,
+                        dm: this.tg.dm
                     };
                     this._tgRun('saveTelegramSettings', [payload, this.currentUser], (res) => {
                         this._tgApply(res);
                         this.showToast('Đã lưu cấu hình thông báo Telegram');
                     }, 'saving');
                 },
+                applyCleanDeptGroupsPreset() {
+                    let count = 0;
+                    const noisy = ['direction_edit', 'direction_report', 'task_status', 'task_change', 'approval_request'];
+                    (this.tg.groups || []).forEach(g => {
+                        if (g && g.scope === 'dept') {
+                            if (!g.events) g.events = {};
+                            noisy.forEach(k => { g.events[k] = false; });
+                            g.events.direction_new = true;
+                            g.events.task_new = true;
+                            g.events.weekly_digest = true;
+                            count++;
+                        }
+                    });
+                    if (count === 0) return this.showToast('Chưa có nhóm phòng nào để áp dụng.');
+                    this.showToast('Đã thiết lập gọn sạch cho ' + count + ' nhóm phòng. Hãy bấm "Lưu cấu hình" để áp dụng!');
+                },
                 clearTelegramToken() {
                     if (!confirm('Xóa mã bot đã lưu? Thông báo Telegram sẽ ngừng gửi cho đến khi nhập mã mới.')) return;
-                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, digest: this.tg.digest, weeklyDigest: this.tg.weeklyDigest, clearToken: true }, this.currentUser], (res) => {
+                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, digest: this.tg.digest, weeklyDigest: this.tg.weeklyDigest, dm: this.tg.dm, clearToken: true }, this.currentUser], (res) => {
                         this._tgApply(res);
                         this.showToast('Đã xóa mã bot');
                     }, 'saving');
