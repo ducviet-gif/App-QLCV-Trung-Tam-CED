@@ -1408,15 +1408,23 @@ login() {
                 get filteredWorkTasks() {
                     const q = this.workSearchQuery;
                     const levelAll = this.workFilter.levelFilter !== '1' && this.workFilter.levelFilter !== '2';
+                    const visibleParentIds = new Set();
+                    if (levelAll) {
+                        (this.visibleWorkTasks || []).forEach(x => { if (x && !x.parentId) visibleParentIds.add(String(x.id)); });
+                    }
                     const list = this.visibleWorkTasks.filter(t => {
                         // 1. Cấp nhiệm vụ (levelFilter: 'all', '1', '2')
+                        // Ở chế độ Tất cả các cấp: chỉ ẩn Cấp 2 khi dòng cha Cấp 1 có mặt trong danh sách (tránh bỏ sót Cấp 2 mồ côi)
                         if (this.workFilter.levelFilter === '1') {
                             if (t.parentId) return false;
                         } else if (this.workFilter.levelFilter === '2') {
                             if (!t.parentId) return false;
                         } else {
-                            if (t.parentId) return false;
+                            if (t.parentId && visibleParentIds.has(String(t.parentId))) return false;
                         }
+
+                        // Kiểm tra Cấp 1 có chứa việc Cấp 2 khớp toàn bộ bộ lọc hiện tại hay không
+                        const hasMatchingSub = !t.parentId && levelAll && this.hasActiveSubtaskWorkFilter() && this.getFilteredSubtasks(t.id).length > 0;
 
                         // 1.1 Lọc vai trò phòng / giao việc liên phòng
                         if (this.workFilter.coordRole && this.workFilter.coordRole !== 'all') {
@@ -1444,12 +1452,12 @@ login() {
                             if (!match) return false;
                         }
 
-                        // 3. Các thuộc tính bộ lọc
-                        if (this.workFilter.excludeCancelled && t.status === 'Hủy') return false;
+                        // 3. Các thuộc tính bộ lọc (nếu Cấp 1 chứa việc Cấp 2 khớp lọc, luôn giữ dòng cha để không mất việc Cấp 2)
+                        if (this.workFilter.excludeCancelled && t.status === 'Hủy' && !hasMatchingSub) return false;
                         if (this.workFilter.quickBox && this.workFilter.quickBox !== 'all') {
                             const qb = this.workFilter.quickBox;
                             if (qb === 'overdue') {
-                                const isOvd = this.isTaskOverdue(t) || t.status === 'Chậm tiến độ' || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskOverdue(s)));
+                                const isOvd = this.isTaskOverdue(t) || t.status === 'Chậm tiến độ' || hasMatchingSub;
                                 if (!isOvd) return false;
                             } else if (qb === 'overdue_l1') {
                                 if (!(this.isTaskOverdue && this.isTaskOverdue(t))) return false;
@@ -1462,20 +1470,20 @@ login() {
                                 const isCrit = (this.isTaskOverdue && this.isTaskOverdue(t)) || Number(t.weight) >= 4 || (t.issues && String(t.issues).trim() !== '');
                                 if (!isCrit) return false;
                             } else if (qb === 'dueSoon') {
-                                const isDs = this.isTaskDueSoon(t) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.isTaskDueSoon(s)));
+                                const isDs = this.isTaskDueSoon(t) || hasMatchingSub;
                                 if (!isDs) return false;
                             } else if (qb === 'recent') {
-                                const isRec = (this.recentTaskIds && this.recentTaskIds.has(String(t.id))) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.recentTaskIds && this.recentTaskIds.has(String(s.id))));
+                                const isRec = (this.recentTaskIds && this.recentTaskIds.has(String(t.id))) || hasMatchingSub;
                                 if (!isRec) return false;
                             } else if (qb === 'hasDirection') {
-                                const isDir = this.hasTaskDirection(t) || (this.getSubtasks && this.getSubtasks(t.id).some(s => this.hasTaskDirection(s)));
+                                const isDir = this.hasTaskDirection(t) || hasMatchingSub;
                                 if (!isDir) return false;
                             }
                         }
-                        if (this.workFilter.hideCompleted && this.workFilter.status !== 'Đã hoàn thành' && this.workFilter.status !== 'Hủy' && (t.status === 'Đã hoàn thành' || t.status === 'Hủy')) return false;
-                        if (this.workFilter.onlyWatched && !this.isTaskWatched(t)) return false;
-                        if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter)) return false;
-                        if (this.workFilter.status !== 'all' && t.status !== this.workFilter.status) return false;
+                        if (this.workFilter.hideCompleted && this.workFilter.status !== 'Đã hoàn thành' && this.workFilter.status !== 'Hủy' && (t.status === 'Đã hoàn thành' || t.status === 'Hủy') && !hasMatchingSub) return false;
+                        if (this.workFilter.onlyWatched && !this.isTaskWatched(t) && !hasMatchingSub) return false;
+                        if (this.workFilter.weightFilter !== 'all' && Number(t.weight) !== Number(this.workFilter.weightFilter) && !hasMatchingSub) return false;
+                        if (this.workFilter.status !== 'all' && t.status !== this.workFilter.status && !hasMatchingSub) return false;
                         if (this.workFilter.department !== 'all') {
                             const targetDeptLower = this.workFilter.department.trim().toLowerCase();
                             const hostMatch = (t.department || '').trim().toLowerCase() === targetDeptLower;
@@ -1492,7 +1500,7 @@ login() {
                             const subOk = !ok && !t.parentId && this.getSubtasks && this.getSubtasks(t.id).some(st => gf === '__none__' ? !st.groupId : String(st.groupId || '') === gf);
                             if (!ok && !subOk) return false;
                         }
-                        if (this.workFilter.person !== 'all') {
+                        if (this.workFilter.person !== 'all' && !hasMatchingSub) {
                             const p = this.workFilter.person.toLowerCase();
                             const hasPerson = String(t.lead || '').toLowerCase().includes(p) || String(t.collab || '').toLowerCase().includes(p);
                             if (!hasPerson) return false;
@@ -1516,7 +1524,7 @@ login() {
                         }
 
                         // 5. Lọc theo hạn hoàn thành
-                        if (this.workFilter.deadlineFilter !== 'all') {
+                        if (this.workFilter.deadlineFilter !== 'all' && !hasMatchingSub) {
                             if (!this.matchesDeadlineFilter(t, this.workFilter.deadlineFilter)) return false;
                         }
 
