@@ -1964,6 +1964,39 @@
                             </div>
                         </div>
 
+                        <!-- Bản tin đầu tuần tự động cho nhóm -->
+                        <div class="bg-white border border-indigo-200/80 rounded-xl p-3 text-xs space-y-2">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <label class="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                                    <input type="checkbox" x-model="tg.weeklyDigest.enabled" class="rounded text-indigo-600 focus:ring-0">
+                                    <span title="Tổng hợp kế hoạch đầu tuần (đang làm, xong tuần qua, quá hạn, đến hạn trong tuần, mục chờ duyệt) gửi tự động 1 lần/tuần tới các nhóm đã bật sự kiện Bản tin đầu tuần."><i class="fa-solid fa-calendar-week text-indigo-600 mr-1"></i>Bản tin đầu tuần tự động cho nhóm</span>
+                                </label>
+                                <label class="flex items-center gap-1.5">Gửi vào
+                                    <select x-model.number="tg.weeklyDigest.dayOfWeek" class="border border-slate-300 rounded-md p-1 text-xs">
+                                        <option :value="1" :selected="tg.weeklyDigest.dayOfWeek === 1">Thứ 2</option>
+                                        <option :value="2" :selected="tg.weeklyDigest.dayOfWeek === 2">Thứ 3</option>
+                                        <option :value="3" :selected="tg.weeklyDigest.dayOfWeek === 3">Thứ 4</option>
+                                        <option :value="4" :selected="tg.weeklyDigest.dayOfWeek === 4">Thứ 5</option>
+                                        <option :value="5" :selected="tg.weeklyDigest.dayOfWeek === 5">Thứ 6</option>
+                                        <option :value="6" :selected="tg.weeklyDigest.dayOfWeek === 6">Thứ 7</option>
+                                        <option :value="0" :selected="tg.weeklyDigest.dayOfWeek === 0">Chủ nhật</option>
+                                    </select>
+                                </label>
+                                <label class="flex items-center gap-1.5">lúc
+                                    <select x-model.number="tg.weeklyDigest.hour" class="border border-slate-300 rounded-md p-1 text-xs">
+                                        <template x-for="h in [5,6,7,8,9,10,11]" :key="'wdh' + h"><option :value="h" :selected="h === tg.weeklyDigest.hour" x-text="h + ' giờ'"></option></template>
+                                    </select>
+                                </label>
+                                <label class="flex items-center gap-1.5 cursor-pointer" title="Tránh gửi liền 2 bản tin vào cùng buổi sáng đầu tuần">
+                                    <input type="checkbox" x-model="tg.weeklyDigest.skipDailyOnWeeklyDay" class="rounded text-indigo-600 focus:ring-0">
+                                    <span>Không gửi Bản tin sáng vào ngày này</span>
+                                </label>
+                                <button type="button" @click="sendWeeklyDigestNow()" :disabled="tg.weeklyDigestBusy" class="ml-auto px-3 py-1.5 border border-indigo-300 text-indigo-800 hover:bg-indigo-50 rounded-lg font-bold disabled:opacity-50 cursor-pointer">
+                                    <i class="fa-solid" :class="tg.weeklyDigestBusy ? 'fa-spinner fa-spin' : 'fa-paper-plane'"></i> Gửi thử tin đầu tuần
+                                </button>
+                            </div>
+                        </div>
+
                         <!-- Nhóm dò được -->
                         <div x-show="tg.detected.length > 0" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs space-y-1.5">
                             <div class="font-bold text-amber-900">Bot đang ở các nhóm sau. Bấm "Thêm" để đưa vào danh sách nhận thông báo:</div>

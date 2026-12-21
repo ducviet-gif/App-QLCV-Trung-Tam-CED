@@ -9,6 +9,7 @@
  */
 
 const DIGEST_PROP_LAST = 'DIGEST_LAST_SENT';
+const WEEKLY_DIGEST_PROP_LAST = 'WEEKLY_DIGEST_LAST_SENT';
 const DIGEST_DUE_DAYS = 3;
 const DIGEST_MAX_LINES = 10;
 
@@ -23,6 +24,24 @@ function digestClean_(d) {
   return { enabled: x.enabled === true, hour: Math.floor(h), workdaysOnly: x.workdaysOnly !== false, email: x.email === true };
 }
 
+function weeklyDigestDefaults_() {
+  return { enabled: false, dayOfWeek: 1, hour: 7, skipDailyOnWeeklyDay: true };
+}
+
+function weeklyDigestClean_(w) {
+  const x = Object.assign(weeklyDigestDefaults_(), w || {});
+  let dow = Number(x.dayOfWeek);
+  if (!(dow >= 0 && dow <= 6)) dow = 1; // 1 = Thứ 2
+  let h = Number(x.hour);
+  if (!(h >= 5 && h <= 11)) h = 7;
+  return {
+    enabled: x.enabled === true,
+    dayOfWeek: Math.floor(dow),
+    hour: Math.floor(h),
+    skipDailyOnWeeklyDay: x.skipDailyOnWeeklyDay !== false
+  };
+}
+
 /** Lịch chạy mỗi giờ (tạo khi bật bản tin) */
 function digestEnsureTrigger_(on) {
   try {
@@ -34,20 +53,57 @@ function digestEnsureTrigger_(on) {
   }
 }
 
-/** Gọi bởi lịch mỗi giờ. An toàn khi bị gọi nhiều lần: mỗi ngày chỉ gửi một lần, và không gửi trước giờ cài đặt. */
+/** Khóa tuần (ngày Thứ 2 của tuần hiện tại, dạng yyyy-MM-dd) để đảm bảo mỗi tuần chỉ gửi 1 lần */
+function weeklyDigestWeekKey_(todayIso) {
+  const p = String(todayIso || '').split('-').map(Number);
+  if (p.length !== 3) return String(todayIso || '');
+  const d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+  const dow = d.getUTCDay(); // 0=CN, 1=T2..6=T7
+  const diffToMon = dow === 0 ? -6 : (1 - dow);
+  d.setUTCDate(d.getUTCDate() + diffToMon);
+  return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+}
+
+/** Gọi bởi lịch mỗi giờ. An toàn khi bị gọi nhiều lần: chạy cả Bản tin đầu tuần và Bản tin sáng hằng ngày. */
 function runDailyDigest() {
   const cfg = tgReadConfig_();
   const dg = cfg.digest;
-  if (!dg.enabled) return;
+  const wd = cfg.weeklyDigest || weeklyDigestDefaults_();
+  if (!dg.enabled && !wd.enabled) return;
+
   const tz = Session.getScriptTimeZone();
   const now = new Date();
   const hour = Number(Utilities.formatDate(now, tz, 'H'));
   const today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   const p = today.split('-').map(Number);
-  const dow = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); // 0 = Chủ nhật, 6 = Thứ 7
+  const dow = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); // 0 = Chủ nhật, 1 = Thứ 2 .. 6 = Thứ 7
+  const props = PropertiesService.getScriptProperties();
+
+  // 1. Bản tin đầu tuần (mỗi tuần gửi đúng 1 lần vào Thứ & Giờ đã chọn)
+  if (wd.enabled && dow === wd.dayOfWeek && hour >= wd.hour) {
+    const weekKey = weeklyDigestWeekKey_(today);
+    let shouldSendWeekly = false;
+    const wLock = LockService.getScriptLock();
+    if (wLock.tryLock(10000)) {
+      try {
+        if (props.getProperty(WEEKLY_DIGEST_PROP_LAST) !== weekKey) {
+          props.setProperty(WEEKLY_DIGEST_PROP_LAST, weekKey);
+          shouldSendWeekly = true;
+        }
+      } finally {
+        wLock.releaseLock();
+      }
+    }
+    if (shouldSendWeekly) {
+      try { weeklyDigestSendAll_(cfg, false); } catch (eW) { console.warn('Lỗi gửi bản tin đầu tuần:', eW); }
+    }
+  }
+
+  // 2. Bản tin sáng hằng ngày (bỏ qua nếu trùng ngày gửi tin đầu tuần và bật tùy chọn chống trùng)
+  if (!dg.enabled) return;
+  if (wd.enabled && wd.skipDailyOnWeeklyDay && dow === wd.dayOfWeek) return;
   if (hour < dg.hour) return;
   if (dg.workdaysOnly && (dow === 0 || dow === 6)) return;
-  const props = PropertiesService.getScriptProperties();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return;
   try {
@@ -68,6 +124,15 @@ function sendDigestNow(currentUser) {
   return { success: true, telegram: r.telegram, email: r.email };
 }
 
+/** Admin: gửi thử bản tin đầu tuần ngay (không tính vào lần gửi trong tuần) */
+function sendWeeklyDigestNow(currentUser) {
+  assertApiCall_();
+  if (!isAdminRoleServer(currentUser)) throw new Error('Chỉ Admin mới được gửi bản tin đầu tuần!');
+  const cfg = tgReadConfig_();
+  const r = weeklyDigestSendAll_(cfg, true);
+  return { success: true, telegram: r.telegram };
+}
+
 function digestLoadData_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = getTasksSheet(ss);
@@ -79,7 +144,7 @@ function digestLoadData_() {
       const ext = extParse_(r[28]);
       tasks.push({
         id: String(r[0]), dept: String(r[1] || '').trim(), title: String(r[6] || '').trim(),
-        lead: String(r[7] || '').trim(), deadline: tgToDate_(r[9]), status: String(r[12] || '').trim(),
+        lead: String(r[7] || '').trim(), deadline: tgToDate_(r[9]), actualDate: tgToDate_(r[10]), status: String(r[12] || '').trim(),
         parentId: String(r[22] || '').trim(), assignedBy: String(r[23] || '').trim(),
         collabDepts: tgParseCollab_(r[24]).map(d => String(d || '').trim()),
         pendingExt: ext.requests.find(q => q.state === 'pending') || null, row: r
@@ -95,7 +160,7 @@ function digestLoadData_() {
       staff.push({ name: name, role: String(r[2] || '').trim(), dept: String(r[3] || '').trim(), email: String(r[18] || '').trim() });
     });
   }
-  return { tasks: tasks, staff: staff };
+  return { tasks: tasks, staff: staff, approvals: (typeof readTaskApprovals_ === 'function') ? readTaskApprovals_(ss) : [] };
 }
 
 function digestOpen_(t) {
@@ -192,5 +257,116 @@ function digestSendAll_(cfg, isTest) {
       }
     });
   }
+  return result;
+}
+
+/**
+ * Bản tin đầu tuần cho các nhóm Telegram (phục vụ giao ban đầu tuần)
+ */
+function weeklyDigestSendAll_(cfg, isTest) {
+  const result = { telegram: 0 };
+  const token = tgGetToken_();
+  if (!cfg.enabled || !token) return result;
+
+  const data = digestLoadData_();
+  const today = tgToday_();
+  const dow = today.getDay(); // 0=CN, 1=T2..6=T7
+  const diffToMon = dow === 0 ? -6 : (1 - dow);
+  const weekStart = new Date(today.getTime() + diffToMon * 86400000);
+  const weekEnd = new Date(weekStart.getTime() + 6 * 86400000);
+  const lastWeekStart = new Date(weekStart.getTime() - 7 * 86400000);
+  const weekRangeLabel = tgDdMm_(weekStart) + ' – ' + tgDdMm_(weekEnd);
+
+  const bgdNames = (typeof tgDirectorateNames_ === 'function') ? tgDirectorateNames_() : [];
+  const pendingApprovals = (data.approvals || []).filter(a => a && a.state === 'pending');
+  const prefix = isTest ? '🧪 <i>Gửi thử</i>\n' : '';
+
+  const summarize = function(list) {
+    const open = list.filter(digestOpen_);
+    const overdue = open.filter(t => t.deadline && t.deadline < today).sort((a, b) => a.deadline - b.deadline);
+    const dueThisWeek = open.filter(t => t.deadline && t.deadline >= today && t.deadline <= weekEnd).sort((a, b) => a.deadline - b.deadline);
+    const doneLastWeek = list.filter(t => t.status === 'Đã hoàn thành' && t.actualDate && t.actualDate >= lastWeekStart && t.actualDate < weekStart);
+    return { open: open, overdue: overdue, dueThisWeek: dueThisWeek, doneLastWeek: doneLastWeek };
+  };
+
+  const sent = {};
+  (cfg.groups || []).forEach(g => {
+    if (!g.active || !g.events || g.events.weekly_digest === false) return;
+    const key = g.chatId + '|' + (g.topicId || '');
+    if (sent[key]) return;
+
+    let text = '';
+    if (g.scope === 'dept') {
+      const d = String(g.dept || '').toLowerCase();
+      const mine = data.tasks.filter(t => t.dept.toLowerCase() === d);
+      const s = summarize(mine);
+      const pendExt = mine.filter(t => t.pendingExt).length;
+      const pendApr = pendingApprovals.filter(a => String(a.department || '').toLowerCase() === d).length;
+
+      const lines = [
+        prefix + '📋 <b>Bản tin đầu tuần (' + weekRangeLabel + ')</b> · ' + tgEsc_(tgShortDept_(g.dept)),
+        '📊 Đang làm: <b>' + s.open.length + '</b> · Xong tuần qua: <b>' + s.doneLastWeek.length + '</b> · Quá hạn: <b>' + s.overdue.length + '</b> · Hạn tuần này: <b>' + s.dueThisWeek.length + '</b>'
+      ];
+      if (s.overdue.length) {
+        lines.push('\n🔴 <b>Quá hạn cần xử lý (' + s.overdue.length + ')</b>');
+        lines.push.apply(lines, digestLines_(s.overdue, today, false));
+      }
+      if (s.dueThisWeek.length) {
+        lines.push('\n📅 <b>Đến hạn trong tuần này (' + s.dueThisWeek.length + ')</b>');
+        lines.push.apply(lines, digestLines_(s.dueThisWeek, today, false));
+      }
+      if (!s.overdue.length && !s.dueThisWeek.length) {
+        lines.push('\n✅ Tuần này không có việc quá hạn hoặc đến hạn.');
+      }
+      if (pendApr || pendExt) {
+        const pParts = [];
+        if (pendApr) pParts.push('<b>' + pendApr + '</b> đề xuất thay đổi');
+        if (pendExt) pParts.push('<b>' + pendExt + '</b> đề nghị gia hạn');
+        lines.push('\n🕒 Chờ Trưởng phòng duyệt: ' + pParts.join(' · '));
+      }
+      text = lines.join('\n');
+    } else {
+      const lv1 = data.tasks.filter(t => !t.parentId);
+      const byDept = {};
+      lv1.forEach(t => {
+        const dep = t.dept || 'Khác';
+        if (!byDept[dep]) byDept[dep] = [];
+        byDept[dep].push(t);
+      });
+      const rows = [];
+      Object.keys(byDept).sort().forEach(dep => {
+        const s = summarize(byDept[dep]);
+        const icon = s.overdue.length ? '🔴' : (s.dueThisWeek.length ? '🟡' : '🟢');
+        rows.push(icon + ' <b>' + tgEsc_(tgShortDept_(dep)) + '</b>: đang làm <b>' + s.open.length + '</b> · xong tuần qua ' + s.doneLastWeek.length + ' · quá hạn <b>' + s.overdue.length + '</b> · hạn tuần này ' + s.dueThisWeek.length);
+      });
+      const bgdTasks = lv1.filter(t => t.assignedBy && bgdNames.includes(t.assignedBy.toLowerCase()));
+      const bgdS = summarize(bgdTasks);
+      const bgdFocus = bgdS.overdue.concat(bgdS.dueThisWeek);
+      const pendBgdExt = lv1.filter(t => t.pendingExt && t.assignedBy && bgdNames.includes(t.assignedBy.toLowerCase())).length;
+
+      const lines = [
+        prefix + '📋 <b>Bản tin đầu tuần (' + weekRangeLabel + ')</b> · Toàn Trung tâm',
+        rows.length ? '\n<b>Tổng hợp theo phòng (nhiệm vụ Cấp 1)</b>\n' + rows.join('\n') : '\nChưa có dữ liệu nhiệm vụ Cấp 1.'
+      ];
+      if (bgdFocus.length) {
+        lines.push('\n👑 <b>Việc BGĐ giao quá hạn / hạn tuần này (' + bgdFocus.length + ')</b>');
+        lines.push.apply(lines, digestLines_(bgdFocus, today, true));
+      }
+      if (pendBgdExt || pendingApprovals.length) {
+        const pParts = [];
+        if (pendBgdExt) pParts.push('<b>' + pendBgdExt + '</b> gia hạn chờ BGĐ duyệt');
+        if (pendingApprovals.length) pParts.push('<b>' + pendingApprovals.length + '</b> đề xuất chờ Trưởng phòng duyệt');
+        lines.push('\n🕒 Chờ phê duyệt: ' + pParts.join(' · '));
+      }
+      text = lines.join('\n');
+    }
+
+    if (cfg.appUrl) text += '\n\n<a href="' + tgEsc_(cfg.appUrl) + '">Mở ứng dụng ›</a>';
+    text = tgFitLength_(text);
+    sent[key] = true;
+    tgDispatch_([g], text);
+    result.telegram++;
+  });
+
   return result;
 }

@@ -28,7 +28,8 @@ const TG_EVENT_TYPES = {
   task_status: 'Đổi trạng thái nhiệm vụ',
   task_change: 'Đổi người chủ trì / hạn hoàn thành',
   task_import: 'Nhập nhiệm vụ hàng loạt',
-  daily_digest: 'Bản tin sáng (quá hạn, sắp đến hạn)'
+  daily_digest: 'Bản tin sáng (quá hạn, sắp đến hạn)',
+  weekly_digest: 'Bản tin đầu tuần (tổng hợp kế hoạch tuần)'
 };
 
 function tgDefaultEventsForScope_(scope) {
@@ -80,7 +81,8 @@ function tgReadConfig_() {
     enabled: cfg.enabled === true,
     appUrl: String(cfg.appUrl || TG_DEFAULT_APP_URL).trim(),
     groups: Array.isArray(cfg.groups) ? cfg.groups.map(tgCleanGroup_).filter(g => g.chatId) : [],
-    digest: (typeof digestClean_ === 'function') ? digestClean_(cfg.digest) : { enabled: false, hour: 7, workdaysOnly: true, email: false }
+    digest: (typeof digestClean_ === 'function') ? digestClean_(cfg.digest) : { enabled: false, hour: 7, workdaysOnly: true, email: false },
+    weeklyDigest: (typeof weeklyDigestClean_ === 'function') ? weeklyDigestClean_(cfg.weeklyDigest) : { enabled: false, dayOfWeek: 1, hour: 7, skipDailyOnWeeklyDay: true }
   };
 }
 
@@ -159,10 +161,11 @@ function saveTelegramSettings(payload, currentUser) {
     enabled: payload.enabled === true,
     appUrl: String(payload.appUrl || TG_DEFAULT_APP_URL).trim(),
     groups: groups,
-    digest: digestClean_(payload.digest)
+    digest: digestClean_(payload.digest),
+    weeklyDigest: weeklyDigestClean_(payload.weeklyDigest)
   };
   props.setProperty(TG_PROP_CONFIG, JSON.stringify(cfg));
-  digestEnsureTrigger_(cfg.digest.enabled);
+  digestEnsureTrigger_(cfg.digest.enabled || cfg.weeklyDigest.enabled);
 
   if (cfg.enabled) {
     tgEnsureRetryTrigger_();

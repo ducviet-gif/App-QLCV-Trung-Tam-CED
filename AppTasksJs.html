@@ -1751,6 +1751,7 @@ login() {
                     this.tg.appUrl = s.appUrl || '';
                     this.tg.groups = (s.groups || []).map(g => ({ ...g, events: { ...(g.events || {}) } }));
                     this.tg.digest = { enabled: false, hour: 7, workdaysOnly: true, email: false, ...(s.digest || {}) };
+                    this.tg.weeklyDigest = { enabled: false, dayOfWeek: 1, hour: 7, skipDailyOnWeeklyDay: true, ...(s.weeklyDigest || {}) };
                     this.tg.hasToken = !!res.hasToken;
                     this.tg.tokenMasked = res.tokenMasked || '';
                     this.tg.tokenInput = '';
@@ -1792,7 +1793,8 @@ login() {
                         enabled: this.tg.enabled, appUrl: this.tg.appUrl,
                         token: String(this.tg.tokenInput || '').trim(),
                         groups: this.tg.groups,
-                        digest: this.tg.digest
+                        digest: this.tg.digest,
+                        weeklyDigest: this.tg.weeklyDigest
                     };
                     this._tgRun('saveTelegramSettings', [payload, this.currentUser], (res) => {
                         this._tgApply(res);
@@ -1801,7 +1803,7 @@ login() {
                 },
                 clearTelegramToken() {
                     if (!confirm('Xóa mã bot đã lưu? Thông báo Telegram sẽ ngừng gửi cho đến khi nhập mã mới.')) return;
-                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, digest: this.tg.digest, clearToken: true }, this.currentUser], (res) => {
+                    this._tgRun('saveTelegramSettings', [{ enabled: this.tg.enabled, appUrl: this.tg.appUrl, groups: this.tg.groups, digest: this.tg.digest, weeklyDigest: this.tg.weeklyDigest, clearToken: true }, this.currentUser], (res) => {
                         this._tgApply(res);
                         this.showToast('Đã xóa mã bot');
                     }, 'saving');
@@ -1811,6 +1813,12 @@ login() {
                     this._tgRun('sendDigestNow', [this.currentUser], (res) => {
                         this.showToast('Đã gửi bản tin: ' + (res.telegram || 0) + ' nhóm Telegram, ' + (res.email || 0) + ' email');
                     }, 'digestBusy');
+                },
+                sendWeeklyDigestNow() {
+                    if (!confirm('Gửi thử bản tin đầu tuần ngay bây giờ tới các nhóm theo cấu hình ĐÃ LƯU?')) return;
+                    this._tgRun('sendWeeklyDigestNow', [this.currentUser], (res) => {
+                        this.showToast('Đã gửi bản tin đầu tuần tới ' + (res.telegram || 0) + ' nhóm Telegram');
+                    }, 'weeklyDigestBusy');
                 },
                 detectTelegramChats() {
                     this._tgRun('detectTelegramChats', [this.currentUser, String(this.tg.tokenInput || '').trim()], (res) => {
