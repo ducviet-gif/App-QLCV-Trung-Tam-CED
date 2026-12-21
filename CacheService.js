@@ -74,6 +74,7 @@ function invalidateCoreWorkCache() {
 function invalidateConfigCache() {
   invalidateCoreWorkCache();
   clearAppCache('STAFF_EMAIL_MAP');
+  clearAppCache('AUTH_STAFF_LIST_V1');
 }
 
 function invalidateAllAppCache() {

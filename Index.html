@@ -4,24 +4,27 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hệ thống Quản Lý Kế Hoạch & Nhiệm Vụ - Cục / Trung Tâm</title>
+    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Alpine.js -->
     <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- SheetJS for Excel export/import -->
-    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- Mammoth.js for Word (.docx) Parsing -->
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
-    <!-- jsdiff for Text & Document Diffing -->
-    <script defer src="https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js"></script>
-    <!-- Chart.js for Interactive Charts -->
+    <!-- Chart.js for Interactive Charts (XLSX, Mammoth, Diff được nạp lười theo nhu cầu để F5 nhanh) -->
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 
     <?!= include('styles'); ?>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col" x-data="appManager()" x-init="initApp()">
+    <!-- MÀN HÌNH KHỞI ĐỘNG TỨC THÌ KHI F5 (tự ẩn ngay khi giao diện sẵn sàng) -->
+    <div id="ced-boot-splash" style="position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#f8fafc;color:#1e293b;font-family:system-ui,-apple-system,sans-serif;transition:opacity .2s ease">
+        <div style="width:40px;height:40px;border-radius:999px;border:3.5px solid #e2e8f0;border-top-color:#2563eb;animation:cedBootSpin .75s linear infinite"></div>
+        <div style="font-size:13px;font-weight:700;letter-spacing:.02em;color:#334155">Đang mở Hệ thống QLCV Trung tâm CED...</div>
+        <style>@keyframes cedBootSpin{to{transform:rotate(360deg)}}</style>
+    </div>
 
     <!-- THÔNG BÁO SYNC GOOGLE SHEETS -->
     <div x-show="isLoading" x-cloak class="fixed bottom-4 right-4 z-50 bg-slate-900/90 text-white text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2.5 backdrop-blur-sm border border-slate-700">
@@ -498,8 +501,12 @@
                     <!-- ==================== CÁC MODULE VIEW GIAO DIỆN ==================== -->
                     <?!= include('ViewDashboard'); ?>
                     <?!= include('ViewTasks'); ?>
-                    <?!= include('ViewEnrollment'); ?>
-                    <?!= include('ViewProjects'); ?>
+                    <template x-if="_enrollmentMounted || mainTab === 'enrollment'">
+                        <div><?!= include('ViewEnrollment'); ?></div>
+                    </template>
+                    <template x-if="_projectsMounted || mainTab === 'projects'">
+                        <div><?!= include('ViewProjects'); ?></div>
+                    </template>
                 </main>
 
                 <!-- THANH ĐIỀU HƯỚNG NHANH DƯỚI ĐÁY CHO THIẾT BỊ DI ĐỘNG (< 1024px) -->
@@ -548,8 +555,12 @@
 
     <!-- ==================== CÁC MODAL HỆ THỐNG ==================== -->
     <?!= include('ModalsTasks'); ?>
-    <?!= include('ModalsEnrollment'); ?>
-    <?!= include('ModalsProjects'); ?>
+    <template x-if="_enrollmentMounted || mainTab === 'enrollment'">
+        <div><?!= include('ModalsEnrollment'); ?></div>
+    </template>
+    <template x-if="_projectsMounted || mainTab === 'projects'">
+        <div><?!= include('ModalsProjects'); ?></div>
+    </template>
 
     <!-- JAVASCRIPT LOGIC TỔNG THỂ (BÓC TÁCH THEO MODULE) -->
     <?!= include('AppCommonJs'); ?>

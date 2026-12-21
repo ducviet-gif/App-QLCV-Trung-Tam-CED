@@ -177,6 +177,8 @@ isLoggedIn: false,
                 },
 
                 workTasks: [],
+                _enrollmentMounted: false,
+                _projectsMounted: false,
                 taskApprovals: [],
                 showApprovalModal: false,
                 approvalModalTab: 'pending',
@@ -1055,6 +1057,45 @@ isLoggedIn: false,
 
                 initApp() {
                     window.__cedApp = this;
+                    // Ẩn màn hình chờ khởi động ngay khi Alpine đã sẵn sàng
+                    try {
+                        const splash = document.getElementById('ced-boot-splash');
+                        if (splash) {
+                            splash.style.opacity = '0';
+                            setTimeout(() => { try { splash.remove(); } catch (e) {} }, 180);
+                        }
+                    } catch (e) {}
+                    // Bộ nạp lười thư viện nặng (Excel/Word/Diff) — không làm chậm lúc F5
+                    if (!window.cedEnsureLib) {
+                        const LIB_URLS = {
+                            xlsx: { url: 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js', check: () => typeof window.XLSX !== 'undefined' },
+                            mammoth: { url: 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js', check: () => typeof window.mammoth !== 'undefined' },
+                            diff: { url: 'https://cdn.jsdelivr.net/npm/diff@5.2.0/dist/diff.min.js', check: () => typeof window.Diff !== 'undefined' }
+                        };
+                        const inFlight = {};
+                        window.cedEnsureLib = function(name) {
+                            const spec = LIB_URLS[name];
+                            if (!spec) return Promise.resolve();
+                            if (spec.check()) return Promise.resolve();
+                            if (inFlight[name]) return inFlight[name];
+                            inFlight[name] = new Promise((resolve, reject) => {
+                                const s = document.createElement('script');
+                                s.src = spec.url;
+                                s.async = true;
+                                s.onload = () => resolve();
+                                s.onerror = (err) => { delete inFlight[name]; reject(err); };
+                                document.head.appendChild(s);
+                            });
+                            return inFlight[name];
+                        };
+                    }
+                    // Nạp trước XLSX nhẹ nhàng sau khi trang đã ổn định hoàn toàn (không ảnh hưởng tốc độ F5)
+                    const warmXlsx = () => { try { window.cedEnsureLib('xlsx').catch(() => {}); } catch (e) {} };
+                    if (typeof requestIdleCallback === 'function') {
+                        setTimeout(() => requestIdleCallback(warmXlsx, { timeout: 5000 }), 2500);
+                    } else {
+                        setTimeout(warmXlsx, 3500);
+                    }
                     // Lập lại chỉ mục nhiệm vụ mỗi khi dữ liệu nhiệm vụ / người dùng thay đổi (kể cả sửa trực tiếp một nhiệm vụ)
                     if (window.Alpine && typeof window.Alpine.effect === 'function') {
                         window.Alpine.effect(() => {
@@ -1321,6 +1362,12 @@ isLoggedIn: false,
                 },
 
                 ensureEnrollmentLoaded(force) {
+                    this._enrollmentMounted = true;
+                    if (typeof window.cedEnsureLib === 'function') {
+                        window.cedEnsureLib('xlsx').catch(() => {});
+                        window.cedEnsureLib('mammoth').catch(() => {});
+                        window.cedEnsureLib('diff').catch(() => {});
+                    }
                     if (this._enrollmentLoading) return;
                     if (!force && this._enrollmentLoaded && this.tsContracts && this.tsContracts.length > 0) return;
                     const self = this;
@@ -1357,6 +1404,10 @@ isLoggedIn: false,
                 },
 
                 ensureProjectsLoaded(force) {
+                    this._projectsMounted = true;
+                    if (typeof window.cedEnsureLib === 'function') {
+                        window.cedEnsureLib('xlsx').catch(() => {});
+                    }
                     if (force) this._projectsInitialized = false;
                     if (typeof this.initProjectsModule === 'function') {
                         this.initProjectsModule();

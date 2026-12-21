@@ -116,8 +116,14 @@ function authDecodeBody_(body) {
   return Utilities.newBlob(Utilities.base64DecodeWebSafe(b)).getDataAsString('UTF-8');
 }
 
-// ---------- Đọc nhân sự từ sheet Config (bản ghi thật) ----------
-function authReadStaff_() {
+// ---------- Đọc nhân sự từ sheet Config (bản ghi thật, có bộ nhớ đệm để F5 không phải mở Google Sheets) ----------
+function authReadStaff_(forceRefresh) {
+  if (!forceRefresh && typeof getAppCacheChunked === 'function') {
+    const cachedList = getAppCacheChunked('AUTH_STAFF_LIST_V1');
+    if (Array.isArray(cachedList) && cachedList.length > 0) {
+      return { sheet: null, list: cachedList };
+    }
+  }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const cfgSheet = getConfigSheet(ss);
   const list = [];
@@ -176,6 +182,9 @@ function authReadStaff_() {
       }
     });
   }
+  if (typeof setAppCacheChunked === 'function' && list.length > 0) {
+    setAppCacheChunked('AUTH_STAFF_LIST_V1', list, 1800);
+  }
   return { sheet: cfgSheet, list: list };
 }
 
@@ -204,7 +213,8 @@ function loginUser(username, password, remember) {
     let stored = rec.storedPassword;
     if (!authIsHashed_(stored)) {
       stored = authPasswordForStorage_(p);
-      data.sheet.getRange(rec.row, 6).setValue(stored);
+      const targetSheet = data.sheet || getConfigSheet(SpreadsheetApp.getActiveSpreadsheet());
+      if (targetSheet) targetSheet.getRange(rec.row, 6).setValue(stored);
       if (typeof safeInvalidateConfigCacheServer === 'function') safeInvalidateConfigCacheServer();
     }
     const tk = authMakeToken_(rec.user.id, stored, !!remember);
@@ -274,7 +284,7 @@ function callApi(token, fnName, args) {
     let res = fn.apply(null, a);
     if (name === 'fetchCoreAppData' || name === 'fetchAllAppData') res = authFilterCorePayload_(res, user);
     if (name === 'changePasswordInSheet' && res && res.success) {
-      const fresh = authReadStaff_().list.find(x => x.user.id === String(a[0]));
+      const fresh = authReadStaff_(true).list.find(x => x.user.id === String(a[0]));
       if (fresh && String(a[0]) === String(user.id)) {
         const tk = authMakeToken_(fresh.user.id, fresh.storedPassword, session.remember);
         res.token = tk.token;

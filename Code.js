@@ -313,9 +313,17 @@ function doGet() {
 
 /**
  * Hàm nạp các file giao diện con (CSS, Views, Modals, Scripts)
+ * Tự động rút gọn chú thích & khoảng trắng đầu dòng với các file View/Modals để giảm dung lượng HTML khi F5
  */
 function include(filename) {
-  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+  let content = HtmlService.createHtmlOutputFromFile(filename).getContent();
+  if (/^(View|Modals)/.test(String(filename || ''))) {
+    content = content
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^[ \t]+/gm, '')
+      .replace(/\r?\n{2,}/g, '\n');
+  }
+  return content;
 }
 
 /**
