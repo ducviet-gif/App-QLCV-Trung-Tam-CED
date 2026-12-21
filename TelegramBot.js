@@ -81,30 +81,37 @@ function tgProcessUpdate_(u) {
   }
 }
 
-/** Liên kết hộp thư riêng 1-1 giữa nhân sự/Trưởng phòng với Bot qua lệnh /start */
+/** Liên kết hộp thư riêng 1-1 giữa nhân sự/Trưởng phòng với Bot qua lệnh /start (khớp theo ID số hoặc @username) */
 function tgHandlePrivateChat_(token, msg) {
   const from = msg.from || {};
+  const uid = String(from.id || (msg.chat && msg.chat.id) || '').trim();
   const uname = String(from.username || '').trim().replace(/^@+/, '').toLowerCase();
   const displayName = [from.first_name || '', from.last_name || ''].join(' ').trim();
-  if (!uname) {
-    tgReply_(token, msg, '⚠️ Tài khoản Telegram của bạn chưa đặt <b>Username (@tên_tài_khoản)</b>. Vui lòng vào Cài đặt Telegram để đặt Username, báo Quản trị viên điền vào Danh mục Nhân sự rồi nhắn <code>/start</code> lại.');
-    return;
-  }
   const dir = tgLoadDirectory_(SpreadsheetApp.getActiveSpreadsheet());
-  const staff = dir.staff.find(s => s.active && s.telegram && s.telegram === uname);
+  const staff = dir.staff.find(s => s.active && s.telegram && ((uid && s.telegram === uid) || (uname && s.telegram === uname)));
   if (!staff) {
-    tgReply_(token, msg, '⚠️ Chưa tìm thấy <b>@' + tgEsc_(uname) + '</b> trong Danh mục Nhân sự của hệ thống QLCV CED.\n\nVui lòng báo Quản trị viên điền <code>@' + tgEsc_(uname) + '</code> vào cột <b>Telegram</b> của bạn rồi bấm <code>/start</code> lại.');
+    const idInfo = uid ? ('Mã ID Telegram của bạn: <code>' + tgEsc_(uid) + '</code>') : '';
+    const userInfo = uname ? ('\nUsername của bạn: <code>@' + tgEsc_(uname) + '</code>') : '';
+    tgReply_(
+      token,
+      msg,
+      '⚠️ Chưa tìm thấy tài khoản của bạn trong Danh mục Nhân sự của hệ thống QLCV CED.\n\n' +
+      idInfo + userInfo +
+      '\n\nVui lòng gửi mã ID (hoặc @username) trên cho Quản trị viên điền vào cột <b>Telegram</b> của bạn, sau đó bấm <code>/start</code> lại.'
+    );
     return;
   }
   if (typeof tgSaveDmChat_ === 'function') {
-    tgSaveDmChat_(uname, msg.chat.id, staff.name || displayName);
+    if (uname) tgSaveDmChat_(uname, msg.chat.id, staff.name || displayName);
+    if (uid) tgSaveDmChat_(uid, msg.chat.id, staff.name || displayName);
   }
   const roleLabel = staff.role ? (staff.role + (staff.dept ? ' · ' + staff.dept : '')) : (staff.dept || '');
   tgReply_(
     token,
     msg,
     '✅ <b>Đã kết nối thông báo riêng 1-1 thành công!</b>\n' +
-    '👤 ' + tgEsc_(staff.name) + (roleLabel ? (' (' + tgEsc_(roleLabel) + ')') : '') + '\n\n' +
+    '👤 ' + tgEsc_(staff.name) + (roleLabel ? (' (' + tgEsc_(roleLabel) + ')') : '') +
+    (uid ? ('\n🆔 ID: <code>' + tgEsc_(uid) + '</code>') : '') + '\n\n' +
     'Từ bây giờ các đề xuất chờ duyệt, đề nghị gia hạn và cập nhật quan trọng liên quan đến bạn sẽ được Bot gửi thẳng vào đây, không làm trôi tin nhóm chung.'
   );
 }
@@ -254,9 +261,10 @@ function tgLoadDirectory_(ss) {
 }
 
 function tgFindSender_(dir, from) {
+  const uid = String((from && from.id) || '').trim();
   const u = String((from && from.username) || '').toLowerCase();
-  if (!u) return null;
-  return dir.staff.find(s => s.active && s.telegram && s.telegram === u) || null;
+  if (!uid && !u) return null;
+  return dir.staff.find(s => s.active && s.telegram && ((uid && s.telegram === uid) || (u && s.telegram === u))) || null;
 }
 
 /** Viết tắt tên phòng: "Phòng Tư vấn & Chuyển giao công nghệ" -> TVCGCN */

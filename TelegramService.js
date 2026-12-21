@@ -103,18 +103,41 @@ function tgDmLinkedList_() {
   try {
     if (typeof authReadStaff_ === 'function') staffList = authReadStaff_().list.map(x => x.user);
   } catch (e) {}
-  return Object.keys(map).map(u => {
+  const out = [];
+  const seenKey = {};
+  Object.keys(map).forEach(u => {
     const rec = map[u] || {};
     const matched = staffList.find(s => s && String(s.telegram || '').trim().replace(/^@+/, '').toLowerCase() === u);
-    return {
+    const key = matched ? ('S:' + matched.id) : ('U:' + u);
+    if (seenKey[key]) return;
+    seenKey[key] = true;
+    out.push({
       username: u,
       chatId: String(rec.chatId || ''),
       linkedAt: String(rec.linkedAt || ''),
-      staffName: matched ? matched.name : (rec.tgName || ('@' + u)),
+      staffName: matched ? matched.name : (rec.tgName || (/^\d+$/.test(u) ? ('ID ' + u) : ('@' + u))),
       staffRole: matched ? matched.role : '',
       staffDept: matched ? matched.dept : ''
-    };
+    });
   });
+  // Bổ sung các nhân sự đã nhập thẳng ID số Telegram trong Danh mục Nhân sự
+  staffList.forEach(s => {
+    if (!s || s.status === 'Inactive') return;
+    const raw = String(s.telegram || '').trim().replace(/^@+/, '');
+    if (!/^\d{5,20}$/.test(raw)) return;
+    const key = 'S:' + s.id;
+    if (seenKey[key]) return;
+    seenKey[key] = true;
+    out.push({
+      username: raw,
+      chatId: raw,
+      linkedAt: 'ID trực tiếp',
+      staffName: s.name,
+      staffRole: s.role || '',
+      staffDept: s.dept || ''
+    });
+  });
+  return out;
 }
 
 /**
@@ -589,7 +612,6 @@ function tgResolveDmTargets_(cfg, ev) {
   const dm = (cfg && cfg.dm) ? cfg.dm : tgDmDefaults_();
   if (!dm.enabled) return [];
   const dmMap = tgReadDmChats_();
-  if (!dmMap || Object.keys(dmMap).length === 0) return [];
 
   let staffList = [];
   try {
@@ -628,11 +650,18 @@ function tgResolveDmTargets_(cfg, ev) {
   const targets = [];
   recipients.forEach(s => {
     if (actorName && String(s.name || '').trim().toLowerCase() === actorName) return; // Không tự nhắn cho chính người thao tác
-    const u = String(s.telegram || '').trim().replace(/^@+/, '').toLowerCase();
-    const rec = u ? dmMap[u] : null;
-    if (!rec || !rec.chatId || seenChat[rec.chatId]) return;
-    seenChat[rec.chatId] = true;
-    targets.push({ id: 'DM_' + u, name: s.name, chatId: String(rec.chatId), topicId: '' });
+    const raw = String(s.telegram || '').trim().replace(/^@+/, '').toLowerCase();
+    if (!raw) return;
+    // Hỗ trợ nhập trực tiếp ID số Telegram (vd: 5123456789) HOẶC @username đã bấm /start
+    let chatId = '';
+    if (/^\d{5,20}$/.test(raw)) {
+      chatId = raw;
+    } else if (dmMap && dmMap[raw] && dmMap[raw].chatId) {
+      chatId = String(dmMap[raw].chatId);
+    }
+    if (!chatId || seenChat[chatId]) return;
+    seenChat[chatId] = true;
+    targets.push({ id: 'DM_' + raw, name: s.name, chatId: chatId, topicId: '' });
   });
   return targets;
 }

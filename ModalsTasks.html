@@ -2016,7 +2016,7 @@
                             </div>
                             <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200/80 rounded-lg px-2.5 py-1.5 flex flex-wrap items-center gap-1.5">
                                 <i class="fa-solid fa-circle-info text-emerald-600"></i>
-                                <span><b>Cách kết nối (1 lần):</b> Trưởng phòng / nhân sự mở chat riêng với Bot và bấm <code>/start</code> (đã khai báo <code>@username</code> ở cột Telegram trong Danh mục Nhân sự).</span>
+                                <span><b>Cách kết nối (1 lần):</b> Nhập <b>ID số Telegram</b> (vd: <code>5123456789</code>) hoặc <code>@username</code> vào cột Telegram trong Danh mục Nhân sự, sau đó Trưởng phòng / nhân sự mở chat riêng với Bot bấm <code>/start</code> 1 lần (nếu chưa biết ID, chỉ cần bấm <code>/start</code> Bot sẽ báo luôn mã ID).</span>
                             </div>
                             <div x-show="tg.dmLinked && tg.dmLinked.length > 0" class="flex flex-wrap items-center gap-1.5 pt-0.5">
                                 <span class="text-[11px] font-bold text-emerald-800">Đã kết nối 1-1 (<span x-text="tg.dmLinked.length"></span>):</span>
@@ -2368,7 +2368,7 @@
 
                 <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Tài khoản Telegram <span class="font-normal text-slate-500">(để dùng lệnh /nv, /viectoi trong nhóm Telegram)</span></label>
-                    <input type="text" x-model="staffEditForm.telegram" placeholder="@username trên Telegram" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
+                    <input type="text" x-model="staffEditForm.telegram" placeholder="ID số (vd: 5123456789) hoặc @username" class="w-full border border-slate-300 rounded-lg p-2 text-xs font-mono">
                 </div>
 
                 <!-- CHỌN TRẠNG THÁI ACTIVE / INACTIVE -->
