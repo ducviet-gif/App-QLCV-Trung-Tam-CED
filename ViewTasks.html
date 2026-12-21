@@ -844,8 +844,11 @@
                                                         :class="isSubtasksExpanded(row.task.id) ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 border border-indigo-200'"
                                                         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold transition">
                                                     <i :class="isSubtasksExpanded(row.task.id) ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"></i>
-                                                    <span x-text="(isSubtasksExpanded(row.task.id) ? 'Thu gọn: ' : 'Hiển thị: ') + getSubtasksCount(row.task.id) + ' nhiệm vụ cấp 2'"></span>
+                                                    <span x-text="getSubtaskToggleLabel(row.task.id)"></span>
                                                 </button>
+                                            </template>
+                                            <template x-if="!row.isSubtaskRow && getParentFilterContextBadge(row.task)">
+                                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" x-text="getParentFilterContextBadge(row.task)"></span>
                                             </template>
                                         </div>
                                         <i class="fa-solid fa-chevron-right text-slate-300 text-xs pt-1 shrink-0"></i>
@@ -954,9 +957,12 @@
                                                                         :class="isSubtasksExpanded(row.task.id) ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'"
                                                                         class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold shadow-2xs transition">
                                                                     <i :class="isSubtasksExpanded(row.task.id) ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right'"></i>
-                                                                    <span class="ced-subtoggle-full" x-text="(isSubtasksExpanded(row.task.id) ? 'Thu gọn: ' : 'Hiển thị: ') + getSubtasksCount(row.task.id) + ' nhiệm vụ cấp 2'"></span>
-                                                                    <span class="ced-subtoggle-short" x-text="getSubtasksCount(row.task.id) + ' C2'"></span>
+                                                                    <span class="ced-subtoggle-full" x-text="getSubtaskToggleLabel(row.task.id)"></span>
+                                                                    <span class="ced-subtoggle-short" x-text="getFilteredSubtasks(row.task.id).length + ' C2'"></span>
                                                                 </button>
+                                                                <template x-if="getParentFilterContextBadge(row.task)">
+                                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 ml-1.5" x-text="getParentFilterContextBadge(row.task)"></span>
+                                                                </template>
                                                             </div>
                                                         </template>
                                                     </div>

@@ -1316,6 +1316,87 @@ login() {
                     return s && String(s).trim() ? String(s).trim().toLowerCase() : '';
                 },
 
+                // Kiểm tra có bộ lọc chi tiết đang áp dụng cho các việc Cấp 2 hay không
+                hasActiveSubtaskWorkFilter() {
+                    const f = this.workFilter || {};
+                    if (this.workSearchQuery) return true;
+                    if (f.quickBox && ['overdue', 'dueSoon', 'recent', 'hasDirection'].includes(f.quickBox)) return true;
+                    if (f.hideCompleted && f.status !== 'Đã hoàn thành' && f.status !== 'Hủy') return true;
+                    if (f.status && f.status !== 'all') return true;
+                    if (f.deadlineFilter && f.deadlineFilter !== 'all') return true;
+                    if (f.person && f.person !== 'all') return true;
+                    if (f.onlyWatched) return true;
+                    if (f.weightFilter && f.weightFilter !== 'all') return true;
+                    return false;
+                },
+
+                // Kiểm tra một việc Cấp 2 có khớp với bộ lọc hiện tại của Tab Danh sách công việc không
+                subtaskMatchesWorkFilter(sub) {
+                    if (!sub) return false;
+                    const f = this.workFilter || {};
+                    if (f.excludeCancelled && sub.status === 'Hủy') return false;
+                    const q = this.workSearchQuery;
+                    if (q && !this.taskMatchesSearch(sub, q)) return false;
+                    if (f.quickBox && f.quickBox !== 'all') {
+                        const qb = f.quickBox;
+                        if (qb === 'overdue' && !(this.isTaskOverdue(sub) || sub.status === 'Chậm tiến độ')) return false;
+                        if (qb === 'dueSoon' && !this.isTaskDueSoon(sub)) return false;
+                        if (qb === 'recent' && !(this.recentTaskIds && this.recentTaskIds.has(String(sub.id)))) return false;
+                        if (qb === 'hasDirection' && !this.hasTaskDirection(sub)) return false;
+                    }
+                    if (f.hideCompleted && f.status !== 'Đã hoàn thành' && f.status !== 'Hủy' && (sub.status === 'Đã hoàn thành' || sub.status === 'Hủy')) return false;
+                    if (f.onlyWatched && !this.isTaskWatched(sub)) return false;
+                    if (f.weightFilter && f.weightFilter !== 'all' && Number(sub.weight) !== Number(f.weightFilter)) return false;
+                    if (f.status && f.status !== 'all' && sub.status !== f.status) return false;
+                    if (f.person && f.person !== 'all') {
+                        const p = String(f.person).toLowerCase();
+                        const hasPerson = String(sub.lead || '').toLowerCase().includes(p) || String(sub.collab || '').toLowerCase().includes(p);
+                        if (!hasPerson) return false;
+                    }
+                    if (f.deadlineFilter && f.deadlineFilter !== 'all' && !this.matchesDeadlineFilter(sub, f.deadlineFilter)) return false;
+                    return true;
+                },
+
+                // Danh sách việc Cấp 2 của một nhiệm vụ Cấp 1 sau khi áp dụng bộ lọc hiện tại
+                getFilteredSubtasks(parentId) {
+                    const allSubs = this.getSubtasks(parentId);
+                    if (!this.hasActiveSubtaskWorkFilter()) return allSubs;
+                    return allSubs.filter(s => this.subtaskMatchesWorkFilter(s));
+                },
+
+                // Nhãn ngữ cảnh khi nhiệm vụ Cấp 1 hiện ra chỉ để chứa việc Cấp 2 khớp Tiêu điểm
+                getParentFilterContextBadge(task) {
+                    if (!task || task.parentId) return '';
+                    const qb = this.workFilter && this.workFilter.quickBox;
+                    if (!qb || !['overdue', 'dueSoon', 'recent', 'hasDirection'].includes(qb)) return '';
+                    const selfMatch =
+                        (qb === 'overdue' && (this.isTaskOverdue(task) || task.status === 'Chậm tiến độ')) ||
+                        (qb === 'dueSoon' && this.isTaskDueSoon(task)) ||
+                        (qb === 'recent' && this.recentTaskIds && this.recentTaskIds.has(String(task.id))) ||
+                        (qb === 'hasDirection' && this.hasTaskDirection(task));
+                    if (selfMatch) return '';
+                    const cnt = this.getFilteredSubtasks(task.id).length;
+                    if (cnt <= 0) return '';
+                    const labelMap = {
+                        overdue: 'quá hạn',
+                        dueSoon: 'sắp tới hạn',
+                        recent: 'mới cập nhật',
+                        hasDirection: 'có chỉ đạo'
+                    };
+                    return 'Chứa ' + cnt + ' việc Cấp 2 ' + (labelMap[qb] || 'khớp lọc');
+                },
+
+                // Nhãn nút mở rộng / thu gọn Cấp 2 (hiện rõ số khớp lọc nếu đang lọc)
+                getSubtaskToggleLabel(parentId) {
+                    const total = this.getSubtasksCount(parentId);
+                    const prefix = this.isSubtasksExpanded(parentId) ? 'Thu gọn: ' : 'Hiển thị: ';
+                    if (this.hasActiveSubtaskWorkFilter()) {
+                        const matched = this.getFilteredSubtasks(parentId).length;
+                        if (matched !== total) return prefix + matched + '/' + total + ' nhiệm vụ cấp 2 khớp lọc';
+                    }
+                    return prefix + total + ' nhiệm vụ cấp 2';
+                },
+
                 // Các việc Cấp 2 khớp từ khóa của một nhiệm vụ Cấp 1 (chế độ "Tất cả các cấp")
                 getMatchedSubtasks(parentId) {
                     const q = this.workSearchQuery;
@@ -2346,7 +2427,12 @@ login() {
                 },
                 _buildWorkRows(baseTasks, startIndex) {
                     const rows = [];
-                    const searchAll = !!this.workSearchQuery && this.workFilter.levelFilter !== '1' && this.workFilter.levelFilter !== '2';
+                    const levelAll = this.workFilter.levelFilter !== '1' && this.workFilter.levelFilter !== '2';
+                    const hasSubFilter = this.hasActiveSubtaskWorkFilter();
+                    const autoExpandByFilter = levelAll && (
+                        !!this.workSearchQuery ||
+                        ['overdue', 'dueSoon', 'recent', 'hasDirection'].includes(this.workFilter.quickBox)
+                    );
 
                     baseTasks.forEach((task, index) => {
                         const isChild = !!task.parentId;
@@ -2361,23 +2447,25 @@ login() {
                             rowKey: 'main_' + task.id
                         });
 
-                        // Nếu là Cấp 1 và người dùng chọn mở rộng Cấp 2 của nó (hoặc đang tìm kiếm có việc Cấp 2 khớp: tự mở các việc khớp)
-                        const expanded = !isChild && this.isSubtasksExpanded(task.id);
-                        const matchedSubs = (!isChild && !expanded && searchAll) ? this.getMatchedSubtasks(task.id) : [];
-                        if (expanded || matchedSubs.length > 0) {
+                        // Nếu là Cấp 1: mở rộng khi người dùng đang mở HOẶC khi đang lọc Tiêu điểm/Tìm kiếm có việc Cấp 2 khớp
+                        if (!isChild) {
+                            const expanded = this.isSubtasksExpanded(task.id);
                             const allSubs = this.getSubtasks(task.id);
-                            const subs = expanded ? allSubs : matchedSubs;
-                            subs.forEach((sub, sIdx) => {
-                                rows.push({
-                                    isSubtaskRow: true,
-                                    task: sub,
-                                    parentTask: task,
-                                    subIndex: allSubs.indexOf(sub) + 1,
-                                    taskIndexStr: mainIdx + '.' + (allSubs.indexOf(sub) + 1),
-                                    searchMatched: !expanded,
-                                    rowKey: 'sub_' + task.id + '_' + sub.id
+                            const filteredSubs = hasSubFilter ? this.getFilteredSubtasks(task.id) : allSubs;
+                            if ((expanded && filteredSubs.length > 0) || (!expanded && autoExpandByFilter && filteredSubs.length > 0)) {
+                                filteredSubs.forEach((sub) => {
+                                    const realIdx = allSubs.indexOf(sub) + 1;
+                                    rows.push({
+                                        isSubtaskRow: true,
+                                        task: sub,
+                                        parentTask: task,
+                                        subIndex: realIdx,
+                                        taskIndexStr: mainIdx + '.' + realIdx,
+                                        searchMatched: !expanded,
+                                        rowKey: 'sub_' + task.id + '_' + sub.id
+                                    });
                                 });
-                            });
+                            }
                         }
                     });
                     return rows;
