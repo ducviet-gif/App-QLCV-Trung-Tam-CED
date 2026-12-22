@@ -2094,15 +2094,69 @@ login() {
                 getSortedLeadOptionsForDept(deptName) {
                     const cleanDept = String(deptName || '').trim().toLowerCase();
                     const roleRank = { 'Trưởng phòng': 1, 'Chánh Văn phòng': 1, 'Phó phòng': 2, 'Trưởng nhóm': 3, 'Chuyên viên': 4, 'Giám đốc': 5, 'Phó Giám đốc': 6 };
-                    return [...(this.operationalStaff || [])].sort((a, b) => {
-                        const aSame = cleanDept && String(a.dept || '').trim().toLowerCase() === cleanDept ? 0 : 1;
-                        const bSame = cleanDept && String(b.dept || '').trim().toLowerCase() === cleanDept ? 0 : 1;
-                        if (aSame !== bSame) return aSame - bSame;
+                    const all = [...(this.operationalStaff || [])];
+                    let list = cleanDept
+                        ? all.filter(a => String(a.dept || '').trim().toLowerCase() === cleanDept)
+                        : all;
+                    // Fallback nếu phòng chưa có nhân sự trong Config
+                    if (list.length === 0) list = all;
+                    list.sort((a, b) => {
                         const rA = roleRank[String(a.role || '').trim()] || 9;
                         const rB = roleRank[String(b.role || '').trim()] || 9;
                         if (rA !== rB) return rA - rB;
-                        return String(a.name || '').localeCompare(String(b.name || ''));
+                        return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
                     });
+                    // Bảo toàn người chủ trì cũ nếu đang mở sửa một nhiệm vụ cũ có người chủ trì ngoài phòng
+                    const curLead = String((this.editForm && this.editForm.lead) || '').trim();
+                    if (curLead && !list.some(x => String(x.name || '').trim() === curLead)) {
+                        const legacy = all.find(x => String(x.name || '').trim() === curLead);
+                        if (legacy) list.push(legacy);
+                    }
+                    return list;
+                },
+
+                // Chia danh sách gợi ý Người phối hợp theo từng phòng (Phòng chủ trì lên trên cùng)
+                getGroupedCollabStaffForDept(deptName) {
+                    const hostLower = String(deptName || '').trim().toLowerCase();
+                    const collabSet = new Set(
+                        (Array.isArray(this.editForm && this.editForm.collabDepartments) ? this.editForm.collabDepartments : [])
+                            .map(d => String(d || '').trim().toLowerCase())
+                            .filter(Boolean)
+                    );
+                    const roleRank = { 'Trưởng phòng': 1, 'Chánh Văn phòng': 1, 'Phó phòng': 2, 'Trưởng nhóm': 3, 'Chuyên viên': 4, 'Giám đốc': 5, 'Phó Giám đốc': 6 };
+                    const map = new Map();
+                    (this.operationalStaff || []).forEach(st => {
+                        if (!st || !st.name) return;
+                        const dName = String(st.dept || '').trim() || 'Khác';
+                        const key = dName.toLowerCase();
+                        if (!map.has(key)) {
+                            map.set(key, {
+                                key: key,
+                                deptName: dName,
+                                isHost: !!hostLower && key === hostLower,
+                                isCollabDept: collabSet.has(key),
+                                staff: []
+                            });
+                        }
+                        map.get(key).staff.push(st);
+                    });
+                    const groups = Array.from(map.values());
+                    groups.forEach(g => {
+                        g.staff.sort((a, b) => {
+                            const rA = roleRank[String(a.role || '').trim()] || 9;
+                            const rB = roleRank[String(b.role || '').trim()] || 9;
+                            if (rA !== rB) return rA - rB;
+                            return String(a.name || '').localeCompare(String(b.name || ''), 'vi');
+                        });
+                    });
+                    groups.sort((a, b) => {
+                        if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
+                        if (a.isCollabDept !== b.isCollabDept) return a.isCollabDept ? -1 : 1;
+                        if (a.deptName === 'Khác') return 1;
+                        if (b.deptName === 'Khác') return -1;
+                        return a.deptName.localeCompare(b.deptName, 'vi');
+                    });
+                    return groups;
                 },
 
                 onHostDepartmentChange() {
@@ -2111,8 +2165,10 @@ login() {
                     if (Array.isArray(this.editForm.collabDepartments)) {
                         this.editForm.collabDepartments = this.editForm.collabDepartments.filter(d => String(d || '').trim().toLowerCase() !== hostLower);
                     }
-                    // Khi Ban Giám đốc hoặc Admin giao việc mới và chọn phòng chủ trì -> mặc định Trưởng phòng / Chánh VP là người chủ trì
-                    if ((this.isDirectorate() || this.isAdmin()) && !this.editForm.id) {
+                    // Tự cập nhật Người chủ trì theo phòng mới nếu chưa chọn hoặc người cũ không thuộc phòng mới
+                    const deptStaff = (this.operationalStaff || []).filter(s => String(s.dept || '').trim().toLowerCase() === hostLower);
+                    const curLeadInDept = deptStaff.some(s => String(s.name || '').trim() === String(this.editForm.lead || '').trim());
+                    if (!curLeadInDept || ((this.isDirectorate() || this.isAdmin()) && !this.editForm.id)) {
                         this.editForm.lead = this.getDefaultLeadForDepartment(this.editForm.department);
                     }
                 },
@@ -3521,9 +3577,11 @@ login() {
                     this.bulkSelected = next;
                 },
                 get bulkLeadOptions() {
-                    const depts = Array.from(new Set(this.bulkSelectedTasks.map(t => String(t.department || ''))));
+                    const depts = Array.from(new Set(this.bulkSelectedTasks.map(t => String(t.department || '')).filter(Boolean)));
                     if (depts.length === 1 && typeof this.getSortedLeadOptionsForDept === 'function') return this.getSortedLeadOptionsForDept(depts[0]);
-                    return (this.config.staff || []).filter(p => p && p.name).map(p => ({ id: p.id || p.name, name: p.name, role: p.role || '', dept: p.dept || '' }));
+                    const deptSet = new Set(depts.map(d => d.trim().toLowerCase()));
+                    const list = (this.operationalStaff || []).filter(p => !deptSet.size || deptSet.has(String(p.dept || '').trim().toLowerCase()));
+                    return list.map(p => ({ id: p.id || p.name, name: p.name, role: p.role || '', dept: p.dept || '' }));
                 },
                 openBulkModal() {
                     if (this.bulkSelectedCount === 0) return this.showToast('Chưa chọn nhiệm vụ nào');
